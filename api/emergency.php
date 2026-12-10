@@ -74,7 +74,7 @@ try {
         exit;
     }
 
-    if (in_array($action, ['start', 'close', 'mark', 'unmark', 'add_extra'], true)) {
+    if (in_array($action, ['start', 'close', 'mark', 'unmark', 'add_extra', 'notify_managers'], true)) {
         $csrf = (string) ($in['csrf'] ?? '');
         if ($user && !accVerifyCsrf($csrf)) {
             http_response_code(400);
@@ -95,6 +95,20 @@ try {
         $result = accEmergencyClose($pdo, $branchId);
         if (!empty($result['ok'])) {
             $result['state'] = accEmergencyState($pdo, $branchId);
+        }
+        echo json_encode($result, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($action === 'notify_managers') {
+        $result = accEmergencyNotifyManagers($pdo, $branchId, $actor);
+        if (!empty($result['ok'])) {
+            $result['state'] = accEmergencyState($pdo, $branchId);
+            if (empty($result['warning'])) {
+                $n = (int) ($result['sent'] ?? 0);
+                $result['message'] = $n === 1
+                    ? 'Email inviata a 1 responsabile.'
+                    : ('Email inviata a ' . $n . ' responsabili.');
+            }
         }
         echo json_encode($result, JSON_UNESCAPED_UNICODE);
         exit;

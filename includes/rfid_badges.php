@@ -69,6 +69,58 @@ function accRfidNormalizeCode(string $code): string
     return strtoupper(preg_replace('/\s+/', '', trim($code)) ?? '');
 }
 
+function accRfidBadgeByCode(PDO $pdo, string $code): ?array
+{
+    $code = accRfidNormalizeCode($code);
+    if ($code === '' || strlen($code) < 3) {
+        return null;
+    }
+    $st = $pdo->prepare('SELECT * FROM rfid_badges WHERE rfid_code = ? LIMIT 1');
+    $st->execute([$code]);
+    $row = $st->fetch();
+    return $row ?: null;
+}
+
+/**
+ * Assicura il badge digitale (QR/token totem) per un RFID permanente.
+ * @return array{ok:bool,error?:string,rfid?:array,badge?:array}
+ */
+function accRfidEnsureDigital(PDO $pdo, int $rfidId): array
+{
+    $row = accRfidBadgeById($pdo, $rfidId);
+    if (!$row) {
+        return ['ok' => false, 'error' => 'Badge RFID non trovato.'];
+    }
+    $kind = (string) ($row['holder_kind'] ?? 'pool');
+    if ($kind === 'pool') {
+        return ['ok' => false, 'error' => 'I badge ospite temporanei non hanno QR permanente.'];
+    }
+    if (($row['status'] ?? '') === 'retired') {
+        return ['ok' => false, 'error' => 'Questo badge è disattivo.'];
+    }
+    if ((int) ($row['digital_badge_id'] ?? 0) <= 0) {
+        accRfidSyncDigitalBadge($pdo, $rfidId);
+        $row = accRfidBadgeById($pdo, $rfidId) ?: $row;
+    }
+    $digitalId = (int) ($row['digital_badge_id'] ?? 0);
+    if ($digitalId <= 0) {
+        return ['ok' => false, 'error' => 'Impossibile collegare il badge digitale.'];
+    }
+    $st = $pdo->prepare(
+        "SELECT b.*, p.full_name, p.company, p.email, p.phone, p.category AS person_category
+         FROM badges b
+         LEFT JOIN people p ON p.id = b.person_id
+         WHERE b.id = ? AND b.status = 'issued'
+         LIMIT 1"
+    );
+    $st->execute([$digitalId]);
+    $badge = $st->fetch() ?: null;
+    if (!$badge) {
+        return ['ok' => false, 'error' => 'Badge digitale non disponibile.'];
+    }
+    return ['ok' => true, 'rfid' => $row, 'badge' => $badge];
+}
+
 /** Primo badge ospite libero (solo stock temporaneo). */
 function accRfidNextAvailable(PDO $pdo): ?array
 {

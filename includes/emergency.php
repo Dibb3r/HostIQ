@@ -222,6 +222,251 @@ function accEmergencyClose(PDO $pdo, int $branchId): array
 }
 
 /**
+ * Destinatari: responsabili azienda (+ operatori con privilegio emergenza) della company della sede.
+ *
+ * @return list<array{email:string,full_name:string}>
+ */
+function accEmergencyManagerRecipients(PDO $pdo, int $branchId): array
+{
+    $companyId = 0;
+    if ($branchId > 0) {
+        $st = $pdo->prepare('SELECT company_id FROM branches WHERE id = ? LIMIT 1');
+        $st->execute([$branchId]);
+        $companyId = (int) ($st->fetchColumn() ?: 0);
+    }
+    if ($companyId <= 0 && function_exists('accWorkingCompanyId')) {
+        $companyId = accWorkingCompanyId();
+    }
+    if ($companyId <= 0) {
+        return [];
+    }
+
+    $st = $pdo->prepare(
+        "SELECT full_name, email, role, privileges
+         FROM users
+         WHERE company_id = ?
+           AND status = 'active'
+           AND email <> ''"
+    );
+    $st->execute([$companyId]);
+    $out = [];
+    $seen = [];
+    foreach ($st->fetchAll() ?: [] as $row) {
+        $email = strtolower(trim((string) ($row['email'] ?? '')));
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || isset($seen[$email])) {
+            continue;
+        }
+        $role = accNormalizeRole((string) ($row['role'] ?? ''));
+        $privs = accParsePrivileges((string) ($row['privileges'] ?? ''));
+        $isManager = $role === 'company_admin' || in_array('emergency', $privs, true);
+        if (!$isManager) {
+            continue;
+        }
+        $seen[$email] = true;
+        $out[] = [
+            'email' => $email,
+            'full_name' => (string) ($row['full_name'] ?? ''),
+        ];
+    }
+    return $out;
+}
+
+/**
+ * @param list<array<string,mixed>> $people
+ */
+function accEmergencyPeopleMailBlock(array $people, string $emptyLabel): string
+{
+    if (!$people) {
+        return '<p style="margin:0;color:#545857">' . e($emptyLabel) . '</p>';
+    }
+    $html = '<ul style="margin:0;padding:0 0 0 18px">';
+    foreach ($people as $p) {
+        $name = trim((string) ($p['display_name'] ?? ''));
+        if ($name === '') {
+            continue;
+        }
+        $bits = [];
+        $kind = accEmergencyKindLabel((string) ($p['kind'] ?? ''));
+        if ($kind !== '') {
+            $bits[] = $kind;
+        }
+        $company = trim((string) ($p['company'] ?? ''));
+        if ($company !== '') {
+            $bits[] = $company;
+        }
+        $badge = trim((string) ($p['badge_number'] ?? ''));
+        if ($badge !== '') {
+            $bits[] = 'Badge n° ' . $badge;
+        }
+        $place = trim((string) ($p['place_label'] ?? ''));
+        if ($place !== '') {
+            $area = ((string) ($p['area'] ?? '') === 'warehouse') ? 'Magazzino' : 'Uffici';
+            $bits[] = $area . ' — ' . $place;
+        }
+        $host = trim((string) ($p['host_name'] ?? ''));
+        if ($host !== '') {
+            $bits[] = 'Referente: ' . $host;
+        }
+        $how = accEmergencyConfirmLabel((string) ($p['confirm_source'] ?? ''));
+        if ($how !== '') {
+            $bits[] = $how;
+        }
+        $html .= '<li style="margin:0 0 8px;line-height:1.45"><strong>' . e($name) . '</strong>';
+        if ($bits) {
+            $html .= '<br><span style="color:#545857;font-size:13px">' . e(implode(' · ', $bits)) . '</span>';
+        }
+        $html .= '</li>';
+    }
+    $html .= '</ul>';
+    return $html;
+}
+
+/**
+ * Invia ai responsabili lo stato della raccolta (punto raccolta, chi controlla, presenti/assenti).
+ *
+ * @return array{ok:bool,error?:string,sent?:int,recipients?:list<string>,warning?:string}
+ */
+function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy = ''): array
+{
+    $event = accEmergencyActive($pdo, $branchId);
+    if (!$event) {
+        return ['ok' => false, 'error' => 'Nessuna raccolta attiva.'];
+    }
+
+    $recipients = accEmergencyManagerRecipients($pdo, $branchId);
+    if (!$recipients) {
+        return ['ok' => false, 'error' => 'Nessun responsabile con email trovato per questa azienda.'];
+    }
+
+    $people = accEmergencyPeople($pdo, (int) $event['id']);
+    $missing = [];
+    $safe = [];
+    foreach ($people as $p) {
+        if (($p['status'] ?? '') === 'safe') {
+            $safe[] = $p;
+        } else {
+            $missing[] = $p;
+        }
+    }
+
+    $branchName = accBranchName($branchId);
+    $assembly = trim((string) ($event['assembly_point'] ?? ''));
+    if ($assembly === '') {
+        $assembly = accAssemblyPoint($pdo);
+    }
+    $startedBy = trim((string) ($event['started_by'] ?? ''));
+    $startedAt = accFormatTime((string) ($event['started_at'] ?? ''));
+    $checkedBy = trim($checkedBy);
+    if ($checkedBy === '') {
+        $checkedBy = $startedBy !== '' ? $startedBy : 'Operatore';
+    }
+    $sentAt = accFormatTime(accNow());
+    $nMissing = count($missing);
+    $nSafe = count($safe);
+    $nTotal = count($people);
+
+    $subject = 'Emergenza — raccolta ' . $branchName
+        . ': ' . $nMissing . ' da recuperare, ' . $nSafe . ' al sicuro';
+
+    $text = "Raccolta emergenza — {$branchName}\n"
+        . 'Punto di raccolta: ' . ($assembly !== '' ? $assembly : 'non impostato') . "\n"
+        . 'Avviata da: ' . ($startedBy !== '' ? $startedBy : '—')
+        . ($startedAt !== '' ? " alle {$startedAt}" : '') . "\n"
+        . "Controllata / inviata da: {$checkedBy} alle {$sentAt}\n\n"
+        . "Riepilogo: {$nTotal} in elenco · {$nMissing} da recuperare · {$nSafe} al sicuro\n\n"
+        . "DA RECUPERARE ({$nMissing})\n";
+    foreach ($missing as $p) {
+        $text .= '- ' . trim((string) ($p['display_name'] ?? '')) . "\n";
+    }
+    if (!$missing) {
+        $text .= "- (nessuno)\n";
+    }
+    $text .= "\nAL SICURO ({$nSafe})\n";
+    foreach ($safe as $p) {
+        $text .= '- ' . trim((string) ($p['display_name'] ?? '')) . "\n";
+    }
+    if (!$safe) {
+        $text .= "- (nessuno)\n";
+    }
+
+    $intro = '<p style="margin:0 0 12px">Stato aggiornato della <strong>raccolta emergenza</strong> per '
+        . '<strong>' . e($branchName) . '</strong>.</p>'
+        . '<p style="margin:0 0 14px;padding:12px 14px;border-radius:12px;background:#fff7ed;border:1px solid #fed7aa">'
+        . '<strong>Punto di raccolta:</strong> '
+        . e($assembly !== '' ? $assembly : 'non impostato')
+        . '</p>'
+        . '<p style="margin:0 0 6px;color:#545857;font-size:14px">Avviata da <strong style="color:#1a1f1c">'
+        . e($startedBy !== '' ? $startedBy : '—') . '</strong>'
+        . ($startedAt !== '' ? ' alle ' . e($startedAt) : '') . '.</p>'
+        . '<p style="margin:0 0 16px;color:#545857;font-size:14px">Elenco presenti/assenti controllato e inviato da '
+        . '<strong style="color:#1a1f1c">' . e($checkedBy) . '</strong> alle ' . e($sentAt) . '.</p>'
+        . '<p style="margin:0 0 18px"><strong>' . (int) $nTotal . '</strong> in elenco · '
+        . '<span style="color:#c2410c"><strong>' . (int) $nMissing . '</strong> da recuperare</span> · '
+        . '<span style="color:#15803d"><strong>' . (int) $nSafe . '</strong> al sicuro</span></p>'
+        . '<h2 style="margin:0 0 8px;font-size:16px;color:#c2410c">Da recuperare</h2>'
+        . accEmergencyPeopleMailBlock($missing, 'Nessuno da recuperare.')
+        . '<h2 style="margin:18px 0 8px;font-size:16px;color:#15803d">Al sicuro</h2>'
+        . accEmergencyPeopleMailBlock($safe, 'Nessuno ancora al sicuro.');
+
+    $details = [
+        ['label' => 'Sede', 'value' => $branchName],
+        ['label' => 'Punto di raccolta', 'value' => $assembly !== '' ? $assembly : 'non impostato'],
+        ['label' => 'Avviata da', 'value' => ($startedBy !== '' ? $startedBy : '—') . ($startedAt !== '' ? ' · ' . $startedAt : '')],
+        ['label' => 'Controllata da', 'value' => $checkedBy . ' · ' . $sentAt],
+        ['label' => 'Da recuperare', 'value' => (string) $nMissing],
+        ['label' => 'Al sicuro', 'value' => (string) $nSafe],
+    ];
+
+    $html = accMailBrandedHtml(
+        'Raccolta emergenza',
+        $intro,
+        $details,
+        'Ricevi questa mail perché sei responsabile aziendale o hai il privilegio punto di raccolta.'
+    );
+    $inline = [];
+    $logo = function_exists('accMailLogoPath') ? accMailLogoPath() : '';
+    if ($logo !== '' && function_exists('accMailLogoCidName')) {
+        $inline[] = [
+            'path' => $logo,
+            'name' => accMailLogoCidName($logo),
+            'mime' => function_exists('accCompanyLogoMime') ? accCompanyLogoMime($logo) : 'image/png',
+        ];
+    }
+
+    $sent = 0;
+    $failed = 0;
+    $sentTo = [];
+    foreach ($recipients as $r) {
+        $result = function_exists('accSendMailRich')
+            ? accSendMailRich($r['email'], $subject, $text, $html, [], $inline)
+            : ['ok' => false];
+        if (!empty($result['ok'])) {
+            $sent++;
+            $sentTo[] = $r['email'];
+        } else {
+            $failed++;
+        }
+    }
+
+    if ($sent === 0) {
+        return [
+            'ok' => false,
+            'error' => 'Invio non riuscito. Verifica la configurazione email (Office 365 / SMTP).',
+        ];
+    }
+
+    $out = [
+        'ok' => true,
+        'sent' => $sent,
+        'recipients' => $sentTo,
+    ];
+    if ($failed > 0) {
+        $out['warning'] = "Inviate {$sent} email; {$failed} destinazioni non riuscite.";
+    }
+    return $out;
+}
+
+/**
  * @return array{ok:bool,error?:string,person?:array}
  */
 function accEmergencyMark(

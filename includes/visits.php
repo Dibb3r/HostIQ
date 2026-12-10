@@ -82,11 +82,12 @@ function accBadgeByToken(PDO $pdo, string $token): ?array
     if (!preg_match('/^[a-f0-9]{32,64}$/', $token)) {
         return null;
     }
+    // Badge permanenti (consulente / sync da RFID dipendente-fornitore)
     $st = $pdo->prepare(
-        "SELECT b.*, p.full_name, p.company, p.email, p.phone
+        "SELECT b.*, p.full_name, p.company, p.email, p.phone, p.category AS person_category
          FROM badges b
          LEFT JOIN people p ON p.id = b.person_id
-         WHERE b.token = ? AND b.status = 'issued' AND b.category = 'consultant'
+         WHERE b.token = ? AND b.status = 'issued'
          LIMIT 1"
     );
     $st->execute([$token]);
@@ -533,7 +534,10 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
     $company = trim((string) ($in['company'] ?? ''));
     $email = strtolower(trim((string) ($in['visitor_email'] ?? '')));
     $phone = trim((string) ($in['visitor_phone'] ?? ''));
-    $category = (($in['category'] ?? '') === 'consultant') ? 'consultant' : 'visitor';
+    $categoryIn = (string) ($in['category'] ?? 'visitor');
+    $category = in_array($categoryIn, ['consultant', 'employee', 'supplier', 'client'], true)
+        ? $categoryIn
+        : 'visitor';
     $area = (($in['area'] ?? '') === 'warehouse') ? 'warehouse' : 'office';
     $notes = trim((string) ($in['notes'] ?? ''));
     if ($name === '') {
@@ -544,29 +548,46 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
     }
 
     $reuse = null;
+    $rfidPermanentId = null;
     $badgeToken = strtolower(trim((string) ($in['badge_token'] ?? '')));
     if ($badgeToken !== '') {
         $reuse = accBadgeByToken($pdo, $badgeToken);
         if (!$reuse) {
-            return ['ok' => false, 'error' => 'Badge consulente non riconosciuto.'];
+            return ['ok' => false, 'error' => 'Badge permanente non riconosciuto.'];
         }
-        $category = 'consultant';
+        $personCat = (string) ($reuse['person_category'] ?? '');
+        if (in_array($personCat, ['consultant', 'employee', 'supplier', 'client'], true)) {
+            $category = $personCat;
+        } elseif ($category === 'visitor') {
+            $category = 'consultant';
+        }
         if (!empty($reuse['full_name'])) {
             $name = (string) $reuse['full_name'];
             $company = $company !== '' ? $company : (string) ($reuse['company'] ?? '');
             $email = $email !== '' ? $email : strtolower((string) ($reuse['email'] ?? ''));
             $phone = $phone !== '' ? $phone : (string) ($reuse['phone'] ?? '');
         }
+        $stRfid = $pdo->prepare(
+            "SELECT id FROM rfid_badges WHERE digital_badge_id = ? AND status <> 'retired' LIMIT 1"
+        );
+        $stRfid->execute([(int) $reuse['id']]);
+        $rfidPermanentId = (int) ($stRfid->fetchColumn() ?: 0) ?: null;
     }
 
-    // Badge consulente: referente fisso configurato sul badge, non scelto al totem come un invito.
+    // Badge permanente: referente fisso se configurato, altrimenti scelto al totem.
     if ($reuse) {
         $badgeHost = accBadgeHost($reuse);
-        if (!$badgeHost) {
-            return ['ok' => false, 'error' => 'Questo badge non ha un referente. Configuralo in Badge consulenti.'];
+        if ($badgeHost) {
+            $host = $badgeHost;
+            $hostPhone = (string) $badgeHost['host_phone'];
+        } else {
+            $resolved = accResolveHostInput($in);
+            if (empty($resolved['ok'])) {
+                return ['ok' => false, 'error' => (string) ($resolved['error'] ?? 'Referente obbligatorio.')];
+            }
+            $host = $resolved['host'];
+            $hostPhone = (string) ($host['host_phone'] ?? '');
         }
-        $host = $badgeHost;
-        $hostPhone = (string) $badgeHost['host_phone'];
     } else {
         $resolved = accResolveHostInput($in);
         if (empty($resolved['ok'])) {
@@ -635,12 +656,13 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
         ]);
     }
 
-    $needsRfid = !$reuse; // ospiti (e consulenti senza badge personale) prendono badge RFID
+    $needsRfid = !$reuse; // ospiti senza badge personale prendono badge RFID dal pool
     if ($needsRfid && !accRfidNextAvailable($pdo)) {
         return ['ok' => false, 'error' => 'Nessun badge fisico disponibile. Aggiungine in Impostazioni → Badge RFID.'];
     }
+    // Badge permanente già emesso (anche sync da RFID dipendente/fornitore).
     $badge = $reuse
-        ? accIssueBadge($pdo, $category, $personId, (int) $reuse['id'])
+        ? $reuse
         : ['id' => null, 'code' => ''];
     $branchId = (int) ($gate['sd_branch_id'] ?? 0);
     if ($branchId <= 0) {
@@ -661,8 +683,8 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
             person_id, badge_id, badge_code, category, source, status, gate_id, sd_branch_id, branch_name,
             host_user_id, host_formazione_id, host_name, host_email, host_phone,
             area, place_label, zone_id, title, visitor_name, visitor_email, company, visitor_phone,
-            expected_until, token, checked_in_at, notes
-         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+            expected_until, token, checked_in_at, notes, rfid_badge_id
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
     )->execute([
         $personId,
         !empty($badge['id']) ? (int) $badge['id'] : null,
@@ -690,6 +712,7 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
         $token,
         $now,
         mb_substr($notes, 0, 500),
+        $rfidPermanentId,
     ]);
     $visitId = (int) $pdo->lastInsertId();
     $rfidBadge = null;
@@ -700,6 +723,8 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
             return ['ok' => false, 'error' => (string) ($assigned['error'] ?? 'Badge RFID non assegnato.')];
         }
         $rfidBadge = $assigned['badge'] ?? null;
+    } elseif ($rfidPermanentId) {
+        $rfidBadge = accRfidBadgeById($pdo, $rfidPermanentId);
     }
     $visit = accVisitById($pdo, $visitId);
     if ($visit) {

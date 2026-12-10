@@ -3,20 +3,16 @@
 
     var root = document.getElementById('qr-reader');
     var status = document.getElementById('scan-status');
-    if (!root || typeof Html5Qrcode === 'undefined') {
-        if (status) status.textContent = 'Lettore QR non disponibile.';
-        return;
-    }
-
-    var gate = root.getAttribute('data-gate') || '';
-    var flow = root.getAttribute('data-mode') || 'in';
-    var preferred = root.getAttribute('data-facing') === 'user' ? 'user' : 'environment';
+    var gate = (root && root.getAttribute('data-gate')) || '';
+    var flow = (root && root.getAttribute('data-mode')) || 'in';
+    var preferred = root && root.getAttribute('data-facing') === 'user' ? 'user' : 'environment';
     var facingMode = preferred;
     var isTouch = window.matchMedia('(pointer: coarse)').matches
         || /iPad|Tablet|Android/i.test(navigator.userAgent || '');
     var scanner = null;
     var scanning = false;
     var submitted = false;
+    var cameraReady = typeof Html5Qrcode !== 'undefined' && !!root;
 
     var scanConfig = {
         fps: 15,
@@ -44,6 +40,7 @@
             var url = new URL(raw);
             if (url.searchParams.get('t')) return { t: url.searchParams.get('t') };
             if (url.searchParams.get('b')) return { b: url.searchParams.get('b') };
+            if (url.searchParams.get('r')) return { r: String(url.searchParams.get('r')).toUpperCase() };
             if (url.searchParams.get('c')) return { c: String(url.searchParams.get('c')).toUpperCase() };
             var parts = url.pathname.split('/').filter(Boolean);
             var last = parts[parts.length - 1] || '';
@@ -55,6 +52,8 @@
         if (mB) return { b: mB[1] };
         var mT = raw.match(/[?&]t=([a-f0-9]{32,64})/i);
         if (mT) return { t: mT[1] };
+        var mR = raw.match(/[?&]r=([A-Z0-9]{3,64})/i);
+        if (mR) return { r: mR[1].toUpperCase() };
         var mC = raw.match(/[?&]c=([A-Z0-9]{6,8})/i);
         if (mC) return { c: mC[1].toUpperCase() };
         var match = raw.match(/[a-f0-9]{32,64}/i);
@@ -62,6 +61,8 @@
         // Codice invito breve (es. H4K2M9QX)
         var code = raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
         if (/^[A-Z0-9]{6,8}$/.test(code)) return { c: code };
+        // Codice RFID fisico (badge dipendente / fornitore / consulente / ospite)
+        if (/^[A-Z0-9]{3,64}$/.test(code)) return { r: code };
         return null;
     }
 
@@ -70,6 +71,7 @@
         submitted = true;
         var target = 'go.php?g=' + encodeURIComponent(gate) + '&mode=' + encodeURIComponent(flow);
         if (found.b) target += '&b=' + encodeURIComponent(found.b);
+        else if (found.r) target += '&r=' + encodeURIComponent(found.r);
         else if (found.c) target += '&c=' + encodeURIComponent(found.c);
         else target += '&t=' + encodeURIComponent(found.t);
         window.location.href = target;
@@ -120,13 +122,13 @@
 
     function failMessage() {
         if (isTouch) {
-            return 'Fotocamera non disponibile. Consenti l’accesso al browser oppure cambia la fotocamera in Accoglienza → Ingressi.';
+            return 'Fotocamera non disponibile. Usa il codice RFID o invito qui sotto, oppure cambia la fotocamera in Accoglienza → Ingressi.';
         }
-        return 'Fotocamera non disponibile. Consenti la webcam, chiudi Teams/Zoom, oppure imposta «Frontale» in Accoglienza → Ingressi.';
+        return 'Fotocamera non disponibile. Digita il codice RFID o invito qui sotto, oppure imposta «Frontale» in Accoglienza → Ingressi.';
     }
 
     function startScanner() {
-        if (scanning) return;
+        if (!cameraReady || scanning) return;
         submitted = false;
         setStatus('Avvio fotocamera…');
         if (!scanner) {
@@ -161,30 +163,14 @@
         tryMode(0);
     }
 
-    startScanner();
-
-    document.addEventListener('kiosk:beforeview', function () {
-        stopScanner();
-        submitted = true;
-    });
-
-    document.addEventListener('visibilitychange', function () {
-        if (document.hidden && scanning) {
-            stopScanner().finally(function () {
-                setStatus('Fotocamera in pausa.');
-            });
-        } else if (!document.hidden && !scanning && !submitted) {
-            startScanner();
-        }
-    });
-
+    // Manuale sempre attivo (anche senza fotocamera / CDN QR)
     var manual = document.getElementById('scan-manual');
     var manualBtn = document.getElementById('scan-manual-go');
     if (manual && manualBtn) {
         function useManual() {
             var found = extract(manual.value);
             if (!found) {
-                setStatus('Inserisci il codice invito (8 caratteri) o il link del pass.');
+                setStatus('Inserisci il codice RFID del badge, il codice invito (8 caratteri) o il link del pass.');
                 return;
             }
             go(found);
@@ -194,6 +180,27 @@
             if (event.key === 'Enter') {
                 event.preventDefault();
                 useManual();
+            }
+        });
+    }
+
+    if (!cameraReady) {
+        setStatus('Lettore QR non disponibile. Puoi comunque digitare il codice RFID o invito.');
+    } else {
+        startScanner();
+
+        document.addEventListener('kiosk:beforeview', function () {
+            stopScanner();
+            submitted = true;
+        });
+
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden && scanning) {
+                stopScanner().finally(function () {
+                    setStatus('Fotocamera in pausa.');
+                });
+            } else if (!document.hidden && !scanning && !submitted) {
+                startScanner();
             }
         });
     }

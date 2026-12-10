@@ -127,7 +127,7 @@ function migrateAccoglienzaSchema(PDO $pdo): void
           company VARCHAR(160) NOT NULL DEFAULT '',
           email VARCHAR(190) NOT NULL DEFAULT '',
           phone VARCHAR(60) NOT NULL DEFAULT '',
-          category ENUM('visitor','consultant') NOT NULL DEFAULT 'visitor',
+          category ENUM('visitor','consultant','employee','supplier','client') NOT NULL DEFAULT 'visitor',
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           INDEX idx_people_email (email),
@@ -140,7 +140,7 @@ function migrateAccoglienzaSchema(PDO $pdo): void
           id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
           code VARCHAR(32) NOT NULL,
           token CHAR(48) NOT NULL,
-          category ENUM('visitor','consultant') NOT NULL,
+          category ENUM('visitor','consultant','employee','supplier','client') NOT NULL,
           person_id INT UNSIGNED NULL,
           status ENUM('issued','returned','retired') NOT NULL DEFAULT 'issued',
           host_user_id INT UNSIGNED NULL,
@@ -179,7 +179,7 @@ function migrateAccoglienzaSchema(PDO $pdo): void
           person_id INT UNSIGNED NULL,
           badge_id INT UNSIGNED NULL,
           badge_code VARCHAR(32) NOT NULL DEFAULT '',
-          category ENUM('visitor','consultant') NOT NULL DEFAULT 'visitor',
+          category ENUM('visitor','consultant','employee','supplier','client') NOT NULL DEFAULT 'visitor',
           source ENUM('invite','walkin','reception') NOT NULL DEFAULT 'walkin',
           status ENUM('expected','in','out','cancelled') NOT NULL DEFAULT 'expected',
           gate_id INT UNSIGNED NULL,
@@ -264,6 +264,33 @@ function migrateAccoglienzaSchema(PDO $pdo): void
         $rfidCol = $pdo->query("SHOW COLUMNS FROM visits LIKE 'rfid_badge_id'")->fetch(PDO::FETCH_ASSOC);
         if (!$rfidCol) {
             $pdo->exec('ALTER TABLE visits ADD COLUMN rfid_badge_id INT UNSIGNED NULL AFTER badge_id');
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+
+    // Visite / badge digitali: stesse categorie anagrafiche (fornitori al totem, ecc.)
+    $visitCatWanted = "enum('visitor','consultant','employee','supplier','client')";
+    try {
+        $visitCat = $pdo->query("SHOW COLUMNS FROM visits LIKE 'category'")->fetch(PDO::FETCH_ASSOC);
+        $visitType = strtolower((string) ($visitCat['Type'] ?? ''));
+        if ($visitType !== '' && $visitType !== $visitCatWanted) {
+            $pdo->exec(
+                "ALTER TABLE visits
+                 MODIFY category ENUM('visitor','consultant','employee','supplier','client') NOT NULL DEFAULT 'visitor'"
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+    try {
+        $badgeCat = $pdo->query("SHOW COLUMNS FROM badges LIKE 'category'")->fetch(PDO::FETCH_ASSOC);
+        $badgeType = strtolower((string) ($badgeCat['Type'] ?? ''));
+        if ($badgeType !== '' && $badgeType !== $visitCatWanted) {
+            $pdo->exec(
+                "ALTER TABLE badges
+                 MODIFY category ENUM('visitor','consultant','employee','supplier','client') NOT NULL"
+            );
         }
     } catch (Throwable $e) {
         // ignore

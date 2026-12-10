@@ -21,7 +21,10 @@ function accRenderVisitForm(
     bool $hideCategory = false,
     array $offices = []
 ): void {
-    $category = ($preset['category'] ?? '') === 'consultant' ? 'consultant' : 'visitor';
+    $category = (string) ($preset['category'] ?? 'visitor');
+    if (!in_array($category, ['visitor', 'consultant', 'employee', 'supplier', 'client'], true)) {
+        $category = 'visitor';
+    }
     $area = ($preset['area'] ?? '') === 'warehouse' ? 'warehouse' : 'office';
     $placeRef = trim((string) ($preset['place_ref'] ?? ''));
     if ($placeRef === '' && $area === 'office') {

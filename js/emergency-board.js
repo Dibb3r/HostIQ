@@ -144,6 +144,8 @@
                     flash(data.error, true);
                 } else if (data && data.ok && data.warning) {
                     flash(data.warning, true);
+                } else if (data && data.ok && data.message) {
+                    flash(data.message, false);
                 }
                 return data;
             })
@@ -318,6 +320,7 @@
                 + '</form></details>';
             html += '<div class="em-footer">'
                 + '<button type="button" class="em-btn em-btn-ghost" data-close>Chiudi raccolta</button>'
+                + '<button type="button" class="em-btn em-btn-safe" data-notify>Invia e-mail ai responsabili</button>'
                 + '</div>';
         }
 
@@ -390,6 +393,13 @@
                     extraName = '';
                     extraCompany = '';
                 });
+            });
+        }
+        var notifyBtn = root.querySelector('[data-notify]');
+        if (notifyBtn) {
+            notifyBtn.addEventListener('click', function () {
+                if (!confirm('Inviare ai responsabili lo stato attuale (punto di raccolta, presenti e assenti)?')) return;
+                post('notify_managers');
             });
         }
         root.querySelectorAll('[data-mark]').forEach(function (btn) {

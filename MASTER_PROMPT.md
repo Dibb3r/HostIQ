@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 10/12/2026 — v0.3 (multi-azienda: platform Core-One + responsabili; seed Demo)
+> **Ultimo aggiornamento:** 10/12/2026 — v0.4 (kiosk RFID, blocco dipendenti, email responsabili emergenza)
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One)  
 **Licenziante:** Core-One  
@@ -90,7 +90,25 @@ Privilegio `meetings`. Non dipende da PrascoSD.
 
 Seed demo: `tools/seed_demo_company.php` → **Demo SpA**.
 
-### 4.5 On-prem
+### 4.5 Kiosk / badge RFID
+
+| Caso | Comportamento |
+|------|----------------|
+| Codice invito / QR pass | Check-in ospite (`go.php` → invito/out) |
+| RFID **consulente / fornitore** | Sync badge digitale → form ingresso permanente (`consulente.php`) |
+| RFID **dipendente** | **Bloccato** al totem: messaggio *usa la timbratura aziendale* (SW presenze) |
+| RFID **pool** in uso | Uscita visita collegata |
+| Manuale «Usa» | Funziona anche senza fotocamera; accetta RFID + invito + link |
+
+`visits.category` / `badges.category`: `visitor|consultant|employee|supplier|client`.
+
+### 4.6 Emergenza (punto di raccolta)
+
+- Elenco = check-in in sede + dipendenti SW facciale (se API configurata). Niente badge permanenti «a prescindere».
+- Pulsante **Invia e-mail ai responsabili**: stato raccolta (punto raccolta, chi ha avviato, chi ha controllato/inviato, da recuperare / al sicuro) ai `company_admin` e utenti con privilegio `emergency`.
+- API: `action=notify_managers` in `api/emergency.php`.
+
+### 4.7 On-prem
 
 Documentare installazione compose sul server cliente; niente hardcode a hostiq.core-one.eu nel runtime (solo default env).
 
@@ -100,7 +118,7 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 
 ### Fase
 
-**v0.1 scaffold** — repo Docker operativo in locale; console privilegi; roadmap O365/on-prem.
+**v0.4** — multi-azienda + kiosk RFID + email responsabili emergenza.
 
 ### Completato
 
@@ -116,6 +134,8 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | Tenant | `companies` + ruoli platform / company_admin; seed Demo SpA |
 | Mail | Graph O365 priorità; Mailgun solo se esplicito in HostIQ |
 | Identità | Nome/logo/Pantone (da Accoglienza) |
+| Kiosk RFID | Manuale «Usa» + lookup `rfid_code`; blocco dipendenti; fornitori/consulenti OK |
+| Emergenza | Allineata ai presenti; email responsabili con punto raccolta + elenchi |
 
 ### Lesson deploy
 
@@ -128,6 +148,7 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 - Eventi calendario su resource mailbox (Graph create event)  
 - Hardening on-prem guide  
 - Enforce privilegi sulle pagine admin  
+- Config mail O365 in cloud per notifica emergenza (altrimenti invio fallisce)
 
 ### Bug / TODO
 
@@ -137,6 +158,7 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | TODO-ONPREM-DOC | Guida install cliente |
 | TODO-PRIV-ENFORCE | Applicare `accCan()` su admin pages oltre la console |
 | TODO-SYNC-ACCOGLIENZA | Valutare backport patch da Accoglienza |
+| TODO-MAIL-EMERGENCY | Verificare Graph/SMTP in prod per `notify_managers` |
 
 ---
 
@@ -144,12 +166,13 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 
 | Priorità | Voce |
 |----------|------|
+| **P1** | Collaudo email emergenza in cloud (O365 Graph) |
 | **P2** | Sync evento Graph sul calendario sala |
 | **P2** | Enforce privilegi su gates/badge/settings |
 | **P3** | Pacchetto on-prem (compose + README cliente) |
 | Opz. | Multi-tenant DB vero (oggi 1 cliente / install) |
 
-**Prossima ripartenza:** collaudo locale sedi → sale → prenotazione; poi `git pull` su cloud.
+**Prossima ripartenza:** collaudo cloud kiosk RFID + email responsabili; poi eventi Graph su sale.
 
 ---
 
@@ -162,6 +185,8 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | Console | `admin/console.php` |
 | Brand | `includes/brand.php`, `admin/settings.php` |
 | Dominio | `includes/visits.php`, `kiosk/*`, `includes/emergency.php` |
+| Kiosk scan | `js/scan.js`, `kiosk/go.php`, `kiosk/consulente.php` |
+| Emergenza UI | `js/emergency-board.js`, `api/emergency.php` |
 
 ---
 
@@ -172,6 +197,8 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 3. Cloud e on-prem condividono il codice; cambiano env/URL  
 4. O365 solo su richiesta esplicita  
 5. Commit/push automatici su questo repo  
+6. **Dipendenti non check-inano al totem ospiti** — solo timbratura aziendale (SW)  
+7. Emergenza conta solo chi è **già presente** (visite + SW), non tutti i badge anagrafici  
 
 ---
 
@@ -186,3 +213,12 @@ Commit+push su Dibb3r/HostIQ. Non avviare XAMPP.
 ## 9. Allineamento Obsidian
 
 Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando richiesto «Allinea le attività».
+
+---
+
+## 12. Registro sessioni
+
+| Data | Nota |
+|------|------|
+| 10/12/2026 | Platform vs company_admin; seed Demo; emergenza = solo presenti |
+| 10/12/2026 | Kiosk: RFID in «Usa»; blocco badge dipendente; ENUM category esteso; email responsabili emergenza (punto raccolta + chi controlla + elenchi) |
