@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 10/12/2026 — v0.1 (scaffold Docker da Accoglienza; console admin privilegi; cloud + on-prem)
+> **Ultimo aggiornamento:** 10/12/2026 — v0.1.1 (deploy cloud hostiq.core-one.eu su Hetzner + NPM/SSL)
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One)  
 **Licenziante:** Core-One  
@@ -88,15 +88,21 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | Area | Dettaglio |
 |------|-----------|
 | Mirror | Copia da Accoglienza + brand HostIQ |
-| Docker | Dockerfile, compose locale/prod, env — `hostiq_app`/`hostiq_db` up |
-| Seed | Admin CLI: `install.php --user=admin` (HTTP install bloccato fuori loopback) |
-| Git | Push `main` → https://github.com/Dibb3r/HostIQ.git |
+| Docker | Locale `:8090` + prod Hetzner `/app/HostIQ` |
+| Cloud | https://hostiq.core-one.eu — NPM host #5, LE `npm-4`, SSL OK |
+| Seed | Admin cloud: `admin` (password in chat deploy); locale separato |
+| Git | `main` → https://github.com/Dibb3r/HostIQ.git · server remote `git@github.com-coreledger:Dibb3r/HostIQ.git` |
 | Console | Utenti + privilegi + card O365 placeholder |
 | Identità | Nome/logo/Pantone (da Accoglienza) |
 
+### Lesson deploy
+
+- Su rete NPM **non** usare `DB_HOST=db` (collisiona con Core-Ledger): usare **`hostiq_db`**.
+- Proxy network: `core-ledger_core_ledger_net`.
+- Aggiornare codice prod: `cd /app/HostIQ && GIT_SSH_COMMAND="ssh -i /root/.ssh/id_ed25519" git pull && docker restart hostiq_app`
+
 ### In corso / prossimo
 
-- Proxy prod hostiq.core-one.eu (NPM / Core-Ledger)  
 - O365 sale/inviti  
 - Hardening on-prem guide  
 - Enforce privilegi sulle pagine admin  
@@ -109,7 +115,6 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | TODO-ONPREM-DOC | Guida install cliente |
 | TODO-PRIV-ENFORCE | Applicare `accCan()` su admin pages oltre la console |
 | TODO-SYNC-ACCOGLIENZA | Valutare backport patch da Accoglienza |
-| TODO-DEPLOY-CLOUD | Collegare compose prod dietro proxy a hostiq.core-one.eu |
 
 ---
 
@@ -117,13 +122,12 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 
 | Priorità | Voce |
 |----------|------|
-| **P1** | Deploy cloud hostiq.core-one.eu |
 | **P2** | Enforce privilegi su gates/badge/settings |
 | **P2** | Office 365 panel + inviti |
 | **P3** | Pacchetto on-prem (compose + README cliente) |
 | Opz. | Multi-tenant DB vero (oggi 1 cliente / install) |
 
-**Prossima ripartenza:** deploy cloud su Core-Ledger + smoke su https://hostiq.core-one.eu/ ; in locale già OK su :8090.
+**Prossima ripartenza:** console privilegi / UI admin; O365 quando richiesto. Cloud già live.
 
 ---
 
