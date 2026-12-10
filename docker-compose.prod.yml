@@ -52,7 +52,8 @@ networks:
     driver: bridge
   proxy_network:
     external: true
-    name: ${PROXY_NETWORK:-proxy_network}
+    # Stesso bridge di NPM sul server Core-One (Hetzner)
+    name: ${PROXY_NETWORK:-core-ledger_core_ledger_net}
 
 volumes:
   hostiq_db_data:
