@@ -427,6 +427,7 @@ function accEmergencyState(PDO $pdo, int $branchId): array
         }
     }
     $preview = [];
+    $previewBreakdown = ['inside' => 0, 'permanent_badges' => 0, 'employees' => 0];
     $presenzeMeta = accPresenzeMeta();
     if (!$event) {
         foreach (accInside($pdo, $branchId) as $visit) {
@@ -436,7 +437,9 @@ function accEmergencyState(PDO $pdo, int $branchId): array
                 'company' => (string) ($visit['company'] ?? ''),
                 'place_label' => (string) ($visit['place_label'] ?? ''),
                 'host_name' => (string) ($visit['host_name'] ?? ''),
+                'source' => 'inside',
             ];
+            $previewBreakdown['inside']++;
         }
         $st = $pdo->query(
             "SELECT holder_name, holder_company, holder_kind, badge_number FROM rfid_badges
@@ -451,7 +454,9 @@ function accEmergencyState(PDO $pdo, int $branchId): array
                 'place_label' => '',
                 'host_name' => '',
                 'badge_number' => (string) (int) ($b['badge_number'] ?? 0),
+                'source' => 'permanent_badge',
             ];
+            $previewBreakdown['permanent_badges']++;
         }
 
         $onsite = accPresenzeOnsite($branchId);
@@ -465,7 +470,9 @@ function accEmergencyState(PDO $pdo, int $branchId): array
                     'place_label' => (string) ($p['last_entry'] ?? ''),
                     'host_name' => '',
                     'badge_number' => '',
+                    'source' => 'presenze',
                 ];
+                $previewBreakdown['employees']++;
             }
         }
     }
@@ -483,6 +490,9 @@ function accEmergencyState(PDO $pdo, int $branchId): array
             'safe' => count($safe),
             'total' => count($people),
             'preview' => count($preview),
+            'preview_inside' => $previewBreakdown['inside'],
+            'preview_badges' => $previewBreakdown['permanent_badges'],
+            'preview_employees' => $previewBreakdown['employees'],
         ],
         'missing' => $missing,
         'safe' => $safe,
