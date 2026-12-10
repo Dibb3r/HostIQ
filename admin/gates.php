@@ -54,7 +54,7 @@ $gates = accGates($pdo);
 ?>
 <p class="lead">Ogni tablet appartiene a una sola sede. Puoi creare, modificare, disattivare o eliminare gli ingressi.</p>
 <?php if (!$branches): ?>
-    <p class="banner is-err">Nessuna sede da Prenotazione sale: non puoi gestire gli ingressi finché le filiali non sono disponibili.</p>
+    <p class="banner is-err">Nessuna sede configurata: crea le sedi in <a href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Impostazioni → Sedi</a> prima di gestire gli ingressi.</p>
 <?php else: ?>
 <form class="stack" method="post">
     <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">

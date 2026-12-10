@@ -371,4 +371,7 @@ function migrateAccoglienzaSchema(PDO $pdo): void
           INDEX idx_emergency_rfid (event_id, rfid_code)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
+
+    require_once __DIR__ . '/rooms_schema.php';
+    migrateHostIqRoomsSchema($pdo);
 }

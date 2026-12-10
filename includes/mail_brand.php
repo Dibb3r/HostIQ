@@ -117,10 +117,19 @@ function accSendMailRich(
             $subject = '[TEST → ' . $intended . '] ' . $subject;
         }
     }
+    global $pdo;
+    if ($pdo instanceof PDO && function_exists('hqO365Config') && function_exists('hqO365SendMail')) {
+        $o365 = hqO365Config($pdo);
+        if ($o365['enabled'] && $o365['configured']) {
+            // Graph non supporta CID inline come Mailgun: allegati normali + HTML.
+            return hqO365SendMail($pdo, $to, $subject, $text, $html, array_merge($attachments, $inline));
+        }
+    }
+
     $apiKey = trim((string) ($cfg['MAILGUN_API_KEY'] ?? ''));
     $domain = trim((string) ($cfg['MAILGUN_DOMAIN'] ?? ''));
     if ($apiKey === '' || $domain === '') {
-        return ['ok' => false, 'error' => 'Posta non configurata'];
+        return ['ok' => false, 'error' => 'Posta non configurata: collega Office 365'];
     }
     $from = trim((string) ($cfg['MAIL_FROM'] ?? ''));
     if ($from === '') {

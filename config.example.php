@@ -43,7 +43,7 @@ $APP_CONFIG = [
     'PRESENZE_API_USER' => '',
     'PRESENZE_API_PASS' => '',
     'PRESENZE_JSON_PATH' => '',
-    // Office 365 — roadmap (non attivo)
+    // Office 365: configurare da Admin → Office 365 (DB settings), non qui.
     'O365_TENANT_ID' => '',
     'O365_CLIENT_ID' => '',
     'O365_CLIENT_SECRET' => '',

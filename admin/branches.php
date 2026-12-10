@@ -1,0 +1,119 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/db_connect.php';
+if (!accIsAdmin() && !accCan('meetings') && !accCan('company')) {
+    http_response_code(403);
+    exit('Permesso insufficiente.');
+}
+
+hqEnsureRoomsSchema($pdo);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
+    $action = (string) ($_POST['action'] ?? '');
+    try {
+        if ($action === 'save') {
+            $id = (int) ($_POST['id'] ?? 0) ?: null;
+            hqSaveBranch($pdo, [
+                'name' => $_POST['name'] ?? '',
+                'code' => $_POST['code'] ?? '',
+                'address' => $_POST['address'] ?? '',
+                'is_hq' => !empty($_POST['is_hq']),
+                'status' => $_POST['status'] ?? 'active',
+            ], $id);
+            accFlash($id ? 'Sede aggiornata.' : 'Sede creata.');
+        }
+    } catch (Throwable $e) {
+        accFlash($e->getMessage(), 'err');
+    }
+    accRedirect('admin/branches.php');
+}
+
+$branches = hqLocalBranches($pdo, false);
+$editId = (int) ($_GET['edit'] ?? 0);
+$edit = null;
+foreach ($branches as $b) {
+    if ((int) $b['id'] === $editId) {
+        $edit = $b;
+        break;
+    }
+}
+
+require dirname(__DIR__) . '/includes/layout.php';
+accLayoutStart('Sedi', 'admin/branches.php');
+?>
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2><?php echo $edit ? 'Modifica sede' : 'Nuova sede'; ?></h2>
+            <p>Le sedi HostIQ sostituiscono le filiali di Prenotazione sale: sceglile in «Persone in sede» e negli ingressi.</p>
+        </div>
+        <a class="btn" href="<?php echo e(accAppUrl('admin/o365.php')); ?>">Office 365</a>
+    </header>
+    <form class="stack" method="post">
+        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+        <input type="hidden" name="action" value="save">
+        <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
+        <div class="hq-form-grid">
+            <label>Nome
+                <input name="name" required maxlength="160" value="<?php echo e((string) ($edit['name'] ?? '')); ?>" placeholder="Es. Sede Milano">
+            </label>
+            <label>Codice
+                <input name="code" maxlength="32" value="<?php echo e((string) ($edit['code'] ?? '')); ?>" placeholder="Opzionale, es. MI">
+            </label>
+            <label>Indirizzo
+                <input name="address" maxlength="255" value="<?php echo e((string) ($edit['address'] ?? '')); ?>" placeholder="Opzionale">
+            </label>
+            <label>Stato
+                <select name="status">
+                    <option value="active" <?php echo (($edit['status'] ?? 'active') === 'active') ? 'selected' : ''; ?>>Attiva</option>
+                    <option value="inactive" <?php echo (($edit['status'] ?? '') === 'inactive') ? 'selected' : ''; ?>>Non attiva</option>
+                </select>
+            </label>
+        </div>
+        <label class="choice">
+            <input type="checkbox" name="is_hq" value="1" <?php echo !empty($edit['is_hq']) ? 'checked' : ''; ?>>
+            <span>Sede principale (HQ)</span>
+        </label>
+        <div class="btn-row">
+            <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva modifiche' : 'Crea sede'; ?></button>
+            <?php if ($edit): ?>
+                <a class="btn" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Annulla</a>
+            <?php endif; ?>
+        </div>
+    </form>
+</section>
+
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Sedi configurate</h2>
+            <p><?php echo count($branches); ?> sede/i</p>
+        </div>
+    </header>
+    <?php if (!$branches): ?>
+        <p class="note">Nessuna sede: creane una per sbloccare presenti e ingressi.</p>
+    <?php else: ?>
+        <div class="hq-table-wrap">
+            <table class="hq-table">
+                <thead><tr><th>Nome</th><th>Codice</th><th>HQ</th><th>Stato</th><th></th></tr></thead>
+                <tbody>
+                <?php foreach ($branches as $b): ?>
+                    <tr>
+                        <td>
+                            <strong><?php echo e($b['name']); ?></strong>
+                            <?php if ($b['address'] !== ''): ?><div class="hq-muted"><?php echo e($b['address']); ?></div><?php endif; ?>
+                        </td>
+                        <td><?php echo e($b['code'] !== '' ? $b['code'] : '—'); ?></td>
+                        <td><?php echo !empty($b['is_hq']) ? 'Sì' : '—'; ?></td>
+                        <td><?php echo e($b['status']); ?></td>
+                        <td><a class="btn" href="<?php echo e(accAppUrl('admin/branches.php?edit=' . (int) $b['id'])); ?>">Modifica</a></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</section>
+<?php accLayoutEnd(); ?>

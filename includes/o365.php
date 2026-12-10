@@ -1,0 +1,285 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Microsoft Entra / Graph — autenticazione azienda (client credentials).
+ * Mail e calendari sale usano l'account Office 365 del cliente, non Mailgun.
+ */
+
+/** @return array{tenant_id:string,client_id:string,client_secret:string,mail_from:string,enabled:bool,last_ok_at:string,last_error:string,configured:bool} */
+function hqO365Config(PDO $pdo): array
+{
+    $tenant = trim(accSetting($pdo, 'o365_tenant_id', ''));
+    $client = trim(accSetting($pdo, 'o365_client_id', ''));
+    $secret = trim(accSetting($pdo, 'o365_client_secret', ''));
+    $from = trim(accSetting($pdo, 'o365_mail_from', ''));
+    $enabled = accSetting($pdo, 'o365_enabled', '0') === '1';
+    return [
+        'tenant_id' => $tenant,
+        'client_id' => $client,
+        'client_secret' => $secret,
+        'mail_from' => $from,
+        'enabled' => $enabled,
+        'last_ok_at' => trim(accSetting($pdo, 'o365_last_ok_at', '')),
+        'last_error' => trim(accSetting($pdo, 'o365_last_error', '')),
+        'configured' => $tenant !== '' && $client !== '' && $secret !== '' && $from !== '',
+    ];
+}
+
+function hqO365Save(PDO $pdo, array $in, bool $keepSecretIfBlank = true): void
+{
+    $tenant = trim((string) ($in['tenant_id'] ?? ''));
+    $client = trim((string) ($in['client_id'] ?? ''));
+    $secret = (string) ($in['client_secret'] ?? '');
+    $from = strtolower(trim((string) ($in['mail_from'] ?? '')));
+    $enabled = !empty($in['enabled']) ? '1' : '0';
+
+    accSetSetting($pdo, 'o365_tenant_id', $tenant);
+    accSetSetting($pdo, 'o365_client_id', $client);
+    if ($secret !== '' || !$keepSecretIfBlank) {
+        accSetSetting($pdo, 'o365_client_secret', $secret);
+    }
+    accSetSetting($pdo, 'o365_mail_from', $from);
+    accSetSetting($pdo, 'o365_enabled', $enabled);
+}
+
+function hqO365MaskSecret(string $secret): string
+{
+    $len = strlen($secret);
+    if ($len <= 8) {
+        return $len > 0 ? str_repeat('•', $len) : '';
+    }
+    return substr($secret, 0, 4) . str_repeat('•', max(8, $len - 8)) . substr($secret, -4);
+}
+
+/**
+ * Token app-only (client credentials). Cache in sessione/static.
+ * @return array{ok:bool,token?:string,error?:string,expires_in?:int}
+ */
+function hqO365Token(PDO $pdo, bool $force = false): array
+{
+    static $cache = null;
+    if (!$force && is_array($cache) && ($cache['expires_at'] ?? 0) > time() + 60) {
+        return ['ok' => true, 'token' => (string) $cache['token'], 'expires_in' => (int) ($cache['expires_at'] - time())];
+    }
+    $cfg = hqO365Config($pdo);
+    if (!$cfg['configured']) {
+        return ['ok' => false, 'error' => 'Compila Tenant ID, Client ID, Client secret e casella mittente.'];
+    }
+    if (!$cfg['enabled']) {
+        return ['ok' => false, 'error' => 'Integrazione Office 365 disattivata.'];
+    }
+
+    $url = 'https://login.microsoftonline.com/' . rawurlencode($cfg['tenant_id']) . '/oauth2/v2.0/token';
+    $post = http_build_query([
+        'client_id' => $cfg['client_id'],
+        'client_secret' => $cfg['client_secret'],
+        'scope' => 'https://graph.microsoft.com/.default',
+        'grant_type' => 'client_credentials',
+    ]);
+    $ch = curl_init($url);
+    if ($ch === false) {
+        return ['ok' => false, 'error' => 'cURL non disponibile'];
+    }
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $post,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/x-www-form-urlencoded'],
+        CURLOPT_TIMEOUT => 25,
+    ]);
+    $body = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($body === false || $err !== '') {
+        return ['ok' => false, 'error' => 'Token Entra: ' . $err];
+    }
+    $data = json_decode((string) $body, true);
+    if ($code >= 400 || !is_array($data) || empty($data['access_token'])) {
+        $msg = is_array($data)
+            ? (string) ($data['error_description'] ?? $data['error'] ?? 'token rifiutato')
+            : 'token rifiutato';
+        accSetSetting($pdo, 'o365_last_error', mb_substr($msg, 0, 500));
+        return ['ok' => false, 'error' => $msg];
+    }
+    $expires = time() + max(60, (int) ($data['expires_in'] ?? 3600));
+    $cache = ['token' => (string) $data['access_token'], 'expires_at' => $expires];
+    return ['ok' => true, 'token' => (string) $data['access_token'], 'expires_in' => $expires - time()];
+}
+
+/**
+ * @param array<string,mixed>|null $json
+ * @return array{ok:bool,code:int,data?:array,error?:string,raw?:string}
+ */
+function hqO365Graph(PDO $pdo, string $method, string $path, ?array $json = null): array
+{
+    $tok = hqO365Token($pdo);
+    if (!$tok['ok']) {
+        return ['ok' => false, 'code' => 0, 'error' => (string) ($tok['error'] ?? 'token')];
+    }
+    $url = str_starts_with($path, 'https://') ? $path : ('https://graph.microsoft.com/v1.0/' . ltrim($path, '/'));
+    $headers = [
+        'Authorization: Bearer ' . $tok['token'],
+        'Accept: application/json',
+    ];
+    $ch = curl_init($url);
+    if ($ch === false) {
+        return ['ok' => false, 'code' => 0, 'error' => 'cURL non disponibile'];
+    }
+    $opts = [
+        CURLOPT_CUSTOMREQUEST => strtoupper($method),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_HTTPHEADER => $headers,
+    ];
+    if ($json !== null) {
+        $payload = json_encode($json, JSON_UNESCAPED_UNICODE);
+        $headers[] = 'Content-Type: application/json';
+        $opts[CURLOPT_HTTPHEADER] = $headers;
+        $opts[CURLOPT_POSTFIELDS] = $payload;
+    }
+    curl_setopt_array($ch, $opts);
+    $body = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($body === false || $err !== '') {
+        return ['ok' => false, 'code' => $code, 'error' => $err];
+    }
+    $data = json_decode((string) $body, true);
+    if ($code >= 400) {
+        $msg = is_array($data)
+            ? (string) (($data['error']['message'] ?? null) ?: ($data['error']['code'] ?? 'errore Graph'))
+            : substr((string) $body, 0, 200);
+        return ['ok' => false, 'code' => $code, 'error' => $msg, 'raw' => (string) $body];
+    }
+    return ['ok' => true, 'code' => $code, 'data' => is_array($data) ? $data : []];
+}
+
+/** Verifica token + lettura casella mittente. */
+function hqO365TestConnection(PDO $pdo): array
+{
+    $cfg = hqO365Config($pdo);
+    if (!$cfg['configured']) {
+        return ['ok' => false, 'error' => 'Configurazione incompleta.'];
+    }
+    // Temporaneamente forza enabled per il test se i campi ci sono
+    $was = $cfg['enabled'];
+    if (!$was) {
+        accSetSetting($pdo, 'o365_enabled', '1');
+    }
+    $tok = hqO365Token($pdo, true);
+    if (!$tok['ok']) {
+        if (!$was) {
+            accSetSetting($pdo, 'o365_enabled', '0');
+        }
+        accSetSetting($pdo, 'o365_last_error', (string) ($tok['error'] ?? ''));
+        return $tok;
+    }
+    $mailbox = rawurlencode($cfg['mail_from']);
+    $res = hqO365Graph($pdo, 'GET', 'users/' . $mailbox . '?$select=id,displayName,mail,userPrincipalName');
+    if (!$was) {
+        accSetSetting($pdo, 'o365_enabled', '0');
+    }
+    if (!$res['ok']) {
+        accSetSetting($pdo, 'o365_last_error', (string) ($res['error'] ?? ''));
+        return [
+            'ok' => false,
+            'error' => 'Token OK, ma la casella mittente non è leggibile: ' . ($res['error'] ?? '')
+                . ' — assegna all’app le permission Application Mail.Send e User.Read.All (o MailboxSettings.Read).',
+        ];
+    }
+    $now = date('Y-m-d H:i:s');
+    accSetSetting($pdo, 'o365_last_ok_at', $now);
+    accSetSetting($pdo, 'o365_last_error', '');
+    $dn = (string) (($res['data']['displayName'] ?? '') ?: ($res['data']['mail'] ?? $cfg['mail_from']));
+    return ['ok' => true, 'display_name' => $dn, 'tested_at' => $now];
+}
+
+/**
+ * Invio mail via Graph (account aziendale).
+ * @param list<array{path:string,name:string,mime:string}> $attachments
+ * @return array{ok:bool,error?:string}
+ */
+function hqO365SendMail(PDO $pdo, string $to, string $subject, string $text, string $html = '', array $attachments = []): array
+{
+    $cfg = hqO365Config($pdo);
+    if (!$cfg['enabled'] || !$cfg['configured']) {
+        return ['ok' => false, 'error' => 'Office 365 non attivo'];
+    }
+    $to = strtolower(trim($to));
+    if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'error' => 'Destinatario non valido'];
+    }
+    if ($html === '') {
+        $html = '<p>' . nl2br(e($text)) . '</p>';
+    }
+    $message = [
+        'message' => [
+            'subject' => $subject,
+            'body' => [
+                'contentType' => 'HTML',
+                'content' => $html,
+            ],
+            'toRecipients' => [
+                ['emailAddress' => ['address' => $to]],
+            ],
+        ],
+        'saveToSentItems' => true,
+    ];
+    if ($attachments) {
+        $fileAtt = [];
+        foreach ($attachments as $att) {
+            if (!is_file($att['path'])) {
+                continue;
+            }
+            $bytes = file_get_contents($att['path']);
+            if ($bytes === false) {
+                continue;
+            }
+            $fileAtt[] = [
+                '@odata.type' => '#microsoft.graph.fileAttachment',
+                'name' => (string) $att['name'],
+                'contentType' => (string) ($att['mime'] ?: 'application/octet-stream'),
+                'contentBytes' => base64_encode($bytes),
+            ];
+        }
+        if ($fileAtt) {
+            $message['message']['attachments'] = $fileAtt;
+        }
+    }
+    $mailbox = rawurlencode($cfg['mail_from']);
+    $res = hqO365Graph($pdo, 'POST', 'users/' . $mailbox . '/sendMail', $message);
+    if (!$res['ok']) {
+        return ['ok' => false, 'error' => (string) ($res['error'] ?? 'Invio Graph fallito')];
+    }
+    return ['ok' => true];
+}
+
+/**
+ * Elenco risorse sala da Graph (opzionale).
+ * @return list<array{email:string,name:string}>
+ */
+function hqO365ListRoomResources(PDO $pdo): array
+{
+    $res = hqO365Graph($pdo, 'GET', "places/microsoft.graph.room?\$top=100");
+    if (!$res['ok']) {
+        // fallback: users with mailbox type room is harder; return empty with soft fail
+        return [];
+    }
+    $out = [];
+    foreach (($res['data']['value'] ?? []) as $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $email = strtolower(trim((string) ($row['emailAddress'] ?? '')));
+        $name = trim((string) ($row['displayName'] ?? ''));
+        if ($email === '') {
+            continue;
+        }
+        $out[] = ['email' => $email, 'name' => $name !== '' ? $name : $email];
+    }
+    return $out;
+}

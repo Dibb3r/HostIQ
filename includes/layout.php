@@ -13,21 +13,32 @@ function accLayoutStart(string $title, string $active): void
     $nav = [
         'index.php' => ['Presenti', 'users'],
         'desk.php' => ['Registra', 'plus'],
+        'rooms/index.php' => ['Sale', 'building'],
         'history.php' => ['Storico', 'clock'],
         'emergenza.php' => ['Emergenza', 'alert'],
     ];
     $settingsNav = [];
-    if (accIsAdmin($user)) {
-        $settingsNav = [
-            'admin/console.php' => ['Console HostIQ', 'settings'],
-            'admin/gates.php' => ['Ingressi', 'in'],
-            'admin/offices.php' => ['Zone uffici', 'building'],
-            'admin/zones.php' => ['Zone magazzino', 'warehouse'],
-            'admin/rfid_badges.php' => ['Badge', 'qr'],
-            'admin/welcome.php' => ['Schermo welcome', 'in'],
-            'admin/git_pull.php' => ['Git pull', 'in'],
-            'admin/settings.php' => ['Identità cliente', 'settings'],
-        ];
+    if (accIsAdmin($user) || accCan('meetings', $user) || accCan('company', $user)) {
+        $settingsNav = [];
+        if (accIsAdmin($user)) {
+            $settingsNav['admin/console.php'] = ['Console HostIQ', 'settings'];
+        }
+        if (accIsAdmin($user) || accCan('meetings', $user)) {
+            $settingsNav['admin/o365.php'] = ['Office 365', 'settings'];
+            $settingsNav['admin/branches.php'] = ['Sedi', 'building'];
+            $settingsNav['admin/rooms.php'] = ['Sale riunioni', 'building'];
+        }
+        if (accIsAdmin($user)) {
+            $settingsNav['admin/gates.php'] = ['Ingressi', 'in'];
+            $settingsNav['admin/offices.php'] = ['Zone uffici', 'building'];
+            $settingsNav['admin/zones.php'] = ['Zone magazzino', 'warehouse'];
+            $settingsNav['admin/rfid_badges.php'] = ['Badge', 'qr'];
+            $settingsNav['admin/welcome.php'] = ['Schermo welcome', 'in'];
+            $settingsNav['admin/git_pull.php'] = ['Git pull', 'in'];
+            $settingsNav['admin/settings.php'] = ['Identità cliente', 'settings'];
+        } elseif (accCan('company', $user)) {
+            $settingsNav['admin/settings.php'] = ['Identità cliente', 'settings'];
+        }
     }
     $settingsOpen = $settingsNav !== [] && isset($settingsNav[$active]);
     ?>

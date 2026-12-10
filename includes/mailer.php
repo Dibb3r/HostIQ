@@ -5,29 +5,13 @@ declare(strict_types=1);
 /** @return array<string,string> */
 function accMailSettings(): array
 {
-    $cfg = accoglienzaIsolatedConfig();
-    if (trim((string) ($cfg['MAILGUN_API_KEY'] ?? '')) !== '') {
-        return $cfg;
-    }
-    $file = dirname(__DIR__, 2) . '/PrascoSD/config.local.php';
-    if (!is_file($file)) {
-        return $cfg;
-    }
-    $borrow = static function (string $path): array {
-        $APP_CONFIG = [];
-        require $path;
-        return isset($APP_CONFIG) && is_array($APP_CONFIG) ? $APP_CONFIG : [];
-    };
-    $sd = $borrow($file);
-    foreach (['MAILGUN_API_KEY', 'MAILGUN_DOMAIN', 'MAIL_TEST_MODE', 'MAIL_TEST_ADMIN_EMAIL'] as $key) {
-        if (trim((string) ($cfg[$key] ?? '')) === '' && trim((string) ($sd[$key] ?? '')) !== '') {
-            $cfg[$key] = (string) $sd[$key];
-        }
-    }
-    return $cfg;
+    return accoglienzaIsolatedConfig();
 }
 
 /**
+ * Invio posta: priorità Office 365 (Graph / casella aziendale), poi Mailgun solo se
+ * configurato esplicitamente in HostIQ. Nessun riuso chiavi PrascoSD/Mailgun.
+ *
  * @param list<array{path:string,name:string,mime:string}> $attachments
  * @return array{ok:bool,error?:string}
  */
@@ -46,14 +30,23 @@ function accSendMail(string $to, string $subject, string $text, string $html = '
             $subject = '[TEST → ' . $intended . '] ' . $subject;
         }
     }
+
+    global $pdo;
+    if ($pdo instanceof PDO && function_exists('hqO365Config') && function_exists('hqO365SendMail')) {
+        $o365 = hqO365Config($pdo);
+        if ($o365['enabled'] && $o365['configured']) {
+            return hqO365SendMail($pdo, $to, $subject, $text, $html, $attachments);
+        }
+    }
+
     $apiKey = trim((string) ($cfg['MAILGUN_API_KEY'] ?? ''));
     $domain = trim((string) ($cfg['MAILGUN_DOMAIN'] ?? ''));
     if ($apiKey === '' || $domain === '') {
-        return ['ok' => false, 'error' => 'Posta non configurata'];
+        return ['ok' => false, 'error' => 'Posta non configurata: collega Office 365 in Console → Office 365'];
     }
     $from = trim((string) ($cfg['MAIL_FROM'] ?? ''));
     if ($from === '') {
-        $from = (function_exists('accProductName') ? accProductName() : 'HostIQ') . ' <support@' . $domain . '>';
+        $from = (function_exists('accProductName') ? accProductName() : 'HostIQ') . ' <noreply@' . $domain . '>';
     }
     if ($html === '') {
         $html = '<p>' . nl2br(e($text)) . '</p>';

@@ -1476,3 +1476,28 @@ body:has([name=area][value=warehouse]:checked) .when-office { display: none; }
     .hq-stat-grid, .hq-grid, .hq-form-grid { grid-template-columns: 1fr; }
 }
 
+.o365-hero {
+    background:
+        radial-gradient(ellipse 80% 70% at 100% 0%, rgba(0, 120, 212, 0.35), transparent 55%),
+        linear-gradient(135deg, #0f2a1c 0%, #1a3d2a 45%, #163024 100%);
+}
+.o365-panel code {
+    font-size: 0.85em;
+    background: #eef2f0;
+    padding: 0.1em 0.35em;
+    border-radius: 4px;
+}
+.o365-list {
+    margin: 0;
+    padding-left: 1.2rem;
+    color: var(--muted);
+    line-height: 1.6;
+}
+.o365-list li { margin-bottom: 0.45rem; }
+.rooms-hero .btn-row { align-self: end; }
+.o365-form input[type="password"] { font-family: ui-monospace, Consolas, monospace; letter-spacing: 0.04em; }
+
+@media (max-width: 900px) {
+    .rooms-hero .btn-row { align-self: stretch; }
+}
+

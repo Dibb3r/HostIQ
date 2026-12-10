@@ -43,10 +43,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 }
 
 $branchId = accWorkingBranchId(isset($_GET['branch']) ? (int) $_GET['branch'] : null);
+hqSyncLocalBookings($pdo);
 $sd = accSdPdo();
 if ($sd) {
     accSyncFromSd($pdo, $sd);
 }
+$hasLocalRooms = (bool) hqLocalBranches($pdo, true);
 $inside = accInside($pdo, $branchId);
 $visitors = [];
 $consultants = [];
@@ -79,7 +81,7 @@ accLayoutStart('Persone in sede', 'index.php');
     <label>Sede in cui ti trovi
         <select name="branch" required onchange="this.form.submit()">
             <?php if (!accBranches()): ?>
-                <option value="">Nessuna sede da Prenotazione sale</option>
+                <option value="">Nessuna sede configurata</option>
             <?php endif; ?>
             <?php foreach (accBranches() as $branch): ?>
                 <option value="<?php echo (int) $branch['id']; ?>" <?php echo $branchId === (int) $branch['id'] ? 'selected' : ''; ?>>
@@ -90,7 +92,13 @@ accLayoutStart('Persone in sede', 'index.php');
     </label>
 </form>
 <?php if ($branchId <= 0): ?>
-    <p class="banner is-err">Collega Prenotazione sale e scegli la sede: i presenti sono sempre di una sola sede.</p>
+    <p class="banner is-err">
+        <?php if ($hasLocalRooms): ?>
+            Scegli la sede in cui ti trovi: i presenti sono sempre di una sola sede.
+        <?php else: ?>
+            Configura le sedi in <a href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Impostazioni → Sedi</a> (Prenotazione sale HostIQ), poi scegli la sede: i presenti sono sempre di una sola sede.
+        <?php endif; ?>
+    </p>
 <?php else: ?>
 <p class="hint">Stai vedendo solo <?php echo e(accBranchName($branchId)); ?>. Clicca un numero per filtrare l’elenco.</p>
 <div class="cards">
@@ -108,7 +116,7 @@ accLayoutStart('Persone in sede', 'index.php');
     <a class="btn btn-primary" href="<?php echo e(accAppUrl('desk.php?branch=' . $branchId)); ?>">Registra un ingresso</a>
     <a class="btn" href="<?php echo e(accAppUrl('emergenza.php?branch=' . $branchId)); ?>">Apri scheda emergenza</a>
 </p>
-<?php if (!$sd): ?><p class="hint">Prenotazione sale non è raggiungibile: gli inviti non si aggiornano.</p><?php endif; ?>
+<?php if (!$hasLocalRooms && !$sd): ?><p class="hint">Prenotazione sale non configurata: crea sedi/sale oppure collega Office 365.</p><?php endif; ?>
 
 <h2 id="elenco"><?php echo e($listTitle); ?></h2>
 <?php if (!$filteredInside): ?>

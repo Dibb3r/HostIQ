@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 10/12/2026 — v0.1.1 (deploy cloud hostiq.core-one.eu su Hetzner + NPM/SSL)
+> **Ultimo aggiornamento:** 10/12/2026 — v0.2 (Prenotazione sale nativa + Office 365 Entra, no Mailgun)
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One)  
 **Licenziante:** Core-One  
@@ -29,7 +29,7 @@ Devi:
 ## 2. Obiettivo
 
 Un’unica web app vendibile a più aziende: totem immersivo, desk reception, badge, raccolta emergenza, brand cliente.  
-Futuro: **Office 365** (sale, calendari, inviti QR/codice) configurabile dalla console.
+**Office 365 / Sale:** modulo nativo (sedi, sale, prenotazioni, inviti). Auth azienda in `admin/o365.php` (client credentials). Mail via Graph — **non** Mailgun/PrascoSD.
 
 ---
 
@@ -67,9 +67,18 @@ Totem soft-nav, walk-in/invito, badge RFID, emergenza, media welcome, identità 
 Pannello admin: utenti, ruolo `admin|reception`, privilegi CSV:
 `meetings`, `badges`, `company`, `gates`, `media`, `emergency`.
 
-### 4.3 Office 365 / Sale (futuro — non implementare finché non richiesto)
+### 4.3 Office 365 / Sale (nativo HostIQ)
 
-Pannello config Entra (tenant/client/secret), sync sale/calendari, inviti con QR/codice. Privilegio `meetings`.
+| Pezzo | Path |
+|-------|------|
+| Entra azienda | `admin/o365.php` + `includes/o365.php` |
+| Sedi | `admin/branches.php` → tabella `branches` |
+| Sale | `admin/rooms.php` → `meeting_rooms` (+ email resource O365) |
+| Agenda | `rooms/index.php`, `rooms/book.php`, `rooms/view.php` |
+| Mail | Graph `Mail.Send` dalla casella `o365_mail_from` (priorità su Mailgun) |
+| Ponte presenti | `hqSyncLocalBookings()` → `accSyncBooking` (badge QR) |
+
+Privilegio `meetings`. Non dipende da PrascoSD.
 
 ### 4.4 On-prem
 
@@ -92,7 +101,9 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | Cloud | https://hostiq.core-one.eu — NPM host #5, LE `npm-4`, SSL OK |
 | Seed | Admin cloud: `admin` (password in chat deploy); locale separato |
 | Git | `main` → https://github.com/Dibb3r/HostIQ.git · server remote `git@github.com-coreledger:Dibb3r/HostIQ.git` |
-| Console | Utenti + privilegi + card O365 placeholder |
+| Console | Utenti + privilegi + link O365/sedi/sale |
+| Sale | Modulo nativo sedi/sale/prenotazioni + Entra |
+| Mail | Graph O365 priorità; Mailgun solo se esplicito in HostIQ |
 | Identità | Nome/logo/Pantone (da Accoglienza) |
 
 ### Lesson deploy
@@ -103,7 +114,7 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 
 ### In corso / prossimo
 
-- O365 sale/inviti  
+- Eventi calendario su resource mailbox (Graph create event)  
 - Hardening on-prem guide  
 - Enforce privilegi sulle pagine admin  
 
@@ -111,7 +122,7 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 
 | ID | Nota |
 |----|------|
-| TODO-O365 | Config + Graph API sale/calendari/inviti |
+| TODO-O365-CAL | Scrivere evento su calendario sala (`o365_email`) via Graph |
 | TODO-ONPREM-DOC | Guida install cliente |
 | TODO-PRIV-ENFORCE | Applicare `accCan()` su admin pages oltre la console |
 | TODO-SYNC-ACCOGLIENZA | Valutare backport patch da Accoglienza |
@@ -122,12 +133,12 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 
 | Priorità | Voce |
 |----------|------|
+| **P2** | Sync evento Graph sul calendario sala |
 | **P2** | Enforce privilegi su gates/badge/settings |
-| **P2** | Office 365 panel + inviti |
 | **P3** | Pacchetto on-prem (compose + README cliente) |
 | Opz. | Multi-tenant DB vero (oggi 1 cliente / install) |
 
-**Prossima ripartenza:** console privilegi / UI admin; O365 quando richiesto. Cloud già live.
+**Prossima ripartenza:** collaudo locale sedi → sale → prenotazione; poi `git pull` su cloud.
 
 ---
 

@@ -98,7 +98,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
     <div>
         <p class="hq-kicker"><?php echo e($product); ?> · <?php echo e($mode === 'onprem' ? 'On-premises' : 'Cloud'); ?></p>
         <h2 class="hq-title">Centro di controllo</h2>
-        <p class="hq-lead">Gestisci chi può creare riunioni, badge e configurazioni aziendali. Le integrazioni Office 365 arriveranno nello stesso pannello.</p>
+        <p class="hq-lead">Gestisci chi può creare riunioni, badge e configurazioni aziendali. Office 365 e le sedi si configurano dalle card qui sotto.</p>
     </div>
     <div class="hq-stat-grid">
         <article class="hq-stat">
@@ -129,10 +129,21 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
         <h3>Ingressi</h3>
         <p>Totem, token kiosk, fotocamera e sede.</p>
     </a>
-    <a class="hq-card is-soon" href="#o365" id="o365">
-        <h3>Office 365 · Sale</h3>
-        <p>Roadmap: calendari, sale riunioni, inviti con QR/codice. Configurazione Microsoft Entra qui.</p>
-        <span class="hq-badge">Prossimamente</span>
+    <a class="hq-card" href="<?php echo e(accAppUrl('admin/o365.php')); ?>">
+        <h3>Office 365</h3>
+        <p>Tenant, client ID/secret e casella mittente aziendale. Niente Mailgun: la posta passa da Graph.</p>
+    </a>
+    <a class="hq-card" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">
+        <h3>Sedi</h3>
+        <p>Filiali HostIQ usate in «Persone in sede», ingressi e sale.</p>
+    </a>
+    <a class="hq-card" href="<?php echo e(accAppUrl('admin/rooms.php')); ?>">
+        <h3>Sale riunioni</h3>
+        <p>Sale per sede, email resource mailbox e agenda prenotazioni.</p>
+    </a>
+    <a class="hq-card" href="<?php echo e(accAppUrl('rooms/index.php')); ?>">
+        <h3>Prenotazioni</h3>
+        <p>Crea riunioni, invita partecipanti, badge QR per gli esterni.</p>
     </a>
 </section>
 

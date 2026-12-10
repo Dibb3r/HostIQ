@@ -1,0 +1,348 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/rooms_schema.php';
+
+function hqEnsureRoomsSchema(PDO $pdo): void
+{
+    migrateHostIqRoomsSchema($pdo);
+}
+
+/** @return list<array{id:int,name:string,code:string,is_hq:bool,status?:string,address?:string}> */
+function hqLocalBranches(PDO $pdo, bool $activeOnly = true): array
+{
+    hqEnsureRoomsSchema($pdo);
+    $sql = 'SELECT id, code, name, is_hq, status, address FROM branches';
+    if ($activeOnly) {
+        $sql .= " WHERE status = 'active'";
+    }
+    $sql .= ' ORDER BY is_hq DESC, name ASC';
+    try {
+        $rows = $pdo->query($sql)->fetchAll() ?: [];
+    } catch (Throwable $e) {
+        return [];
+    }
+    $out = [];
+    foreach ($rows as $row) {
+        $out[] = [
+            'id' => (int) $row['id'],
+            'code' => (string) ($row['code'] ?? ''),
+            'name' => (string) ($row['name'] ?? ''),
+            'is_hq' => !empty($row['is_hq']),
+            'status' => (string) ($row['status'] ?? 'active'),
+            'address' => (string) ($row['address'] ?? ''),
+        ];
+    }
+    return $out;
+}
+
+function hqSaveBranch(PDO $pdo, array $in, ?int $id = null): int
+{
+    hqEnsureRoomsSchema($pdo);
+    $name = trim((string) ($in['name'] ?? ''));
+    $code = strtoupper(trim((string) ($in['code'] ?? '')));
+    $address = trim((string) ($in['address'] ?? ''));
+    $isHq = !empty($in['is_hq']) ? 1 : 0;
+    $status = (($in['status'] ?? '') === 'inactive') ? 'inactive' : 'active';
+    if ($name === '') {
+        throw new InvalidArgumentException('Nome sede obbligatorio.');
+    }
+    if ($code === '') {
+        $code = preg_replace('/[^A-Z0-9]+/', '', strtoupper(substr($name, 0, 12))) ?: ('S' . time());
+    }
+    if ($isHq) {
+        $pdo->exec('UPDATE branches SET is_hq = 0');
+    }
+    if ($id) {
+        $pdo->prepare(
+            'UPDATE branches SET code = ?, name = ?, is_hq = ?, status = ?, address = ? WHERE id = ?'
+        )->execute([$code, $name, $isHq, $status, $address, $id]);
+        return $id;
+    }
+    $pdo->prepare(
+        'INSERT INTO branches (code, name, is_hq, status, address) VALUES (?,?,?,?,?)'
+    )->execute([$code, $name, $isHq, $status, $address]);
+    return (int) $pdo->lastInsertId();
+}
+
+/** @return list<array<string,mixed>> */
+function hqRooms(PDO $pdo, int $branchId = 0, bool $activeOnly = true): array
+{
+    hqEnsureRoomsSchema($pdo);
+    $sql = 'SELECT r.*, b.name AS branch_name FROM meeting_rooms r
+            INNER JOIN branches b ON b.id = r.branch_id WHERE 1=1';
+    $args = [];
+    if ($branchId > 0) {
+        $sql .= ' AND r.branch_id = ?';
+        $args[] = $branchId;
+    }
+    if ($activeOnly) {
+        $sql .= ' AND r.is_active = 1';
+    }
+    $sql .= ' ORDER BY b.name, r.name';
+    $st = $pdo->prepare($sql);
+    $st->execute($args);
+    return $st->fetchAll() ?: [];
+}
+
+function hqSaveRoom(PDO $pdo, array $in, ?int $id = null): int
+{
+    hqEnsureRoomsSchema($pdo);
+    $branchId = (int) ($in['branch_id'] ?? 0);
+    $name = trim((string) ($in['name'] ?? ''));
+    $location = trim((string) ($in['location'] ?? ''));
+    $capacity = (int) ($in['capacity'] ?? 0);
+    $o365 = strtolower(trim((string) ($in['o365_email'] ?? '')));
+    $active = !isset($in['is_active']) || !empty($in['is_active']) ? 1 : 0;
+    if ($branchId <= 0 || $name === '') {
+        throw new InvalidArgumentException('Sede e nome sala obbligatori.');
+    }
+    if (!accIsKnownBranch($branchId)) {
+        throw new InvalidArgumentException('Sede non valida.');
+    }
+    if ($o365 !== '' && !filter_var($o365, FILTER_VALIDATE_EMAIL)) {
+        throw new InvalidArgumentException('Email calendario Office 365 non valida.');
+    }
+    $cap = $capacity > 0 ? $capacity : null;
+    $mail = $o365 !== '' ? $o365 : null;
+    if ($id) {
+        $pdo->prepare(
+            'UPDATE meeting_rooms SET branch_id = ?, name = ?, location = ?, capacity = ?, o365_email = ?, is_active = ? WHERE id = ?'
+        )->execute([$branchId, $name, $location, $cap, $mail, $active, $id]);
+        return $id;
+    }
+    $pdo->prepare(
+        'INSERT INTO meeting_rooms (branch_id, name, location, capacity, o365_email, is_active) VALUES (?,?,?,?,?,?)'
+    )->execute([$branchId, $name, $location, $cap, $mail, $active]);
+    return (int) $pdo->lastInsertId();
+}
+
+function hqRoomById(PDO $pdo, int $id): ?array
+{
+    $st = $pdo->prepare(
+        'SELECT r.*, b.name AS branch_name FROM meeting_rooms r
+         INNER JOIN branches b ON b.id = r.branch_id WHERE r.id = ?'
+    );
+    $st->execute([$id]);
+    $row = $st->fetch();
+    return $row ?: null;
+}
+
+function hqBookingConflict(PDO $pdo, int $roomId, string $starts, string $ends, ?int $excludeId = null): bool
+{
+    $sql = "SELECT id FROM meeting_bookings
+            WHERE room_id = ? AND status = 'confirmed'
+              AND starts_at < ? AND ends_at > ?";
+    $args = [$roomId, $ends, $starts];
+    if ($excludeId) {
+        $sql .= ' AND id <> ?';
+        $args[] = $excludeId;
+    }
+    $st = $pdo->prepare($sql . ' LIMIT 1');
+    $st->execute($args);
+    return (bool) $st->fetchColumn();
+}
+
+/**
+ * @param list<array{email:string,display_name?:string,kind?:string}> $attendees
+ * @return array{ok:bool,id?:int,error?:string}
+ */
+function hqCreateBooking(PDO $pdo, array $in, array $attendees, int $userId): array
+{
+    hqEnsureRoomsSchema($pdo);
+    $roomId = (int) ($in['room_id'] ?? 0);
+    $title = trim((string) ($in['title'] ?? ''));
+    $starts = trim((string) ($in['starts_at'] ?? ''));
+    $ends = trim((string) ($in['ends_at'] ?? ''));
+    $notes = trim((string) ($in['notes'] ?? ''));
+    $inviteBadge = !empty($in['invite_badge']) ? 1 : 0;
+    $teams = !empty($in['teams_enabled']) ? 1 : 0;
+
+    $room = hqRoomById($pdo, $roomId);
+    if (!$room || !(int) $room['is_active']) {
+        return ['ok' => false, 'error' => 'Sala non disponibile.'];
+    }
+    if ($title === '') {
+        return ['ok' => false, 'error' => 'Titolo obbligatorio.'];
+    }
+    $startTs = strtotime(str_replace('T', ' ', $starts));
+    $endTs = strtotime(str_replace('T', ' ', $ends));
+    if (!$startTs || !$endTs || $endTs <= $startTs) {
+        return ['ok' => false, 'error' => 'Orario non valido.'];
+    }
+    $startsAt = date('Y-m-d H:i:s', $startTs);
+    $endsAt = date('Y-m-d H:i:s', $endTs);
+    if (hqBookingConflict($pdo, $roomId, $startsAt, $endsAt)) {
+        return ['ok' => false, 'error' => 'La sala è già occupata in quell’orario.'];
+    }
+
+    $branchId = (int) $room['branch_id'];
+    $pdo->prepare(
+        'INSERT INTO meeting_bookings
+         (room_id, branch_id, title, starts_at, ends_at, created_by, status, teams_enabled, invite_badge, notes)
+         VALUES (?,?,?,?,?,?,"confirmed",?,?,?)'
+    )->execute([$roomId, $branchId, $title, $startsAt, $endsAt, $userId, $teams, $inviteBadge, $notes !== '' ? $notes : null]);
+    $bookingId = (int) $pdo->lastInsertId();
+
+    $ins = $pdo->prepare(
+        'INSERT INTO meeting_booking_attendees (booking_id, user_id, email, display_name, kind)
+         VALUES (?,?,?,?,?)'
+    );
+    $seen = [];
+    foreach ($attendees as $a) {
+        $email = strtolower(trim((string) ($a['email'] ?? '')));
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || isset($seen[$email])) {
+            continue;
+        }
+        $seen[$email] = true;
+        $name = trim((string) ($a['display_name'] ?? ''));
+        $kind = (($a['kind'] ?? '') === 'user') ? 'user' : 'external';
+        $ins->execute([$bookingId, null, $email, $name, $kind]);
+    }
+
+    $booking = hqBookingById($pdo, $bookingId);
+    if ($booking) {
+        hqSyncBookingToVisits($pdo, $booking, true);
+        hqSendBookingInvites($pdo, $booking);
+    }
+    return ['ok' => true, 'id' => $bookingId];
+}
+
+function hqCancelBooking(PDO $pdo, int $bookingId): array
+{
+    $booking = hqBookingById($pdo, $bookingId);
+    if (!$booking) {
+        return ['ok' => false, 'error' => 'Prenotazione non trovata.'];
+    }
+    $pdo->prepare("UPDATE meeting_bookings SET status = 'cancelled' WHERE id = ?")->execute([$bookingId]);
+    $booking['status'] = 'cancelled';
+    hqSyncBookingToVisits($pdo, $booking, false);
+    return ['ok' => true];
+}
+
+function hqBookingById(PDO $pdo, int $id): ?array
+{
+    $st = $pdo->prepare(
+        "SELECT b.*, r.name AS room_name, r.o365_email AS room_o365_email, r.location AS room_location,
+                br.name AS branch_name, u.full_name AS creator_name, u.email AS creator_email
+         FROM meeting_bookings b
+         INNER JOIN meeting_rooms r ON r.id = b.room_id
+         INNER JOIN branches br ON br.id = b.branch_id
+         INNER JOIN users u ON u.id = b.created_by
+         WHERE b.id = ?"
+    );
+    $st->execute([$id]);
+    $row = $st->fetch();
+    if (!$row) {
+        return null;
+    }
+    $att = $pdo->prepare('SELECT * FROM meeting_booking_attendees WHERE booking_id = ? ORDER BY id');
+    $att->execute([$id]);
+    $row['attendees'] = $att->fetchAll() ?: [];
+    return $row;
+}
+
+/** @return list<array<string,mixed>> */
+function hqBookingsUpcoming(PDO $pdo, int $branchId = 0, int $days = 14): array
+{
+    hqEnsureRoomsSchema($pdo);
+    $sql = "SELECT b.*, r.name AS room_name, br.name AS branch_name, u.full_name AS creator_name
+            FROM meeting_bookings b
+            INNER JOIN meeting_rooms r ON r.id = b.room_id
+            INNER JOIN branches br ON br.id = b.branch_id
+            INNER JOIN users u ON u.id = b.created_by
+            WHERE b.status = 'confirmed'
+              AND b.ends_at >= NOW()
+              AND b.starts_at < DATE_ADD(NOW(), INTERVAL ? DAY)";
+    $args = [$days];
+    if ($branchId > 0) {
+        $sql .= ' AND b.branch_id = ?';
+        $args[] = $branchId;
+    }
+    $sql .= ' ORDER BY b.starts_at ASC LIMIT 100';
+    $st = $pdo->prepare($sql);
+    $st->execute($args);
+    return $st->fetchAll() ?: [];
+}
+
+function hqSyncBookingToVisits(PDO $pdo, array $booking, bool $sendMail): void
+{
+    $payload = [
+        'id' => (int) $booking['id'],
+        'branch_id' => (int) $booking['branch_id'],
+        'branch_name' => (string) ($booking['branch_name'] ?? ''),
+        'title' => (string) ($booking['title'] ?? ''),
+        'starts_at' => (string) ($booking['starts_at'] ?? ''),
+        'ends_at' => (string) ($booking['ends_at'] ?? ''),
+        'status' => (string) ($booking['status'] ?? ''),
+        'invite_badge' => (int) ($booking['invite_badge'] ?? 0),
+        'room_name' => (string) ($booking['room_name'] ?? 'Sala riunioni'),
+        'created_by' => (int) ($booking['created_by'] ?? 0),
+        'creator_name' => (string) ($booking['creator_name'] ?? ''),
+        'creator_email' => (string) ($booking['creator_email'] ?? ''),
+    ];
+    $attendees = $booking['attendees'] ?? [];
+    if (!$attendees) {
+        $st = $pdo->prepare('SELECT * FROM meeting_booking_attendees WHERE booking_id = ?');
+        $st->execute([(int) $booking['id']]);
+        $attendees = $st->fetchAll() ?: [];
+    }
+    accSyncBooking($pdo, $payload, $attendees, $sendMail ? $pdo : null);
+}
+
+function hqSendBookingInvites(PDO $pdo, array $booking): void
+{
+    $cfg = hqO365Config($pdo);
+    $attendees = $booking['attendees'] ?? [];
+    foreach ($attendees as $a) {
+        $email = strtolower(trim((string) ($a['email'] ?? '')));
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            continue;
+        }
+        $name = trim((string) ($a['display_name'] ?? ''));
+        $hello = $name !== '' ? ('Ciao ' . $name) : 'Ciao';
+        $when = accFormatWhen((string) $booking['starts_at']);
+        if (!empty($booking['ends_at'])) {
+            $when .= ' – ' . date('H:i', strtotime((string) $booking['ends_at']));
+        }
+        $subject = 'Riunione: ' . ($booking['title'] ?? 'Incontro');
+        $text = "{$hello},\n\n"
+            . "sei invitato a «{$booking['title']}».\n"
+            . "Quando: {$when}\n"
+            . "Dove: {$booking['room_name']} — {$booking['branch_name']}\n"
+            . "Organizzatore: {$booking['creator_name']}\n";
+        $html = '<p>' . e($hello) . ',</p>'
+            . '<p>Sei invitato a <strong>' . e((string) $booking['title']) . '</strong>.</p>'
+            . '<p><strong>Quando:</strong> ' . e($when) . '<br>'
+            . '<strong>Dove:</strong> ' . e((string) $booking['room_name']) . ' — ' . e((string) $booking['branch_name']) . '<br>'
+            . '<strong>Organizzatore:</strong> ' . e((string) $booking['creator_name']) . '</p>';
+        if ($cfg['enabled'] && $cfg['configured']) {
+            hqO365SendMail($pdo, $email, $subject, $text, $html);
+        } else {
+            // Fallback solo se Mailgun è esplicitamente configurato in HostIQ (no Prasco).
+            accSendMail($email, $subject, $text, $html);
+        }
+    }
+}
+
+/** Sync periodico: booking locali → visite (badge invito). */
+function hqSyncLocalBookings(PDO $pdo): int
+{
+    hqEnsureRoomsSchema($pdo);
+    $rows = $pdo->query(
+        "SELECT b.id FROM meeting_bookings b
+         WHERE b.ends_at >= DATE_SUB(NOW(), INTERVAL 1 DAY)
+           AND b.starts_at < DATE_ADD(NOW(), INTERVAL 14 DAY)
+           AND b.status IN ('confirmed','cancelled')"
+    )->fetchAll() ?: [];
+    $n = 0;
+    foreach ($rows as $row) {
+        $booking = hqBookingById($pdo, (int) $row['id']);
+        if ($booking) {
+            hqSyncBookingToVisits($pdo, $booking, false);
+            $n++;
+        }
+    }
+    return $n;
+}

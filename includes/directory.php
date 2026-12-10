@@ -51,6 +51,22 @@ function accFormazionePdo(): ?PDO
 /** @return list<array{id:int,name:string,code:string,is_hq:bool}> */
 function accBranches(): array
 {
+    // HostIQ: sedi native (Prenotazione sale interna). Fallback SD solo se vuote.
+    global $pdo;
+    if ($pdo instanceof PDO && function_exists('hqLocalBranches')) {
+        $local = hqLocalBranches($pdo, true);
+        if ($local) {
+            return array_map(static function (array $b): array {
+                return [
+                    'id' => (int) $b['id'],
+                    'code' => (string) ($b['code'] ?? ''),
+                    'name' => (string) ($b['name'] ?? ''),
+                    'is_hq' => !empty($b['is_hq']),
+                ];
+            }, $local);
+        }
+    }
+
     $sd = accSdPdo();
     if (!$sd) {
         return [];
@@ -110,7 +126,8 @@ function accBranchIsHq(int $branchId): bool
 /** Messaggio di benvenuto kiosk in base alla sede dell'ingresso. */
 function accKioskWelcomeLead(int $branchId): string
 {
-    $company = 'Prasco';
+    global $pdo;
+    $company = ($pdo instanceof PDO) ? accCompany($pdo) : (function_exists('accProductName') ? accProductName() : 'HostIQ');
     if ($branchId <= 0) {
         return 'Benvenuto in ' . $company;
     }
@@ -118,7 +135,7 @@ function accKioskWelcomeLead(int $branchId): string
         return 'Benvenuto in ' . $company;
     }
     $name = accBranchName($branchId);
-    return 'Benvenuto in ' . $company . ' - filiale di ' . $name;
+    return 'Benvenuto in ' . $company . ' - sede di ' . $name;
 }
 
 function accDefaultBranchId(): int
@@ -171,6 +188,26 @@ function accWorkingBranchId(?int $requested = null): int
 /** @return list<array{id:int,name:string,location:string}> */
 function accMeetingRooms(int $branchId): array
 {
+    global $pdo;
+    if ($pdo instanceof PDO && function_exists('hqRooms')) {
+        $rows = hqRooms($pdo, $branchId, true);
+        if ($rows) {
+            $out = [];
+            foreach ($rows as $row) {
+                $label = (string) $row['name'];
+                if (!empty($row['location'])) {
+                    $label .= ' — ' . $row['location'];
+                }
+                $out[] = [
+                    'id' => (int) $row['id'],
+                    'name' => $label,
+                    'location' => (string) ($row['location'] ?? ''),
+                ];
+            }
+            return $out;
+        }
+    }
+
     $sd = accSdPdo();
     if (!$sd) {
         return [];
