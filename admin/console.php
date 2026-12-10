@@ -7,6 +7,7 @@ if (!accIsAdmin()) {
     http_response_code(403);
     exit('Solo un amministratore può aprire la console HostIQ.');
 }
+hqRequireTenantOps();
 
 $privDefs = accPrivilegeList();
 
@@ -122,9 +123,9 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
 ?>
 <section class="hq-hero">
     <div>
-        <p class="hq-kicker"><?php echo e($product); ?> · <?php echo e($mode === 'onprem' ? 'On-premises' : 'Cloud'); ?></p>
-        <h2 class="hq-title">Centro di controllo</h2>
-        <p class="hq-lead">Gestisci chi può creare riunioni, badge e configurazioni aziendali. Office 365 e le sedi si configurano dalle card qui sotto.</p>
+        <p class="hq-kicker"><?php echo e($company); ?> · console cliente</p>
+        <h2 class="hq-title">Configurazione azienda</h2>
+        <p class="hq-lead">Ambiente del cliente: sedi, sale, ingressi, Entra, anagrafiche e utenti reception. La gestione tenant/pagamenti resta sulla Platform Core-One.</p>
     </div>
     <div class="hq-stat-grid">
         <article class="hq-stat">

@@ -7,6 +7,7 @@ if (!accIsAdmin() && !accCan('meetings') && !accCan('company')) {
     http_response_code(403);
     exit('Permesso insufficiente.');
 }
+hqRequireTenantOps();
 
 hqEnsureRoomsSchema($pdo);
 

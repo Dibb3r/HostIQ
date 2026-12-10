@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/db_connect.php';
 
+// Platform senza «ambiente cliente» resta sulla SaaS, non sul desk operativo.
+if (accIsPlatform() && !accInTenantConsole()) {
+    accRedirect('platform/index.php');
+}
+
 $view = (string) ($_GET['view'] ?? 'all');
 if (!in_array($view, ['all', 'visitor', 'consultant'], true)) {
     $view = 'all';

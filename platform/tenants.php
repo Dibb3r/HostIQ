@@ -21,8 +21,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         }
         if ($action === 'switch') {
             $cid = (int) ($_POST['company_id'] ?? 0);
-            accWorkingCompanyId($cid);
-            accFlash('Tenant attivo: ' . (hqCompanyById($pdo, $cid)['name'] ?? ''));
+            if ($cid <= 0 || !hqCompanyById($pdo, $cid)) {
+                throw new InvalidArgumentException('Tenant non valido.');
+            }
+            accEnterTenantConsole($cid);
+            $name = (string) (hqCompanyById($pdo, $cid)['name'] ?? '');
+            accFlash('Ambiente cliente aperto: ' . $name . '. Usa «Torna alla Platform» quando hai finito.');
             accRedirect('admin/console.php');
         }
     } catch (Throwable $e) {
@@ -117,7 +121,7 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                             <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                             <input type="hidden" name="action" value="switch">
                             <input type="hidden" name="company_id" value="<?php echo (int) $c['id']; ?>">
-                            <button class="btn btn-primary" type="submit">Apri console</button>
+                            <button class="btn btn-primary" type="submit">Apri ambiente cliente</button>
                         </form>
                     </td>
                 </tr>

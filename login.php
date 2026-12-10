@@ -33,6 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'privileges' => (string) ($row['privileges'] ?? ''),
                 'company_id' => isset($row['company_id']) ? (int) $row['company_id'] : 0,
             ];
+            unset($_SESSION['acc_tenant_console']);
             if (!empty($row['company_id'])) {
                 $_SESSION['acc_company_id'] = (int) $row['company_id'];
             }

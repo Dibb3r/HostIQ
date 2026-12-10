@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_connect.php';
 hqRequireCompanyAdmin();
+hqRequireTenantOps();
 
 $companyId = accWorkingCompanyId();
 if ($companyId <= 0 && !accIsPlatform()) {

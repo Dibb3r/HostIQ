@@ -7,6 +7,7 @@ if (!accIsAdmin()) {
     http_response_code(403);
     exit('Solo un amministratore può gestire i badge.');
 }
+hqRequireTenantOps();
 
 $editId = (int) ($_GET['edit'] ?? 0);
 $filterKind = (string) ($_GET['kind'] ?? '');

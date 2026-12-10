@@ -7,6 +7,7 @@ if (!accIsAdmin() && !accCan('meetings')) {
     http_response_code(403);
     exit('Permesso riunioni richiesto.');
 }
+hqRequireTenantOps();
 
 hqEnsureRoomsSchema($pdo);
 $branches = hqLocalBranches($pdo, true);

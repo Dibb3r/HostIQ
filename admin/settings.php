@@ -7,6 +7,7 @@ if (!accIsAdmin()) {
     http_response_code(403);
     exit('Solo un amministratore può modificare le impostazioni.');
 }
+hqRequireTenantOps();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
     $action = (string) ($_POST['action'] ?? '');

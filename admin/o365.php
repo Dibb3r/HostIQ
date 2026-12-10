@@ -7,6 +7,7 @@ if (!accIsAdmin() && !accCan('meetings')) {
     http_response_code(403);
     exit('Permesso riunioni / admin richiesto.');
 }
+hqRequireTenantOps();
 
 $cfg = hqO365Config($pdo);
 

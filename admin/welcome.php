@@ -7,6 +7,7 @@ if (!accIsAdmin()) {
     http_response_code(403);
     exit('Solo un amministratore può gestire lo schermo welcome.');
 }
+hqRequireTenantOps();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $contentLen = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);

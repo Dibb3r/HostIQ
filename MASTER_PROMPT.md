@@ -80,15 +80,15 @@ Pannello admin: utenti, ruolo `admin|reception`, privilegi CSV:
 
 Privilegio `meetings`. Non dipende da PrascoSD.
 
-### 4.4 Ruoli admin (due livelli)
+### 4.4 Ruoli admin (due livelli — UI separata)
 
-| Ruolo | Chi | Area |
-|-------|-----|------|
-| `platform` | Core-One (tu) | `platform/*` — tenant, utenti, pagamenti |
-| `company_admin` (ex `admin`) | Responsabile/i azienda | Console, O365, sedi, sale, anagrafiche, badge |
+| Ruolo | Chi | Cosa vede |
+|-------|-----|-----------|
+| `platform` | Core-One (tu) | Solo `platform/*` (tenant, utenti, pagamenti). Per configurare un cliente: Tenant → **Apri ambiente cliente** (banner + «Torna alla Platform»). |
+| `company_admin` | Admin del cliente | Solo ambiente azienda (console, Entra, sedi, sale, ingressi…). Mai i pagamenti SaaS. |
 | `reception` | Desk | Operatività presenti / kiosk |
 
-Seed demo: `tools/seed_demo_company.php` → azienda **Demo SpA**.
+Seed demo: `tools/seed_demo_company.php` → **Demo SpA**.
 
 ### 4.5 On-prem
 

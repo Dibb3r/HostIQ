@@ -6,47 +6,82 @@ function accLayoutStart(string $title, string $active): void
 {
     global $pdo;
     $user = accUser();
-    $company = accCompany($pdo);
     $product = accProductName();
     $theme = accBrandTheme($pdo);
     $flash = accFlash();
-    $nav = [
-        'index.php' => ['Presenti', 'users'],
-        'desk.php' => ['Registra', 'plus'],
-        'rooms/index.php' => ['Sale', 'building'],
-        'history.php' => ['Storico', 'clock'],
-        'emergenza.php' => ['Emergenza', 'alert'],
-    ];
+    $isPlatform = accIsPlatform($user);
+    $inTenant = accInTenantConsole();
+    $platformHome = $isPlatform && !$inTenant;
+
+    $workingCo = function_exists('accWorkingCompany') ? accWorkingCompany($pdo) : null;
+    $company = $platformHome
+        ? 'Core-One'
+        : (($workingCo['name'] ?? null) ?: accCompany($pdo));
+
+    $brandHref = $platformHome ? 'platform/index.php' : 'index.php';
+    $brandSmall = $platformHome
+        ? ($product . ' · Platform')
+        : ($isPlatform && $inTenant ? ($product . ' · Ambiente cliente') : $product);
+
+    // --- Nav primaria ---
+    $nav = [];
     $settingsNav = [];
-    if (accIsPlatform($user)) {
-        $settingsNav['platform/index.php'] = ['Platform Core-One', 'settings'];
-        $settingsNav['platform/tenants.php'] = ['Tenant / aziende', 'building'];
-        $settingsNav['platform/users.php'] = ['Utenti platform', 'users'];
-        $settingsNav['platform/billing.php'] = ['Pagamenti', 'clock'];
+    $settingsLabel = 'Impostazioni';
+
+    if ($platformHome) {
+        // Solo amministrazione tenant (tu)
+        $nav = [
+            'platform/index.php' => ['Dashboard', 'settings'],
+            'platform/tenants.php' => ['Tenant', 'building'],
+            'platform/users.php' => ['Utenti', 'users'],
+            'platform/billing.php' => ['Pagamenti e rinnovi', 'clock'],
+        ];
+    } else {
+        // Ambiente operativo (admin cliente, oppure platform dentro un tenant)
+        $nav = [
+            'index.php' => ['Presenti', 'users'],
+            'desk.php' => ['Registra', 'plus'],
+            'rooms/index.php' => ['Sale', 'building'],
+            'history.php' => ['Storico', 'clock'],
+            'emergenza.php' => ['Emergenza', 'alert'],
+        ];
+        $settingsLabel = 'Configurazione azienda';
+        if (accIsAdmin($user) || accCan('meetings', $user) || accCan('company', $user) || accCan('gates', $user) || accCan('badges', $user)) {
+            if (accIsAdmin($user)) {
+                $settingsNav['admin/console.php'] = ['Console azienda', 'settings'];
+                $settingsNav['admin/people.php'] = ['Anagrafiche', 'users'];
+            }
+            if (accIsAdmin($user) || accCan('meetings', $user)) {
+                $settingsNav['admin/o365.php'] = ['Office 365 / Entra', 'settings'];
+                $settingsNav['admin/branches.php'] = ['Sedi', 'building'];
+                $settingsNav['admin/rooms.php'] = ['Sale riunioni', 'building'];
+            }
+            if (accIsAdmin($user) || accCan('gates', $user)) {
+                $settingsNav['admin/gates.php'] = ['Ingressi', 'in'];
+            }
+            if (accIsAdmin($user)) {
+                $settingsNav['admin/offices.php'] = ['Zone uffici', 'building'];
+                $settingsNav['admin/zones.php'] = ['Zone magazzino', 'warehouse'];
+            }
+            if (accIsAdmin($user) || accCan('badges', $user)) {
+                $settingsNav['admin/rfid_badges.php'] = ['Badge', 'qr'];
+            }
+            if (accIsAdmin($user) || accCan('media', $user)) {
+                $settingsNav['admin/welcome.php'] = ['Schermo welcome', 'in'];
+            }
+            if (accIsAdmin($user) || accCan('company', $user)) {
+                $settingsNav['admin/settings.php'] = ['Identità cliente', 'settings'];
+            }
+            if (accIsAdmin($user) && !$isPlatform) {
+                $settingsNav['admin/git_pull.php'] = ['Git pull', 'in'];
+            }
+        }
     }
-    if (accIsAdmin($user) || accCan('meetings', $user) || accCan('company', $user)) {
-        if (accIsAdmin($user)) {
-            $settingsNav['admin/console.php'] = ['Console azienda', 'settings'];
-            $settingsNav['admin/people.php'] = ['Anagrafiche', 'users'];
-        }
-        if (accIsAdmin($user) || accCan('meetings', $user)) {
-            $settingsNav['admin/o365.php'] = ['Office 365', 'settings'];
-            $settingsNav['admin/branches.php'] = ['Sedi', 'building'];
-            $settingsNav['admin/rooms.php'] = ['Sale riunioni', 'building'];
-        }
-        if (accIsAdmin($user)) {
-            $settingsNav['admin/gates.php'] = ['Ingressi', 'in'];
-            $settingsNav['admin/offices.php'] = ['Zone uffici', 'building'];
-            $settingsNav['admin/zones.php'] = ['Zone magazzino', 'warehouse'];
-            $settingsNav['admin/rfid_badges.php'] = ['Badge', 'qr'];
-            $settingsNav['admin/welcome.php'] = ['Schermo welcome', 'in'];
-            $settingsNav['admin/git_pull.php'] = ['Git pull', 'in'];
-            $settingsNav['admin/settings.php'] = ['Identità cliente', 'settings'];
-        } elseif (accCan('company', $user)) {
-            $settingsNav['admin/settings.php'] = ['Identità cliente', 'settings'];
-        }
-    }
+
     $settingsOpen = $settingsNav !== [] && isset($settingsNav[$active]);
+    $roleHint = $platformHome
+        ? 'Platform Core-One'
+        : (accIsPlatform($user) ? 'Supporto tenant' : accRoleLabel((string) ($user['role'] ?? '')));
     ?>
 <!DOCTYPE html>
 <html lang="it">
@@ -60,18 +95,23 @@ function accLayoutStart(string $title, string $active): void
     <?php echo accBrandThemeStyleHtml($pdo); ?>
     <?php echo accFaviconLinksHtml(); ?>
 </head>
-<body>
+<body class="<?php echo $platformHome ? 'is-platform' : ($inTenant ? 'is-tenant-console' : ''); ?>">
 <a class="skip" href="#contenuto">Vai al contenuto</a>
 <div class="shell">
     <aside class="side">
-        <a class="brand" href="<?php echo e(accAppUrl('index.php')); ?>">
+        <a class="brand" href="<?php echo e(accAppUrl($brandHref)); ?>">
             <?php echo accBrandMarkHtml($pdo); ?>
             <span>
                 <strong><?php echo e($company); ?></strong>
-                <small><?php echo e($product); ?></small>
+                <small><?php echo e($brandSmall); ?></small>
             </span>
         </a>
         <nav aria-label="Sezioni">
+            <?php if ($platformHome): ?>
+                <p class="nav-section-label">Amministrazione SaaS</p>
+            <?php elseif ($inTenant): ?>
+                <p class="nav-section-label">Ambiente cliente</p>
+            <?php endif; ?>
             <?php foreach ($nav as $href => $item): ?>
                 <a class="<?php echo $active === $href ? 'is-on' : ''; ?>" href="<?php echo e(accAppUrl($href)); ?>">
                     <?php echo accIcon($item[1]); ?>
@@ -82,7 +122,7 @@ function accLayoutStart(string $title, string $active): void
                 <details class="nav-group<?php echo $settingsOpen ? ' is-open' : ''; ?>" <?php echo $settingsOpen ? 'open' : ''; ?>>
                     <summary>
                         <?php echo accIcon('settings'); ?>
-                        <span>Impostazioni</span>
+                        <span><?php echo e($settingsLabel); ?></span>
                     </summary>
                     <div class="nav-sub">
                         <?php foreach ($settingsNav as $href => $item): ?>
@@ -94,9 +134,16 @@ function accLayoutStart(string $title, string $active): void
                     </div>
                 </details>
             <?php endif; ?>
+            <?php if ($inTenant): ?>
+                <a class="nav-exit-platform" href="<?php echo e(accAppUrl('platform/exit_tenant.php')); ?>">
+                    <?php echo accIcon('settings'); ?>
+                    <span>Torna alla Platform</span>
+                </a>
+            <?php endif; ?>
         </nav>
         <div class="side-user">
             <strong><?php echo e((string) ($user['full_name'] ?? '')); ?></strong>
+            <span class="side-role"><?php echo e($roleHint); ?></span>
             <a href="<?php echo e(accAppUrl('logout.php')); ?>">Esci</a>
         </div>
     </aside>
@@ -105,6 +152,12 @@ function accLayoutStart(string $title, string $active): void
             <h1><?php echo e($title); ?></h1>
         </header>
         <div class="content" id="contenuto">
+            <?php if ($inTenant && $workingCo): ?>
+                <p class="banner hq-tenant-banner" role="status">
+                    Stai configurando <strong><?php echo e((string) $workingCo['name']); ?></strong> come supporto Core-One.
+                    <a href="<?php echo e(accAppUrl('platform/exit_tenant.php')); ?>">Esci dall’ambiente cliente</a>
+                </p>
+            <?php endif; ?>
             <?php if ($flash): ?>
                 <p class="banner <?php echo $flash['kind'] === 'err' ? 'is-err' : 'is-ok'; ?>" role="status"><?php echo e($flash['message']); ?></p>
             <?php endif; ?>

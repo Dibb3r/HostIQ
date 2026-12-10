@@ -31,22 +31,19 @@ accLayoutStart('Platform Core-One', 'platform/index.php');
 
 <section class="hq-grid">
     <a class="hq-card" href="<?php echo e(accAppUrl('platform/tenants.php')); ?>">
-        <h3>Aziende / tenant</h3>
-        <p>Crea e sospendi clienti HostIQ, piano e limiti utenti.</p>
+        <h3>Tenant clienti</h3>
+        <p>Crea, sospendi e apri l’ambiente di un cliente. Sedi/sale/Entra si configurano solo lì dentro.</p>
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('platform/users.php')); ?>">
-        <h3>Utenti platform e aziendali</h3>
-        <p>Account Core-One e responsabili delle singole aziende.</p>
+        <h3>Utenti e responsabili</h3>
+        <p>Account Core-One e admin dei clienti (non la reception operativa).</p>
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('platform/billing.php')); ?>">
-        <h3>Pagamenti</h3>
-        <p>Stato billing e storico pagamenti (manuale / stub Stripe).</p>
-    </a>
-    <a class="hq-card" href="<?php echo e(accAppUrl('admin/console.php')); ?>">
-        <h3>Console azienda attiva</h3>
-        <p>Entra nella console operativa del tenant selezionato.</p>
+        <h3>Pagamenti e rinnovi</h3>
+        <p>Stato billing, canoni e storico pagamenti per tenant.</p>
     </a>
 </section>
+<p class="hint">Questa area è solo SaaS. Per totem, sale e chiavi Entra: Tenant → «Apri ambiente cliente».</p>
 
 <section class="hq-panel">
     <header class="hq-panel-head">
