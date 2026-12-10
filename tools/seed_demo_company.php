@@ -104,27 +104,35 @@ if (!hqRooms($pdo, $branchId, false)) {
 }
 echo "branch_id={$branchId}\n";
 
-// Platform (Core-One) — tu
-$platformId = upsertUser(
-    $pdo,
-    'coreone',
-    'CoreOne-HostIQ1!',
-    'Giuseppe · Core-One',
-    'platform',
-    null,
-    'support@core-one.eu'
-);
-echo "platform_user=coreone id={$platformId}\n";
-
-// Promote legacy admin to company_admin on Demo if present
+// Platform (Core-One) = account locale `admin` (password già scelta dall’operatore: non sovrascrivere).
 $st = $pdo->prepare("SELECT id FROM users WHERE username = 'admin' LIMIT 1");
 $st->execute();
 $adminId = (int) ($st->fetchColumn() ?: 0);
+$privAll = implode(',', array_keys(accPrivilegeList()));
 if ($adminId > 0) {
     $pdo->prepare(
-        "UPDATE users SET role='company_admin', company_id=?, privileges=? WHERE id=?"
-    )->execute([$demoId, implode(',', array_keys(accPrivilegeList())), $adminId]);
-    echo "legacy_admin→company_admin id={$adminId}\n";
+        "UPDATE users SET role='platform', company_id=NULL, privileges=?, full_name=COALESCE(NULLIF(full_name,''), 'Core-One'), email=COALESCE(email, 'support@core-one.eu') WHERE id=?"
+    )->execute([$privAll, $adminId]);
+    $platformId = $adminId;
+    echo "platform_user=admin id={$platformId} (password invariata)\n";
+} else {
+    $platformId = upsertUser(
+        $pdo,
+        'admin',
+        'Admin123!',
+        'Core-One',
+        'platform',
+        null,
+        'support@core-one.eu'
+    );
+    echo "platform_user=admin id={$platformId} (creato)\n";
+}
+
+// Alias opzionale coreone → stesso ruolo platform (solo se manca)
+$st = $pdo->prepare("SELECT id FROM users WHERE username = 'coreone' LIMIT 1");
+$st->execute();
+if (!(int) ($st->fetchColumn() ?: 0)) {
+    // non obbligatorio
 }
 
 // Due responsabili aziendali
@@ -202,7 +210,7 @@ if ((int) $st->fetchColumn() === 0) {
 }
 
 echo "OK Demo SpA ready\n";
-echo "Login platform: coreone / CoreOne-HostIQ1!\n";
-echo "Login azienda:  demo.admin / Demo-Admin1!\n";
-echo "Login azienda:  demo.hr / Demo-Hr1!\n";
-echo "Login desk:     demo.reception / Demo-Desk1!\n";
+echo "Login platform (tu): admin / (la tua password)\n";
+echo "Login azienda:       demo.admin / Demo-Admin1!\n";
+echo "Login azienda:       demo.hr / Demo-Hr1!\n";
+echo "Login desk:          demo.reception / Demo-Desk1!\n";

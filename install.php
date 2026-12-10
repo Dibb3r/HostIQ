@@ -55,8 +55,9 @@ function accCreateAdmin(PDO $pdo, string $username, string $password, string $na
     if (strlen($password) < 8) {
         throw new InvalidArgumentException('La password deve avere almeno 8 caratteri.');
     }
+    // Primo utente install = platform Core-One (non admin del singolo cliente).
     $pdo->prepare(
-        'INSERT INTO users (username, password, full_name, role, privileges) VALUES (?, ?, ?, \'company_admin\', ?)'
+        'INSERT INTO users (username, password, full_name, role, privileges, company_id) VALUES (?, ?, ?, \'platform\', ?, NULL)'
     )->execute([
         $username,
         password_hash($password, PASSWORD_DEFAULT),
