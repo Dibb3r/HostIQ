@@ -128,11 +128,25 @@ if ($adminId > 0) {
     echo "platform_user=admin id={$platformId} (creato)\n";
 }
 
-// Alias opzionale coreone → stesso ruolo platform (solo se manca)
+// Alias coreone → stesso ruolo platform (password = hash admin se creato ora)
 $st = $pdo->prepare("SELECT id FROM users WHERE username = 'coreone' LIMIT 1");
 $st->execute();
 if (!(int) ($st->fetchColumn() ?: 0)) {
-    // non obbligatorio
+    $stA = $pdo->prepare("SELECT password FROM users WHERE username = 'admin' LIMIT 1");
+    $stA->execute();
+    $hash = (string) ($stA->fetchColumn() ?: '');
+    if ($hash !== '') {
+        $pdo->prepare(
+            "INSERT INTO users (username, password, full_name, email, role, privileges, company_id, status)
+             VALUES ('coreone', ?, 'Giuseppe · Core-One', 'support@core-one.eu', 'platform', ?, NULL, 'active')"
+        )->execute([$hash, $privAll]);
+        echo "platform_alias=coreone (stessa password di admin)\n";
+    }
+} else {
+    $pdo->prepare(
+        "UPDATE users SET role='platform', company_id=NULL, privileges=? WHERE username='coreone'"
+    )->execute([$privAll]);
+    echo "platform_alias=coreone → platform\n";
 }
 
 // Due responsabili aziendali
