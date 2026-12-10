@@ -58,8 +58,9 @@ function accEmergencyPeople(PDO $pdo, int $eventId, string $status = ''): array
 }
 
 /**
- * Snapshot iniziale: ospiti in sede + consulenti/fornitori badge + dipendenti da SW presenze (onsite).
- * I badge employee assigned NON vengono più inclusi tutti: fonte dipendenti = API facciale.
+ * Snapshot iniziale: solo chi risulta presente (visite in sede) + dipendenti onsite dal SW facciale.
+ * Fornitori/consulenti con badge permanente entrano in elenco solo se hanno fatto check-in
+ * (come «Persone in sede»). Non si includono tutti i badge assigned «a prescindere».
  *
  * @return array{ok:bool,error?:string,event?:array,presenze?:array,warning?:string}
  */
@@ -139,42 +140,8 @@ function accEmergencyStart(PDO $pdo, int $branchId, string $startedBy = ''): arr
         ]);
     }
 
-    // Permanenti RFID: solo consulenti / fornitori (non dipendenti — quelli dal SW presenze)
-    $st = $pdo->query(
-        "SELECT * FROM rfid_badges
-         WHERE status = 'assigned'
-           AND holder_kind IN ('consultant','supplier')
-         ORDER BY holder_name ASC, badge_number ASC"
-    );
-    $permanents = $st ? ($st->fetchAll() ?: []) : [];
-    foreach ($permanents as $badge) {
-        $rfidId = (int) $badge['id'];
-        if (isset($seenRfid[$rfidId])) {
-            continue;
-        }
-        $kind = (string) ($badge['holder_kind'] ?? 'consultant');
-        if (!in_array($kind, ['consultant', 'supplier'], true)) {
-            $kind = 'consultant';
-        }
-        $insert->execute([
-            $eventId,
-            'rfid:' . $rfidId,
-            $kind,
-            trim((string) ($badge['holder_name'] ?? '')) !== ''
-                ? (string) $badge['holder_name']
-                : ('Badge n° ' . (int) $badge['badge_number']),
-            (string) ($badge['holder_company'] ?? ''),
-            (string) ($badge['host_name'] ?? ''),
-            (string) ($badge['host_phone'] ?? ''),
-            '',
-            '',
-            (string) (int) $badge['badge_number'],
-            (string) ($badge['rfid_code'] ?? ''),
-            null,
-            $rfidId,
-        ]);
-        $seenRfid[$rfidId] = true;
-    }
+    // Niente elenco «tutti i badge permanenti»: se un fornitore/consulente è in sede
+    // ha già una visita (check-in totem/desk) ed è coperto dal ciclo accInside sopra.
 
     $employeeBadges = accPresenzeEmployeeBadges($pdo);
     $warning = '';
@@ -427,36 +394,28 @@ function accEmergencyState(PDO $pdo, int $branchId): array
         }
     }
     $preview = [];
-    $previewBreakdown = ['inside' => 0, 'permanent_badges' => 0, 'employees' => 0];
+    $previewBreakdown = ['inside' => 0, 'employees' => 0];
     $presenzeMeta = accPresenzeMeta();
     if (!$event) {
         foreach (accInside($pdo, $branchId) as $visit) {
+            $kind = (($visit['category'] ?? '') === 'consultant') ? 'consultant' : 'visitor';
+            // Badge permanente fornitore/consulente già in visita: etichetta più chiara
+            if (!empty($visit['rfid_badge_id'])) {
+                $rb = accRfidBadgeById($pdo, (int) $visit['rfid_badge_id']);
+                $hk = (string) ($rb['holder_kind'] ?? '');
+                if (in_array($hk, ['supplier', 'consultant'], true)) {
+                    $kind = $hk;
+                }
+            }
             $preview[] = [
                 'display_name' => (string) ($visit['visitor_name'] ?? ''),
-                'kind' => (($visit['category'] ?? '') === 'consultant') ? 'consultant' : 'visitor',
+                'kind' => $kind,
                 'company' => (string) ($visit['company'] ?? ''),
                 'place_label' => (string) ($visit['place_label'] ?? ''),
                 'host_name' => (string) ($visit['host_name'] ?? ''),
                 'source' => 'inside',
             ];
             $previewBreakdown['inside']++;
-        }
-        $st = $pdo->query(
-            "SELECT holder_name, holder_company, holder_kind, badge_number FROM rfid_badges
-             WHERE status = 'assigned' AND holder_kind IN ('consultant','supplier')
-             ORDER BY holder_name ASC LIMIT 200"
-        );
-        foreach (($st ? $st->fetchAll() : []) ?: [] as $b) {
-            $preview[] = [
-                'display_name' => (string) ($b['holder_name'] ?? ''),
-                'kind' => (string) ($b['holder_kind'] ?? 'consultant'),
-                'company' => (string) ($b['holder_company'] ?? ''),
-                'place_label' => '',
-                'host_name' => '',
-                'badge_number' => (string) (int) ($b['badge_number'] ?? 0),
-                'source' => 'permanent_badge',
-            ];
-            $previewBreakdown['permanent_badges']++;
         }
 
         $onsite = accPresenzeOnsite($branchId);
@@ -491,7 +450,6 @@ function accEmergencyState(PDO $pdo, int $branchId): array
             'total' => count($people),
             'preview' => count($preview),
             'preview_inside' => $previewBreakdown['inside'],
-            'preview_badges' => $previewBreakdown['permanent_badges'],
             'preview_employees' => $previewBreakdown['employees'],
         ],
         'missing' => $missing,

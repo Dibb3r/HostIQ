@@ -254,19 +254,18 @@
 
         if (!active) {
             html += '<div class="em-idle">';
-            html += '<p class="em-lead">La raccolta non è uguale a «Persone in sede»: include ospiti/consulenti <em>già dentro</em>, più i badge permanenti fornitori/consulenti, più i dipendenti onsite dal SW facciale (se collegato). Poi segni chi arriva al punto di raccolta.</p>';
+            html += '<p class="em-lead">All’avvio congela chi è <em>già presente</em> (come in «Persone in sede»: ospiti, fornitori e consulenti dopo check-in) più i dipendenti onsite dal SW facciale, se collegato. I soli badge anagrafici senza ingresso non entrano in raccolta.</p>';
             var pr = state.presenze || {};
             if (pr.configured && pr.ok === false && pr.error) {
                 html += '<p class="em-flash is-err" style="display:block">' + esc(pr.error) + '</p>';
             } else if (!pr.configured) {
-                html += '<p class="em-flash is-err" style="display:block">Dipendenti: API SW presenze non ancora configurata — in raccolta non verranno caricati i badge employee assegnati.</p>';
+                html += '<p class="em-flash is-err" style="display:block">Dipendenti: API SW presenze non ancora configurata — non verranno aggiunti dalla rilevazione facciale.</p>';
             } else if (pr.ok) {
                 html += '<p class="em-preview-count">Dipendenti onsite (SW): <strong>' + esc(pr.count || 0) + '</strong></p>';
             }
             html += '<p class="em-preview-count">Persone in raccolta: <strong>' + esc(counts.preview || 0) + '</strong>'
                 + ' <span class="em-preview-break">('
-                + esc(counts.preview_inside || 0) + ' in sede · '
-                + esc(counts.preview_badges || 0) + ' badge permanenti · '
+                + esc(counts.preview_inside || 0) + ' presenti (check-in) · '
                 + esc(counts.preview_employees || 0) + ' dipendenti SW'
                 + ')</span></p>';
             if (canOperate) {
@@ -276,8 +275,7 @@
                 html += '<div class="em-preview-list">';
                 state.preview.slice(0, 40).forEach(function (p) {
                     var src = p.source === 'inside' ? 'In sede ora'
-                        : (p.source === 'permanent_badge' ? 'Badge permanente'
-                            : (p.source === 'presenze' ? 'SW presenze' : ''));
+                        : (p.source === 'presenze' ? 'SW presenze' : '');
                     html += '<div class="em-preview-row"><strong>' + esc(p.display_name) + '</strong>'
                         + '<span>' + esc(kindLabel[p.kind] || '') + (p.company ? ' · ' + esc(p.company) : '')
                         + (src ? ' · ' + esc(src) : '') + '</span></div>';
