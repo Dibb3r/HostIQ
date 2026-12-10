@@ -1,0 +1,173 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/db_connect.php';
+if (!accIsAdmin()) {
+    http_response_code(403);
+    exit('Solo un amministratore può modificare le impostazioni.');
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
+    $action = (string) ($_POST['action'] ?? '');
+    if ($action === 'settings') {
+        accSetSetting($pdo, 'company_name', trim((string) ($_POST['company_name'] ?? 'Prasco')) ?: 'Prasco');
+        accSetSetting($pdo, 'assembly_point', trim((string) ($_POST['assembly_point'] ?? '')));
+        accSetSetting($pdo, 'notify_host', isset($_POST['notify_host']) ? '1' : '0');
+        $colors = accSaveBrandColors($pdo, $_POST);
+        if (!$colors['ok']) {
+            accFlash((string) ($colors['error'] ?? 'Colori non validi.'), 'err');
+            accRedirect('admin/settings.php');
+        }
+        if (isset($_POST['remove_logo']) && $_POST['remove_logo'] === '1') {
+            accClearCompanyLogo($pdo);
+        } elseif (!empty($_FILES['company_logo']) && (int) ($_FILES['company_logo']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+            $up = accUploadCompanyLogo($pdo, $_FILES['company_logo']);
+            if (!$up['ok']) {
+                accFlash((string) ($up['error'] ?? 'Upload logo non riuscito.'), 'err');
+                accRedirect('admin/settings.php');
+            }
+        }
+        accFlash('Identità cliente salvata. La UI usa i Pantone/hex impostati.');
+    } elseif ($action === 'password') {
+        $user = accUser();
+        $next = (string) ($_POST['password'] ?? '');
+        if (strlen($next) < 8) {
+            accFlash('La password deve avere almeno 8 caratteri.', 'err');
+        } else {
+            $pdo->prepare('UPDATE users SET password = ? WHERE id = ?')
+                ->execute([password_hash($next, PASSWORD_DEFAULT), (int) $user['id']]);
+            accFlash('Password aggiornata.');
+        }
+    } elseif ($action === 'user') {
+        $username = trim((string) ($_POST['username'] ?? ''));
+        $password = (string) ($_POST['password'] ?? '');
+        $name = trim((string) ($_POST['full_name'] ?? ''));
+        if ($username === '' || strlen($password) < 8 || $name === '') {
+            accFlash('Nome, utente e password di almeno 8 caratteri.', 'err');
+        } else {
+            try {
+                $pdo->prepare(
+                    'INSERT INTO users (username, password, full_name, role) VALUES (?, ?, ?, \'reception\')'
+                )->execute([$username, password_hash($password, PASSWORD_DEFAULT), $name]);
+                accFlash('Utente reception creato.');
+            } catch (Throwable $e) {
+                accFlash('Utente già presente.', 'err');
+            }
+        }
+    }
+    accRedirect('admin/settings.php');
+}
+
+$theme = accBrandTheme($pdo);
+$logoUrl = accCompanyLogoUrl($pdo);
+
+require dirname(__DIR__) . '/includes/layout.php';
+accLayoutStart('Identità cliente', 'admin/settings.php');
+?>
+<form class="stack" method="post" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+    <input type="hidden" name="action" value="settings">
+
+    <h2>Cliente</h2>
+    <label>Nome cliente (in portineria / totem)
+        <input name="company_name" maxlength="120" value="<?php echo e(accCompany($pdo)); ?>">
+    </label>
+
+    <div class="brand-logo-row">
+        <div class="brand-logo-preview">
+            <?php if ($logoUrl !== ''): ?>
+                <img src="<?php echo e($logoUrl); ?>" alt="Logo cliente">
+            <?php else: ?>
+                <span class="muted">Nessun logo caricato</span>
+            <?php endif; ?>
+        </div>
+        <div class="stack" style="flex:1">
+            <label>Logo cliente (PNG / JPG / WEBP, max 4 MB)
+                <input type="file" name="company_logo" accept="image/png,image/jpeg,image/webp">
+            </label>
+            <?php if ($logoUrl !== ''): ?>
+                <label class="choice">
+                    <input type="checkbox" name="remove_logo" value="1">
+                    <span>Rimuovi logo caricato (torna al fallback)</span>
+                </label>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <h2>Colori brand (Pantone → UI)</h2>
+    <p class="lead" style="margin-top:0">Inserisci il codice Pantone ricevuto dal cliente e l’hex equivalente. HostIQ applica primario/secondario a bottoni, focus, mail e totem. Per nuove grafiche generate, usa questi stessi hex.</p>
+    <div class="brand-color-grid">
+        <label>Pantone primario
+            <input name="brand_primary_pantone" maxlength="80" placeholder="es. Pantone 7488 C" value="<?php echo e($theme['primary_pantone']); ?>">
+        </label>
+        <label>Hex primario
+            <span class="color-field">
+                <input type="color" name="brand_primary_hex_picker" value="<?php echo e($theme['primary']); ?>" data-sync-hex="brand_primary_hex" aria-label="Selettore primario">
+                <input name="brand_primary_hex" id="brand_primary_hex" maxlength="7" pattern="#?[0-9A-Fa-f]{3,6}" value="<?php echo e($theme['primary']); ?>" required>
+            </span>
+        </label>
+        <label>Pantone secondario
+            <input name="brand_secondary_pantone" maxlength="80" placeholder="es. Pantone Cool Gray 10 C" value="<?php echo e($theme['secondary_pantone']); ?>">
+        </label>
+        <label>Hex secondario
+            <span class="color-field">
+                <input type="color" name="brand_secondary_hex_picker" value="<?php echo e($theme['secondary']); ?>" data-sync-hex="brand_secondary_hex" aria-label="Selettore secondario">
+                <input name="brand_secondary_hex" id="brand_secondary_hex" maxlength="7" pattern="#?[0-9A-Fa-f]{3,6}" value="<?php echo e($theme['secondary']); ?>" required>
+            </span>
+        </label>
+    </div>
+    <div class="brand-swatches" aria-hidden="true">
+        <span style="background:<?php echo e($theme['primary']); ?>"></span>
+        <span style="background:<?php echo e($theme['primary_dark']); ?>"></span>
+        <span style="background:<?php echo e($theme['secondary']); ?>"></span>
+    </div>
+
+    <label>Punto di raccolta
+        <input name="assembly_point" maxlength="255" value="<?php echo e(accAssemblyPoint($pdo)); ?>">
+    </label>
+    <label class="choice">
+        <input type="checkbox" name="notify_host" value="1" <?php echo accSetting($pdo, 'notify_host', '1') === '1' ? 'checked' : ''; ?>>
+        <span>Avvisa il referente per email quando l'ospite entra</span>
+    </label>
+    <button class="btn btn-primary" type="submit">Salva identità</button>
+</form>
+
+<script>
+(function () {
+    document.querySelectorAll('[data-sync-hex]').forEach(function (picker) {
+        var id = picker.getAttribute('data-sync-hex');
+        var input = id ? document.getElementById(id) : null;
+        if (!input) return;
+        picker.addEventListener('input', function () {
+            input.value = picker.value;
+        });
+        input.addEventListener('change', function () {
+            var v = (input.value || '').trim();
+            if (v && v.charAt(0) !== '#') v = '#' + v;
+            if (/^#[0-9A-Fa-f]{6}$/.test(v)) picker.value = v.toLowerCase();
+        });
+    });
+})();
+</script>
+
+<h2>Nuova password</h2>
+<form class="stack" method="post">
+    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+    <input type="hidden" name="action" value="password">
+    <label>Password
+        <input name="password" type="password" required minlength="8" autocomplete="new-password">
+    </label>
+    <button class="btn" type="submit">Aggiorna password</button>
+</form>
+
+<h2>Utente reception</h2>
+<form class="stack" method="post">
+    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+    <input type="hidden" name="action" value="user">
+    <label>Nome <input name="full_name" required maxlength="160"></label>
+    <label>Utente <input name="username" required maxlength="80"></label>
+    <label>Password <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+    <button class="btn" type="submit">Crea utente</button>
+</form>
+<?php accLayoutEnd(); ?>

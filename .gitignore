@@ -1,0 +1,17 @@
+config.local.php
+Prod_files/config.local.php
+.env
+.env.*
+!.env.example
+*.sql.gz
+*_dump.sql
+*_backup.sql
+/uploads/kiosk/*
+!/uploads/kiosk/.htaccess
+!/uploads/kiosk/.gitkeep
+/uploads/brand/*
+!/uploads/brand/.htaccess
+!/uploads/brand/.gitkeep
+/uploads/cache/*
+!/uploads/cache/.htaccess
+!/uploads/cache/.gitkeep

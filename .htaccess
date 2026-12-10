@@ -1,0 +1,13 @@
+# Limiti upload media welcome (video fino a 250 MB)
+<IfModule mod_php.c>
+  php_value upload_max_filesize 260M
+  php_value post_max_size 260M
+  php_value max_input_time 300
+  php_value max_execution_time 300
+</IfModule>
+<IfModule mod_php8.c>
+  php_value upload_max_filesize 260M
+  php_value post_max_size 260M
+  php_value max_input_time 300
+  php_value max_execution_time 300
+</IfModule>

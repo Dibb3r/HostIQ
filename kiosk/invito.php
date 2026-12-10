@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+require __DIR__ . '/_init.php';
+
+$visit = accVisitByToken($pdo, (string) ($_REQUEST['t'] ?? ''));
+if (!$visit) {
+    http_response_code(404);
+    exit('Invito non trovato.');
+}
+$error = '';
+$warning = accVisitWindowWarning($visit);
+$nextBadge = accRfidNextAvailable($pdo);
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $result = accCheckInInvite($pdo, $visit, $gate, $_POST);
+    if (!empty($result['ok']) && !empty($result['visit'])) {
+        header('Location: ' . accAppUrl(
+            'kiosk/taken.php?g=' . urlencode((string) $gate['token'])
+            . '&t=' . urlencode((string) $result['visit']['token'])
+        ));
+        exit;
+    }
+    $error = (string) ($result['error'] ?? 'Check-in non riuscito.');
+    $nextBadge = accRfidNextAvailable($pdo);
+}
+$g = urlencode((string) $gate['token']);
+$cta = $nextBadge
+    ? ('Conferma ingresso e prendi il badge n° ' . (int) $nextBadge['badge_number'])
+    : 'Conferma ingresso (nessun badge disponibile)';
+$displayName = accVisitorDisplayName($visit, '');
+$nameValue = $displayName;
+if ($nameValue === '' && !empty($_POST['visitor_name']) && !accLooksLikeEmail((string) $_POST['visitor_name'])) {
+    $nameValue = trim((string) $_POST['visitor_name']);
+}
+
+accKioskStart($pdo, $gate, 'Invito', false, true);
+$playlist = accKioskStageBegin($pdo, 'Invito');
+?>
+        <div class="stage-panel">
+            <p class="stage-kicker">Invito</p>
+            <h1 class="stage-title"><?php echo e($displayName !== '' ? $displayName : 'Check-in ospite'); ?></h1>
+            <p class="stage-lead"><?php echo e((string) ($visit['title'] !== '' ? $visit['title'] : 'Appuntamento')); ?></p>
+            <?php if ($error): ?><p class="stage-banner is-err" role="alert"><?php echo e($error); ?></p><?php endif; ?>
+            <?php if ($warning): ?><p class="hint is-warn"><?php echo e($warning); ?></p><?php endif; ?>
+            <?php if (($visit['status'] ?? '') === 'expected'): ?>
+            <form class="stack" method="post">
+                <input type="hidden" name="g" value="<?php echo e((string) $gate['token']); ?>">
+                <input type="hidden" name="t" value="<?php echo e((string) $visit['token']); ?>">
+                <p class="stage-meta">Referente: <strong><?php echo e((string) $visit['host_name']); ?></strong></p>
+                <p class="stage-meta">Sala: <strong><?php echo e((string) $visit['place_label']); ?></strong></p>
+                <p class="stage-meta">Quando: <?php echo e(accFormatWhen((string) $visit['expected_from'])); ?></p>
+                <label>Nome e cognome
+                    <input name="visitor_name" required maxlength="160" value="<?php echo e($nameValue); ?>" placeholder="Nome e cognome" autocomplete="name">
+                </label>
+                <label>Azienda
+                    <input name="company" maxlength="160" value="<?php echo e((string) $visit['company']); ?>">
+                </label>
+                <label>Telefono
+                    <input name="visitor_phone" type="tel" maxlength="60" value="<?php echo e((string) $visit['visitor_phone']); ?>">
+                </label>
+                <button class="btn btn-primary" type="submit" <?php echo $nextBadge ? '' : 'disabled'; ?>><?php echo e($cta); ?></button>
+            </form>
+            <?php else: ?>
+                <p class="stage-banner is-err"><?php echo e(accStatusLabel((string) $visit['status'])); ?></p>
+            <?php endif; ?>
+            <button type="button" class="stage-back" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/index.php?g=' . $g)); ?>">Annulla</button>
+        </div>
+<?php
+accKioskStageEnd($playlist);
+accKioskEnd($gate);

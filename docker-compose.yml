@@ -1,0 +1,66 @@
+services:
+  app:
+    build: .
+    container_name: hostiq_app
+    ports:
+      - "8090:80"
+    volumes:
+      - .:/var/www/html
+    environment:
+      - TZ=Europe/Rome
+      - DB_HOST=db
+      - DB_USER=hostiq
+      - DB_PASSWORD=${DB_PASSWORD:-hostiq_dev}
+      - DB_NAME=hostiq
+      - APP_BASE_URL=${APP_BASE_URL:-http://localhost:8090}
+      - APP_NAME=HostIQ
+      - APP_DEPLOY_MODE=${APP_DEPLOY_MODE:-cloud}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - hostiq_net
+
+  db:
+    image: mariadb:10.11
+    container_name: hostiq_db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-hostiq_root}
+      MARIADB_DATABASE: hostiq
+      MARIADB_USER: hostiq
+      MARIADB_PASSWORD: ${DB_PASSWORD:-hostiq_dev}
+    ports:
+      - "3310:3306"
+    volumes:
+      - hostiq_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - hostiq_net
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: hostiq_pma
+    ports:
+      - "8091:80"
+    environment:
+      PMA_HOST: db
+      PMA_USER: root
+      PMA_PASSWORD: ${DB_ROOT_PASSWORD:-hostiq_root}
+    depends_on:
+      - db
+    networks:
+      - hostiq_net
+    profiles:
+      - tools
+
+networks:
+  hostiq_net:
+    name: hostiq_net
+
+volumes:
+  hostiq_db_data:

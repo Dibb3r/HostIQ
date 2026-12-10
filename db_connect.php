@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/includes/security/bootstrap.php';
+prascoSecurityHeaders();
+prascoSecureSession('HOSTIQSESSID', '/');
+
+require_once __DIR__ . '/includes/config_load.php';
+require_once __DIR__ . '/includes/helpers.php';
+require_once __DIR__ . '/includes/brand.php';
+require_once __DIR__ . '/includes/schema.php';
+require_once __DIR__ . '/includes/directory.php';
+require_once __DIR__ . '/includes/qr.php';
+require_once __DIR__ . '/includes/mailer.php';
+require_once __DIR__ . '/includes/mail_brand.php';
+require_once __DIR__ . '/includes/visits.php';
+require_once __DIR__ . '/includes/rfid_badges.php';
+require_once __DIR__ . '/includes/presenze.php';
+require_once __DIR__ . '/includes/emergency.php';
+require_once __DIR__ . '/includes/kiosk_media.php';
+
+date_default_timezone_set(accCfg('APP_TIMEZONE', 'Europe/Rome'));
+
+try {
+    $pdo = new PDO(
+        'mysql:host=' . accCfg('DB_HOST', 'db') . ';dbname=' . accCfg('DB_NAME', 'hostiq') . ';charset=utf8mb4',
+        accCfg('DB_USER', 'hostiq'),
+        accCfg('DB_PASS', accCfg('DB_PASSWORD', '')),
+        accPdoOptions()
+    );
+    migrateAccoglienzaSchema($pdo);
+    try {
+        $orphan = (int) $pdo->query('SELECT COUNT(*) FROM gates WHERE sd_branch_id = 0')->fetchColumn();
+        if ($orphan > 0) {
+            $branchId = accDefaultBranchId();
+            if ($branchId > 0) {
+                $pdo->prepare('UPDATE gates SET sd_branch_id = ? WHERE sd_branch_id = 0')->execute([$branchId]);
+            }
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+} catch (Throwable $e) {
+    if (PHP_SAPI === 'cli' || (function_exists('prascoIsLoopback') && prascoIsLoopback())) {
+        http_response_code(503);
+        exit('Database HostIQ non pronto. Apri install.php da questo PC oppure avvia docker compose.');
+    }
+    prascoSafeDbError();
+}
+
+$script = basename($_SERVER['SCRIPT_NAME'] ?? '');
+$dir = basename(dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+$public = in_array($script, ['login.php', 'qr.php', 'pass.php', 'badge.php', 'media.php', 'logo.php', 't.php', 'referents.php', 'shift.php'], true)
+    || $dir === 'kiosk'
+    || $dir === 'api';
+
+if (PHP_SAPI !== 'cli' && !$public && !accUser()) {
+    $next = $_SERVER['REQUEST_URI'] ?? '';
+    $_SESSION['acc_next'] = $next;
+    header('Location: ' . accAppUrl('login.php'));
+    exit;
+}

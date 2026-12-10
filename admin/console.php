@@ -1,0 +1,273 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/db_connect.php';
+if (!accIsAdmin()) {
+    http_response_code(403);
+    exit('Solo un amministratore può aprire la console HostIQ.');
+}
+
+$privDefs = accPrivilegeList();
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
+    $action = (string) ($_POST['action'] ?? '');
+    if ($action === 'user_create') {
+        $username = trim((string) ($_POST['username'] ?? ''));
+        $password = (string) ($_POST['password'] ?? '');
+        $name = trim((string) ($_POST['full_name'] ?? ''));
+        $email = trim((string) ($_POST['email'] ?? ''));
+        $role = ($_POST['role'] ?? '') === 'admin' ? 'admin' : 'reception';
+        $selected = array_keys(array_filter((array) ($_POST['priv'] ?? [])));
+        $privCsv = implode(',', accParsePrivileges(implode(',', $selected)));
+        if ($username === '' || $name === '' || strlen($password) < 8) {
+            accFlash('Nome, utente e password (min 8) obbligatori.', 'err');
+        } else {
+            try {
+                $pdo->prepare(
+                    'INSERT INTO users (username, password, full_name, email, role, privileges, status)
+                     VALUES (?, ?, ?, ?, ?, ?, \'active\')'
+                )->execute([
+                    $username,
+                    password_hash($password, PASSWORD_DEFAULT),
+                    $name,
+                    $email !== '' ? $email : null,
+                    $role,
+                    $role === 'admin' ? implode(',', array_keys($privDefs)) : $privCsv,
+                ]);
+                accFlash('Utente creato.');
+            } catch (Throwable $e) {
+                accFlash('Utente già presente o non valido.', 'err');
+            }
+        }
+    } elseif ($action === 'user_update') {
+        $id = (int) ($_POST['user_id'] ?? 0);
+        $name = trim((string) ($_POST['full_name'] ?? ''));
+        $email = trim((string) ($_POST['email'] ?? ''));
+        $role = ($_POST['role'] ?? '') === 'admin' ? 'admin' : 'reception';
+        $status = ($_POST['status'] ?? '') === 'inactive' ? 'inactive' : 'active';
+        $selected = array_keys(array_filter((array) ($_POST['priv'] ?? [])));
+        $privCsv = $role === 'admin'
+            ? implode(',', array_keys($privDefs))
+            : implode(',', accParsePrivileges(implode(',', $selected)));
+        $password = (string) ($_POST['password'] ?? '');
+        if ($id <= 0 || $name === '') {
+            accFlash('Dati utente non validi.', 'err');
+        } else {
+            if ($password !== '') {
+                if (strlen($password) < 8) {
+                    accFlash('Password minimo 8 caratteri.', 'err');
+                    accRedirect('admin/console.php');
+                }
+                $pdo->prepare(
+                    'UPDATE users SET full_name = ?, email = ?, role = ?, privileges = ?, status = ?, password = ? WHERE id = ?'
+                )->execute([
+                    $name,
+                    $email !== '' ? $email : null,
+                    $role,
+                    $privCsv,
+                    $status,
+                    password_hash($password, PASSWORD_DEFAULT),
+                    $id,
+                ]);
+            } else {
+                $pdo->prepare(
+                    'UPDATE users SET full_name = ?, email = ?, role = ?, privileges = ?, status = ? WHERE id = ?'
+                )->execute([$name, $email !== '' ? $email : null, $role, $privCsv, $status, $id]);
+            }
+            accFlash('Utente aggiornato.');
+        }
+    }
+    accRedirect('admin/console.php');
+}
+
+$users = $pdo->query(
+    'SELECT id, username, full_name, email, role, privileges, status, created_at
+     FROM users ORDER BY role ASC, full_name ASC'
+)->fetchAll();
+
+$theme = accBrandTheme($pdo);
+$company = accCompany($pdo);
+$product = accProductName();
+$mode = accDeployMode();
+
+require dirname(__DIR__) . '/includes/layout.php';
+accLayoutStart('Console HostIQ', 'admin/console.php');
+?>
+<section class="hq-hero">
+    <div>
+        <p class="hq-kicker"><?php echo e($product); ?> · <?php echo e($mode === 'onprem' ? 'On-premises' : 'Cloud'); ?></p>
+        <h2 class="hq-title">Centro di controllo</h2>
+        <p class="hq-lead">Gestisci chi può creare riunioni, badge e configurazioni aziendali. Le integrazioni Office 365 arriveranno nello stesso pannello.</p>
+    </div>
+    <div class="hq-stat-grid">
+        <article class="hq-stat">
+            <span>Cliente</span>
+            <strong><?php echo e($company); ?></strong>
+        </article>
+        <article class="hq-stat">
+            <span>Utenti</span>
+            <strong><?php echo e((string) count($users)); ?></strong>
+        </article>
+        <article class="hq-stat">
+            <span>Primario</span>
+            <strong class="hq-swatch" style="--sw:<?php echo e($theme['primary']); ?>"><?php echo e($theme['primary']); ?></strong>
+        </article>
+    </div>
+</section>
+
+<section class="hq-grid">
+    <a class="hq-card" href="<?php echo e(accAppUrl('admin/settings.php')); ?>">
+        <h3>Identità aziendale</h3>
+        <p>Nome, logo, Pantone/hex. La UI e le mail seguono questi colori.</p>
+    </a>
+    <a class="hq-card" href="<?php echo e(accAppUrl('admin/rfid_badges.php')); ?>">
+        <h3>Badge</h3>
+        <p>Stock ospiti e badge permanenti (dipendenti, consulenti, fornitori).</p>
+    </a>
+    <a class="hq-card" href="<?php echo e(accAppUrl('admin/gates.php')); ?>">
+        <h3>Ingressi</h3>
+        <p>Totem, token kiosk, fotocamera e sede.</p>
+    </a>
+    <a class="hq-card is-soon" href="#o365" id="o365">
+        <h3>Office 365 · Sale</h3>
+        <p>Roadmap: calendari, sale riunioni, inviti con QR/codice. Configurazione Microsoft Entra qui.</p>
+        <span class="hq-badge">Prossimamente</span>
+    </a>
+</section>
+
+<section class="hq-panel" id="utenti">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Utenti e privilegi</h2>
+            <p>Gli admin hanno tutto. Gli altri ruoli ricevono solo i privilegi spuntati.</p>
+        </div>
+    </header>
+
+    <div class="hq-table-wrap">
+        <table class="hq-table">
+            <thead>
+            <tr>
+                <th>Persona</th>
+                <th>Ruolo</th>
+                <th>Privilegi</th>
+                <th>Stato</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($users as $u): ?>
+                <?php
+                $uid = (int) $u['id'];
+                $privs = accParsePrivileges((string) $u['privileges']);
+                ?>
+                <tr>
+                    <td>
+                        <strong><?php echo e((string) $u['full_name']); ?></strong>
+                        <div class="hq-muted"><?php echo e((string) $u['username']); ?><?php echo !empty($u['email']) ? ' · ' . e((string) $u['email']) : ''; ?></div>
+                    </td>
+                    <td><?php echo e((string) $u['role']); ?></td>
+                    <td>
+                        <?php if (($u['role'] ?? '') === 'admin'): ?>
+                            <span class="hq-chip">tutti</span>
+                        <?php elseif (!$privs): ?>
+                            <span class="hq-muted">reception base</span>
+                        <?php else: ?>
+                            <?php foreach ($privs as $p): ?>
+                                <span class="hq-chip"><?php echo e($p); ?></span>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </td>
+                    <td><?php echo e((string) $u['status']); ?></td>
+                    <td><button type="button" class="btn" data-hq-edit="<?php echo e((string) $uid); ?>">Modifica</button></td>
+                </tr>
+                <tr class="hq-edit-row" id="edit-<?php echo e((string) $uid); ?>" hidden>
+                    <td colspan="5">
+                        <form class="stack hq-edit-form" method="post">
+                            <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                            <input type="hidden" name="action" value="user_update">
+                            <input type="hidden" name="user_id" value="<?php echo e((string) $uid); ?>">
+                            <div class="hq-form-grid">
+                                <label>Nome <input name="full_name" required value="<?php echo e((string) $u['full_name']); ?>"></label>
+                                <label>Email <input name="email" type="email" value="<?php echo e((string) ($u['email'] ?? '')); ?>"></label>
+                                <label>Ruolo
+                                    <select name="role">
+                                        <option value="reception" <?php echo ($u['role'] === 'reception') ? 'selected' : ''; ?>>reception</option>
+                                        <option value="admin" <?php echo ($u['role'] === 'admin') ? 'selected' : ''; ?>>admin</option>
+                                    </select>
+                                </label>
+                                <label>Stato
+                                    <select name="status">
+                                        <option value="active" <?php echo ($u['status'] === 'active') ? 'selected' : ''; ?>>active</option>
+                                        <option value="inactive" <?php echo ($u['status'] === 'inactive') ? 'selected' : ''; ?>>inactive</option>
+                                    </select>
+                                </label>
+                                <label>Nuova password (opzionale)
+                                    <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Lascia vuoto per non cambiare">
+                                </label>
+                            </div>
+                            <fieldset class="hq-priv">
+                                <legend>Privilegi</legend>
+                                <?php foreach ($privDefs as $key => $label): ?>
+                                    <label class="choice">
+                                        <input type="checkbox" name="priv[<?php echo e($key); ?>]" value="1" <?php echo in_array($key, $privs, true) || $u['role'] === 'admin' ? 'checked' : ''; ?>>
+                                        <span><?php echo e($label); ?></span>
+                                    </label>
+                                <?php endforeach; ?>
+                            </fieldset>
+                            <button class="btn btn-primary" type="submit">Salva utente</button>
+                        </form>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Nuovo utente</h2>
+            <p>Assegna privilegi solo dove serve. Reception senza privilegi resta sul desk operativo.</p>
+        </div>
+    </header>
+    <form class="stack" method="post">
+        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+        <input type="hidden" name="action" value="user_create">
+        <div class="hq-form-grid">
+            <label>Nome <input name="full_name" required maxlength="160"></label>
+            <label>Utente <input name="username" required maxlength="80" autocomplete="off"></label>
+            <label>Email <input name="email" type="email" maxlength="190"></label>
+            <label>Password <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+            <label>Ruolo
+                <select name="role">
+                    <option value="reception">reception</option>
+                    <option value="admin">admin</option>
+                </select>
+            </label>
+        </div>
+        <fieldset class="hq-priv">
+            <legend>Privilegi</legend>
+            <?php foreach ($privDefs as $key => $label): ?>
+                <label class="choice">
+                    <input type="checkbox" name="priv[<?php echo e($key); ?>]" value="1">
+                    <span><?php echo e($label); ?></span>
+                </label>
+            <?php endforeach; ?>
+        </fieldset>
+        <button class="btn btn-primary" type="submit">Crea utente</button>
+    </form>
+</section>
+
+<script>
+document.querySelectorAll('[data-hq-edit]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+        var id = btn.getAttribute('data-hq-edit');
+        var row = document.getElementById('edit-' + id);
+        if (!row) return;
+        row.hidden = !row.hidden;
+    });
+});
+</script>
+<?php accLayoutEnd(); ?>

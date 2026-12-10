@@ -1,0 +1,95 @@
+<?php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/db_connect.php';
+
+if (accUser()) {
+    accRedirect('index.php');
+}
+
+$error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    $st = $pdo->prepare('SELECT attempts, last_attempt FROM login_attempts WHERE ip_address = ?');
+    $st->execute([$ip]);
+    $attempt = $st->fetch();
+    if ($attempt && (int) $attempt['attempts'] >= 5 && time() - strtotime((string) $attempt['last_attempt']) < 900) {
+        $error = 'Troppi tentativi. Riprova tra qualche minuto.';
+    } else {
+        $username = trim((string) ($_POST['username'] ?? ''));
+        $password = (string) ($_POST['password'] ?? '');
+        $userSt = $pdo->prepare("SELECT * FROM users WHERE username = ? AND status = 'active'");
+        $userSt->execute([$username]);
+        $row = $userSt->fetch();
+        if ($row && password_verify($password, (string) $row['password'])) {
+            $pdo->prepare('DELETE FROM login_attempts WHERE ip_address = ?')->execute([$ip]);
+            session_regenerate_id(true);
+            $_SESSION['acc_user'] = [
+                'id' => (int) $row['id'],
+                'username' => (string) $row['username'],
+                'full_name' => (string) $row['full_name'],
+                'role' => (string) $row['role'],
+                'privileges' => (string) ($row['privileges'] ?? ''),
+            ];
+            $next = (string) ($_SESSION['acc_next'] ?? '');
+            unset($_SESSION['acc_next']);
+            $basePath = parse_url(accAppUrl(''), PHP_URL_PATH) ?: '/';
+            if ($next !== '' && (str_starts_with($next, $basePath) || str_starts_with($next, '/'))) {
+                // Evita open redirect: solo path relativo stesso host
+                if (!preg_match('#^https?://#i', $next)) {
+                    header('Location: ' . $next);
+                    exit;
+                }
+            }
+            accRedirect('index.php');
+        }
+        $pdo->prepare(
+            'INSERT INTO login_attempts (ip_address, attempts) VALUES (?, 1)
+             ON DUPLICATE KEY UPDATE attempts = attempts + 1, last_attempt = NOW()'
+        )->execute([$ip]);
+        $error = 'Credenziali non valide.';
+    }
+}
+
+$company = accCompany($pdo);
+$product = accProductName();
+$theme = accBrandTheme($pdo);
+$logoUrl = accCompanyLogoUrl($pdo);
+?>
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="<?php echo e($theme['primary']); ?>">
+    <title>Entra — <?php echo e($product); ?></title>
+    <link rel="stylesheet" href="<?php echo e(accAppUrl('css/app.css')); ?>?v=<?php echo e((string) @filemtime(__DIR__ . '/css/app.css')); ?>">
+    <?php echo accBrandThemeStyleHtml($pdo); ?>
+    <?php echo accFaviconLinksHtml(); ?>
+</head>
+<body>
+<main class="content login-panel">
+    <div class="login-brand">
+        <?php if ($logoUrl !== ''): ?>
+            <img class="login-logo" src="<?php echo e($logoUrl); ?>" alt="<?php echo e($company); ?>">
+        <?php else: ?>
+            <?php echo accBrandMarkHtml($pdo); ?>
+        <?php endif; ?>
+        <p class="login-product"><?php echo e($product); ?></p>
+        <h1><?php echo e($company); ?></h1>
+        <p class="lead">Registro ospiti, badge e presenze.</p>
+    </div>
+    <?php if ($error): ?><p class="banner is-err" role="alert"><?php echo e($error); ?></p><?php endif; ?>
+    <form class="stack" method="post">
+        <label>Utente
+            <input name="username" required autocomplete="username">
+        </label>
+        <label>Password
+            <input name="password" type="password" required autocomplete="current-password">
+        </label>
+        <button class="btn btn-primary" type="submit">Entra</button>
+    </form>
+</main>
+</body>
+</html>

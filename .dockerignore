@@ -1,0 +1,13 @@
+.git
+.env
+config.local.php
+uploads/kiosk/*
+uploads/brand/*
+uploads/cache/*
+!uploads/**/.gitkeep
+!uploads/**/.htaccess
+*.sql.gz
+*_dump.sql
+*_backup.sql
+.cursor
+graphify-out

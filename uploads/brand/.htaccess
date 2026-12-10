@@ -1,0 +1,2 @@
+# Deny direct web access to uploaded brand files (served via PHP if needed).
+Require all denied

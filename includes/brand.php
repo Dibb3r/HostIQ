@@ -1,0 +1,305 @@
+<?php
+
+declare(strict_types=1);
+
+/** Nome prodotto (white-label Core-One), distinto dal cliente. */
+function accProductName(): string
+{
+    $name = trim(accCfg('APP_NAME', 'HostIQ'));
+    return $name !== '' ? $name : 'HostIQ';
+}
+
+function accBrandDir(): string
+{
+    $dir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'brand';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0755, true);
+    }
+    return $dir;
+}
+
+function accProductLogoPath(): string
+{
+    $path = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'img' . DIRECTORY_SEPARATOR . 'hostiq-logo.png';
+    return is_file($path) ? $path : '';
+}
+
+function accProductMarkPath(): string
+{
+    $path = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'img' . DIRECTORY_SEPARATOR . 'hostiq-mark.png';
+    return is_file($path) ? $path : '';
+}
+
+/**
+ * Path filesystem del logo cliente (upload), o fallback Prasco legacy se presente.
+ */
+function accCompanyLogoPath(?PDO $pdo = null): string
+{
+    $pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
+    if ($pdo instanceof PDO) {
+        $stored = trim(accSetting($pdo, 'company_logo', ''));
+        if ($stored !== '' && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $stored)) {
+            $path = accBrandDir() . DIRECTORY_SEPARATOR . $stored;
+            if (is_file($path)) {
+                return $path;
+            }
+        }
+    }
+    return '';
+}
+
+function accCompanyLogoUrl(?PDO $pdo = null): string
+{
+    $path = accCompanyLogoPath($pdo);
+    if ($path === '') {
+        return '';
+    }
+    $stored = basename($path);
+    if (str_starts_with($path, accBrandDir())) {
+        return accAppUrl('logo.php?v=' . rawurlencode(substr(hash_file('sha256', $path) ?: '1', 0, 12)));
+    }
+    // Legacy pubblico in /img
+    return accAppUrl('img/' . $stored . '?v=' . rawurlencode((string) (@filemtime($path) ?: 1)));
+}
+
+function accCompanyLogoMime(string $path): string
+{
+    $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+    return match ($ext) {
+        'png' => 'image/png',
+        'webp' => 'image/webp',
+        'jpg', 'jpeg' => 'image/jpeg',
+        default => 'application/octet-stream',
+    };
+}
+
+/**
+ * @param array<string,mixed> $file $_FILES['company_logo']
+ * @return array{ok:bool,error?:string}
+ */
+function accUploadCompanyLogo(PDO $pdo, array $file): array
+{
+    $code = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($code === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => false, 'error' => 'Nessun file selezionato.'];
+    }
+    if ($code !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'error' => 'Caricamento non riuscito.'];
+    }
+    $tmp = (string) ($file['tmp_name'] ?? '');
+    if ($tmp === '' || !is_uploaded_file($tmp)) {
+        return ['ok' => false, 'error' => 'File non valido.'];
+    }
+    $size = (int) ($file['size'] ?? 0);
+    if ($size <= 0 || $size > 4 * 1024 * 1024) {
+        return ['ok' => false, 'error' => 'Logo troppo grande (max 4 MB).'];
+    }
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = (string) ($finfo->file($tmp) ?: '');
+    $map = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+    ];
+    if (!isset($map[$mime])) {
+        return ['ok' => false, 'error' => 'Formato non supportato. Usa PNG, JPG o WEBP.'];
+    }
+    $info = @getimagesize($tmp);
+    if ($info === false) {
+        return ['ok' => false, 'error' => 'Immagine non valida.'];
+    }
+    $prev = trim(accSetting($pdo, 'company_logo', ''));
+    $stored = bin2hex(random_bytes(16)) . '.' . $map[$mime];
+    $dest = accBrandDir() . DIRECTORY_SEPARATOR . $stored;
+    if (!move_uploaded_file($tmp, $dest)) {
+        return ['ok' => false, 'error' => 'Salvataggio logo non riuscito.'];
+    }
+    accSetSetting($pdo, 'company_logo', $stored);
+    if ($prev !== '' && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $prev)) {
+        $old = accBrandDir() . DIRECTORY_SEPARATOR . $prev;
+        if (is_file($old)) {
+            @unlink($old);
+        }
+    }
+    return ['ok' => true];
+}
+
+function accClearCompanyLogo(PDO $pdo): void
+{
+    $prev = trim(accSetting($pdo, 'company_logo', ''));
+    accSetSetting($pdo, 'company_logo', '');
+    if ($prev !== '' && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $prev)) {
+        $old = accBrandDir() . DIRECTORY_SEPARATOR . $prev;
+        if (is_file($old)) {
+            @unlink($old);
+        }
+    }
+}
+
+/** Markup marca (logo cliente o mark HostIQ). */
+function accBrandMarkHtml(?PDO $pdo = null, string $class = 'brand-mark'): string
+{
+    $url = accCompanyLogoUrl($pdo);
+    if ($url !== '') {
+        $company = $pdo instanceof PDO ? accCompany($pdo) : 'Logo';
+        return '<span class="' . e($class) . ' is-logo"><img src="' . e($url) . '" alt="' . e($company) . '"></span>';
+    }
+    $mark = accProductMarkPath();
+    if ($mark !== '') {
+        return '<span class="' . e($class) . ' is-logo"><img src="' . e(accAppUrl('img/hostiq-mark.png')) . '" alt="' . e(accProductName()) . '"></span>';
+    }
+    return '<span class="' . e($class) . '" aria-hidden="true">H</span>';
+}
+
+function accFaviconLinksHtml(): string
+{
+    $base = dirname(__DIR__);
+    $icoV = (string) (@filemtime($base . '/favicon.ico') ?: 1);
+    $svgV = (string) (@filemtime($base . '/favicon.svg') ?: 1);
+    $pngV = (string) (@filemtime($base . '/icons/icon-192.png') ?: 1);
+    return '<link rel="icon" href="' . e(accAppUrl('favicon.ico')) . '?v=' . e($icoV) . '" sizes="any">'
+        . '<link rel="icon" href="' . e(accAppUrl('favicon.svg')) . '?v=' . e($svgV) . '" type="image/svg+xml">'
+        . '<link rel="apple-touch-icon" href="' . e(accAppUrl('icons/icon-192.png')) . '?v=' . e($pngV) . '">';
+}
+
+/** Normalizza #RGB / #RRGGBB → #rrggbb oppure stringa vuota. */
+function accNormalizeHex(string $hex): string
+{
+    $hex = trim($hex);
+    if ($hex === '') {
+        return '';
+    }
+    if ($hex[0] !== '#') {
+        $hex = '#' . $hex;
+    }
+    if (preg_match('/^#([0-9a-fA-F]{3})$/', $hex, $m)) {
+        $h = $m[1];
+        $hex = '#' . $h[0] . $h[0] . $h[1] . $h[1] . $h[2] . $h[2];
+    }
+    if (!preg_match('/^#[0-9a-fA-F]{6}$/', $hex)) {
+        return '';
+    }
+    return strtolower($hex);
+}
+
+/**
+ * @return array{0:int,1:int,2:int}|null
+ */
+function accHexToRgb(string $hex): ?array
+{
+    $hex = accNormalizeHex($hex);
+    if ($hex === '') {
+        return null;
+    }
+    return [
+        hexdec(substr($hex, 1, 2)),
+        hexdec(substr($hex, 3, 2)),
+        hexdec(substr($hex, 5, 2)),
+    ];
+}
+
+function accMixHex(string $hex, string $with, float $amount): string
+{
+    $a = accHexToRgb($hex);
+    $b = accHexToRgb($with);
+    if ($a === null || $b === null) {
+        return accNormalizeHex($hex) ?: '#52ae32';
+    }
+    $t = max(0.0, min(1.0, $amount));
+    $r = (int) round($a[0] + ($b[0] - $a[0]) * $t);
+    $g = (int) round($a[1] + ($b[1] - $a[1]) * $t);
+    $bl = (int) round($a[2] + ($b[2] - $a[2]) * $t);
+    return sprintf('#%02x%02x%02x', $r, $g, $bl);
+}
+
+/**
+ * Tema colore cliente (Pantone etichetta + hex applicativi).
+ *
+ * @return array{
+ *   primary:string,secondary:string,primary_dark:string,primary_soft:string,
+ *   primary_rgb:string,secondary_rgb:string,
+ *   primary_pantone:string,secondary_pantone:string
+ * }
+ */
+function accBrandTheme(?PDO $pdo = null): array
+{
+    $pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
+    $primary = '#52ae32';
+    $secondary = '#545857';
+    $pPantone = 'Pantone 7488 C';
+    $sPantone = 'Pantone Cool Gray 10 C';
+    if ($pdo instanceof PDO) {
+        $primary = accNormalizeHex(accSetting($pdo, 'brand_primary_hex', $primary)) ?: $primary;
+        $secondary = accNormalizeHex(accSetting($pdo, 'brand_secondary_hex', $secondary)) ?: $secondary;
+        $pp = trim(accSetting($pdo, 'brand_primary_pantone', ''));
+        $sp = trim(accSetting($pdo, 'brand_secondary_pantone', ''));
+        if ($pp !== '') {
+            $pPantone = mb_substr($pp, 0, 80);
+        }
+        if ($sp !== '') {
+            $sPantone = mb_substr($sp, 0, 80);
+        }
+    }
+    $pr = accHexToRgb($primary) ?? [82, 174, 50];
+    $sr = accHexToRgb($secondary) ?? [84, 88, 87];
+    return [
+        'primary' => $primary,
+        'secondary' => $secondary,
+        'primary_dark' => accMixHex($primary, '#000000', 0.22),
+        'primary_soft' => accMixHex($primary, '#ffffff', 0.28),
+        'primary_rgb' => $pr[0] . ', ' . $pr[1] . ', ' . $pr[2],
+        'secondary_rgb' => $sr[0] . ', ' . $sr[1] . ', ' . $sr[2],
+        'primary_pantone' => $pPantone,
+        'secondary_pantone' => $sPantone,
+    ];
+}
+
+/** Override CSS :root con i Pantone/hex del cliente. */
+function accBrandThemeStyleHtml(?PDO $pdo = null): string
+{
+    $t = accBrandTheme($pdo);
+    return '<style id="hostiq-brand-theme">:root{'
+        . '--brand-green:' . $t['primary'] . ';'
+        . '--brand-gray:' . $t['secondary'] . ';'
+        . '--brand-green-rgb:' . $t['primary_rgb'] . ';'
+        . '--brand-gray-rgb:' . $t['secondary_rgb'] . ';'
+        . '--muted:' . $t['secondary'] . ';'
+        . '--teal:' . $t['primary'] . ';'
+        . '--teal-dark:' . $t['primary_dark'] . ';'
+        . '--ok:' . $t['primary_dark'] . ';'
+        . '--focus:' . $t['primary'] . ';'
+        . '--brand-green-soft:' . $t['primary_soft'] . ';'
+        . '}</style>';
+}
+
+/**
+ * Salva etichette Pantone + hex (hex obbligatori validi).
+ *
+ * @return array{ok:bool,error?:string}
+ */
+function accSaveBrandColors(PDO $pdo, array $in): array
+{
+    $primary = accNormalizeHex((string) ($in['brand_primary_hex'] ?? ''));
+    $secondary = accNormalizeHex((string) ($in['brand_secondary_hex'] ?? ''));
+    if ($primary === '' || $secondary === '') {
+        return ['ok' => false, 'error' => 'Inserisci due colori hex validi (es. #52ae32).'];
+    }
+    accSetSetting($pdo, 'brand_primary_hex', $primary);
+    accSetSetting($pdo, 'brand_secondary_hex', $secondary);
+    accSetSetting($pdo, 'brand_primary_pantone', mb_substr(trim((string) ($in['brand_primary_pantone'] ?? '')), 0, 80));
+    accSetSetting($pdo, 'brand_secondary_pantone', mb_substr(trim((string) ($in['brand_secondary_pantone'] ?? '')), 0, 80));
+    return ['ok' => true];
+}
+
+function accMailLogoCidName(?string $path = null): string
+{
+    $path = $path ?? accMailLogoPath();
+    if ($path === '') {
+        return 'hostiq-logo.png';
+    }
+    $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION) ?: 'png');
+    if (!in_array($ext, ['png', 'jpg', 'jpeg', 'webp'], true)) {
+        $ext = 'png';
+    }
+    return 'hostiq-logo.' . ($ext === 'jpeg' ? 'jpg' : $ext);
+}

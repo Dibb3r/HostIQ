@@ -1,0 +1,422 @@
+(function () {
+    'use strict';
+
+    var root = document.getElementById('emergency-board');
+    if (!root) return;
+
+    var apiUrl = root.getAttribute('data-api') || '';
+    var branchId = root.getAttribute('data-branch') || '0';
+    var csrf = root.getAttribute('data-csrf') || '';
+    var gate = root.getAttribute('data-gate') || '';
+    var canOperate = root.getAttribute('data-operate') === '1';
+    var tab = 'missing';
+    var q = '';
+    var busy = false;
+    var state = null;
+    var extraOpen = false;
+    var extraName = '';
+    var extraCompany = '';
+    var lastSignature = '';
+
+    var kindLabel = {
+        visitor: 'Ospite',
+        consultant: 'Consulente',
+        employee: 'Dipendente',
+        supplier: 'Fornitore / cliente',
+        other: 'Altro'
+    };
+
+    function esc(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function matches(person) {
+        if (!q) return true;
+        var hay = [
+            person.display_name,
+            person.company,
+            person.host_name,
+            person.badge_number,
+            person.place_label
+        ].join(' ').toLowerCase();
+        return hay.indexOf(q) !== -1;
+    }
+
+    function confirmLabel(source) {
+        if (source === 'manual') return 'Confermato a mano';
+        if (source === 'rfid') return 'Rilevato RFID';
+        if (source === 'both') return 'RFID + manuale';
+        return '';
+    }
+
+    function captureUiDrafts() {
+        var details = root.querySelector('.em-extra');
+        if (details) {
+            extraOpen = !!details.open;
+        }
+        var nameInput = root.querySelector('[data-extra-name]');
+        var companyInput = root.querySelector('[data-extra-company]');
+        if (nameInput) {
+            extraName = nameInput.value || '';
+        }
+        if (companyInput) {
+            extraCompany = companyInput.value || '';
+        }
+        var search = root.querySelector('[data-search]');
+        if (search && document.activeElement === search) {
+            q = (search.value || '').trim().toLowerCase();
+        }
+    }
+
+    function activeField() {
+        var el = document.activeElement;
+        if (!el || !root.contains(el)) {
+            return '';
+        }
+        if (el.getAttribute('data-search') !== null) {
+            return 'search';
+        }
+        if (el.getAttribute('data-extra-name') !== null) {
+            return 'extra-name';
+        }
+        if (el.getAttribute('data-extra-company') !== null) {
+            return 'extra-company';
+        }
+        return '';
+    }
+
+    function stateSignature(s) {
+        if (!s) {
+            return '';
+        }
+        var miss = (s.missing || []).map(function (p) {
+            return p.id + ':' + (p.status || '') + ':' + (p.confirm_source || '');
+        }).join('|');
+        var safe = (s.safe || []).map(function (p) {
+            return p.id + ':' + (p.status || '') + ':' + (p.confirm_source || '');
+        }).join('|');
+        var c = s.counts || {};
+        return [
+            s.active ? '1' : '0',
+            (s.event && s.event.id) || '',
+            c.missing || 0,
+            c.safe || 0,
+            c.total || 0,
+            c.preview || 0,
+            miss,
+            safe
+        ].join('#');
+    }
+
+    function post(action, extra) {
+        if (busy) return Promise.resolve(null);
+        busy = true;
+        root.classList.add('is-busy');
+        var body = Object.assign({
+            action: action,
+            branch: branchId,
+            csrf: csrf,
+            g: gate
+        }, extra || {});
+        return fetch(apiUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify(body)
+        })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                busy = false;
+                root.classList.remove('is-busy');
+                if (data && data.state) {
+                    state = data.state;
+                    lastSignature = stateSignature(state);
+                    render({ force: true });
+                }
+                if (data && data.ok === false && data.error) {
+                    flash(data.error, true);
+                } else if (data && data.ok && data.warning) {
+                    flash(data.warning, true);
+                }
+                return data;
+            })
+            .catch(function () {
+                busy = false;
+                root.classList.remove('is-busy');
+                flash('Connessione non disponibile.', true);
+                return null;
+            });
+    }
+
+    function load() {
+        var url = apiUrl
+            + (apiUrl.indexOf('?') >= 0 ? '&' : '?')
+            + 'branch=' + encodeURIComponent(branchId)
+            + (gate ? '&g=' + encodeURIComponent(gate) : '');
+        return fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            .then(function (r) { return r.json(); })
+            .then(function (data) {
+                if (!(data && data.state)) {
+                    return;
+                }
+                state = data.state;
+                var sig = stateSignature(state);
+                var clock = root.querySelector('[data-clock]');
+                if (clock) {
+                    clock.textContent = 'Aggiornato alle ' + (state.server_time || '');
+                }
+                if (sig === lastSignature && root.querySelector('.em-top')) {
+                    return;
+                }
+                lastSignature = sig;
+                render({ keepFocus: activeField() });
+            })
+            .catch(function () { /* silent poll */ });
+    }
+
+    function flash(msg, err) {
+        var el = root.querySelector('[data-flash]');
+        if (!el) return;
+        el.hidden = !msg;
+        el.textContent = msg || '';
+        el.className = 'em-flash' + (err ? ' is-err' : ' is-ok');
+        if (msg) {
+            setTimeout(function () {
+                if (el.textContent === msg) el.hidden = true;
+            }, 3200);
+        }
+    }
+
+    function card(person, safe) {
+        var meta = [];
+        meta.push(kindLabel[person.kind] || person.kind || '');
+        if (person.company) meta.push(person.company);
+        if (person.badge_number) meta.push('Badge n° ' + person.badge_number);
+        var host = person.host_name
+            ? ('Referente: ' + person.host_name + (person.host_phone ? ' · ' + person.host_phone : ''))
+            : '';
+        var place = person.place_label
+            ? ((person.area === 'warehouse' ? 'Magazzino' : 'Uffici') + ' — ' + person.place_label)
+            : '';
+        var how = confirmLabel(person.confirm_source || '');
+        var actions = '';
+        if (canOperate) {
+            if (safe) {
+                actions = '<button type="button" class="em-btn em-btn-ghost" data-unmark="' + esc(person.id) + '">Annulla</button>';
+            } else {
+                actions = '<button type="button" class="em-btn em-btn-safe" data-mark="' + esc(person.id) + '">Al sicuro</button>';
+            }
+        }
+        return (
+            '<article class="em-card' + (safe ? ' is-safe' : '') + '">'
+            + '<div class="em-card-main">'
+            + '<strong>' + esc(person.display_name) + '</strong>'
+            + '<div class="em-meta">' + esc(meta.filter(Boolean).join(' · ')) + '</div>'
+            + (place ? '<div class="em-meta">' + esc(place) + '</div>' : '')
+            + (host ? '<div class="em-meta">' + esc(host) + '</div>' : '')
+            + (how ? '<div class="em-how">' + esc(how) + '</div>' : '')
+            + '</div>'
+            + (actions ? '<div class="em-card-actions">' + actions + '</div>' : '')
+            + '</article>'
+        );
+    }
+
+    function render(opts) {
+        if (!state) return;
+        opts = opts || {};
+        captureUiDrafts();
+        var counts = state.counts || {};
+        var active = !!state.active;
+        var html = '';
+
+        html += '<div class="em-top">';
+        html += '<div><p class="em-kicker" data-clock>Aggiornato alle ' + esc(state.server_time || '') + '</p>';
+        html += '<h1>' + (active ? 'Punto di raccolta' : 'Emergenza') + '</h1>';
+        html += '<p class="em-sub">' + esc(state.branch_name || 'Sede');
+        if (state.assembly_point) html += ' · ' + esc(state.assembly_point);
+        html += '</p></div>';
+        if (active) {
+            html += '<div class="em-stats">'
+                + '<div class="em-stat is-warn"><span>' + esc(counts.missing || 0) + '</span><small>Da recuperare</small></div>'
+                + '<div class="em-stat is-ok"><span>' + esc(counts.safe || 0) + '</span><small>Al sicuro</small></div>'
+                + '<div class="em-stat"><span>' + esc(counts.total || 0) + '</span><small>In elenco</small></div>'
+                + '</div>';
+        }
+        html += '</div>';
+        html += '<p class="em-flash" data-flash hidden></p>';
+
+        if (!active) {
+            html += '<div class="em-idle">';
+            html += '<p class="em-lead">All’avvio viene bloccato l’elenco: ospiti in sede, consulenti/fornitori con badge, dipendenti attualmente dentro dal SW presenze (facciale). Poi segni chi è al punto di raccolta con un tap.</p>';
+            var pr = state.presenze || {};
+            if (pr.configured && pr.ok === false && pr.error) {
+                html += '<p class="em-flash is-err" style="display:block">' + esc(pr.error) + '</p>';
+            } else if (!pr.configured) {
+                html += '<p class="em-flash is-err" style="display:block">Dipendenti: API SW presenze non ancora configurata — in raccolta non verranno caricati i badge employee assegnati.</p>';
+            } else if (pr.ok) {
+                html += '<p class="em-preview-count">Dipendenti onsite (SW): <strong>' + esc(pr.count || 0) + '</strong></p>';
+            }
+            html += '<p class="em-preview-count">Persone previste ora: <strong>' + esc(counts.preview || 0) + '</strong></p>';
+            if (canOperate) {
+                html += '<button type="button" class="em-btn em-btn-danger em-btn-xl" data-start>Avvia raccolta</button>';
+            }
+            if ((state.preview || []).length) {
+                html += '<div class="em-preview-list">';
+                state.preview.slice(0, 40).forEach(function (p) {
+                    html += '<div class="em-preview-row"><strong>' + esc(p.display_name) + '</strong>'
+                        + '<span>' + esc(kindLabel[p.kind] || '') + (p.company ? ' · ' + esc(p.company) : '') + '</span></div>';
+                });
+                html += '</div>';
+            }
+            html += '</div>';
+            root.innerHTML = html;
+            bind(opts);
+            return;
+        }
+
+        html += '<div class="em-toolbar">';
+        html += '<div class="em-tabs">'
+            + '<button type="button" class="em-tab' + (tab === 'missing' ? ' is-on' : '') + '" data-tab="missing">Da recuperare (' + esc(counts.missing || 0) + ')</button>'
+            + '<button type="button" class="em-tab' + (tab === 'safe' ? ' is-on' : '') + '" data-tab="safe">Al sicuro (' + esc(counts.safe || 0) + ')</button>'
+            + '</div>';
+        html += '<input class="em-search" type="search" placeholder="Cerca nominativo, badge, azienda…" value="' + esc(q) + '" data-search>';
+        html += '</div>';
+
+        var list = tab === 'safe' ? (state.safe || []) : (state.missing || []);
+        list = list.filter(matches);
+        html += '<div class="em-list">';
+        if (!list.length) {
+            html += '<p class="em-empty">' + (tab === 'safe'
+                ? 'Nessuno ancora al sicuro. Tocca «Al sicuro» sul nominativo quando lo vedi al punto di raccolta.'
+                : 'Elenco da recuperare vuoto.') + '</p>';
+        } else {
+            list.forEach(function (p) { html += card(p, tab === 'safe'); });
+        }
+        html += '</div>';
+
+        if (canOperate) {
+            html += '<details class="em-extra"' + (extraOpen ? ' open' : '') + '>'
+                + '<summary>Persona presente ma non in elenco</summary>'
+                + '<form class="em-extra-form" data-extra>'
+                + '<input name="name" data-extra-name required maxlength="160" placeholder="Nome e cognome" autocomplete="off" value="' + esc(extraName) + '">'
+                + '<input name="company" data-extra-company maxlength="160" placeholder="Azienda (opzionale)" autocomplete="off" value="' + esc(extraCompany) + '">'
+                + '<button type="submit" class="em-btn em-btn-safe">Segna al sicuro</button>'
+                + '</form></details>';
+            html += '<div class="em-footer">'
+                + '<button type="button" class="em-btn em-btn-ghost" data-close>Chiudi raccolta</button>'
+                + '</div>';
+        }
+
+        root.innerHTML = html;
+        bind(opts);
+    }
+
+    function restoreFocus(which) {
+        if (!which) return;
+        var el = null;
+        if (which === 'search') el = root.querySelector('[data-search]');
+        if (which === 'extra-name') el = root.querySelector('[data-extra-name]');
+        if (which === 'extra-company') el = root.querySelector('[data-extra-company]');
+        if (!el) return;
+        el.focus();
+        try {
+            var len = el.value.length;
+            el.setSelectionRange(len, len);
+        } catch (e) { /* ignore */ }
+    }
+
+    function bind(opts) {
+        opts = opts || {};
+        root.querySelectorAll('[data-tab]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                tab = btn.getAttribute('data-tab') || 'missing';
+                render({ force: true });
+            });
+        });
+        var search = root.querySelector('[data-search]');
+        if (search) {
+            search.addEventListener('input', function () {
+                q = (search.value || '').trim().toLowerCase();
+                render({ keepFocus: 'search', force: true });
+            });
+        }
+        var details = root.querySelector('.em-extra');
+        if (details) {
+            details.addEventListener('toggle', function () {
+                extraOpen = !!details.open;
+            });
+        }
+        var nameInput = root.querySelector('[data-extra-name]');
+        var companyInput = root.querySelector('[data-extra-company]');
+        if (nameInput) {
+            nameInput.addEventListener('input', function () {
+                extraName = nameInput.value || '';
+            });
+        }
+        if (companyInput) {
+            companyInput.addEventListener('input', function () {
+                extraCompany = companyInput.value || '';
+            });
+        }
+        var start = root.querySelector('[data-start]');
+        if (start) {
+            start.addEventListener('click', function () {
+                if (!confirm('Avviare la raccolta? L’elenco verrà bloccato ora.')) return;
+                post('start');
+            });
+        }
+        var closeBtn = root.querySelector('[data-close]');
+        if (closeBtn) {
+            closeBtn.addEventListener('click', function () {
+                if (!confirm('Chiudere la raccolta emergenza?')) return;
+                post('close').then(function () {
+                    tab = 'missing';
+                    q = '';
+                    extraOpen = false;
+                    extraName = '';
+                    extraCompany = '';
+                });
+            });
+        }
+        root.querySelectorAll('[data-mark]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                post('mark', { person_id: Number(btn.getAttribute('data-mark')) });
+            });
+        });
+        root.querySelectorAll('[data-unmark]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                post('unmark', { person_id: Number(btn.getAttribute('data-unmark')) });
+            });
+        });
+        var form = root.querySelector('[data-extra]');
+        if (form) {
+            form.addEventListener('submit', function (e) {
+                e.preventDefault();
+                var fd = new FormData(form);
+                post('add_extra', {
+                    name: String(fd.get('name') || ''),
+                    company: String(fd.get('company') || '')
+                }).then(function (data) {
+                    if (data && data.ok) {
+                        tab = 'safe';
+                        extraName = '';
+                        extraCompany = '';
+                        extraOpen = false;
+                        flash('Persona aggiunta tra gli al sicuro.');
+                    }
+                });
+            });
+        }
+        restoreFocus(opts.keepFocus || '');
+    }
+
+    load();
+    setInterval(load, 5000);
+})();

@@ -1,0 +1,59 @@
+# Produzione Core-One — https://hostiq.core-one.eu/
+# Richiede rete esterna del reverse proxy (es. NPM): hostiq_proxy / proxy_network
+services:
+  app:
+    build: .
+    container_name: hostiq_app
+    restart: unless-stopped
+    environment:
+      - TZ=Europe/Rome
+      - DB_HOST=db
+      - DB_USER=${DB_USER:-hostiq}
+      - DB_PASSWORD=${DB_PASSWORD:?manca DB_PASSWORD nel .env}
+      - DB_NAME=${DB_NAME:-hostiq}
+      - APP_BASE_URL=${APP_BASE_URL:-https://hostiq.core-one.eu}
+      - APP_NAME=HostIQ
+      - APP_DEPLOY_MODE=cloud
+    volumes:
+      - .:/var/www/html
+      - hostiq_uploads:/var/www/html/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - hostiq_internal
+      - proxy_network
+
+  db:
+    image: mariadb:10.11
+    container_name: hostiq_db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?manca DB_ROOT_PASSWORD nel .env}
+      MARIADB_DATABASE: ${DB_NAME:-hostiq}
+      MARIADB_USER: ${DB_USER:-hostiq}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?manca DB_PASSWORD nel .env}
+    volumes:
+      - hostiq_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    networks:
+      hostiq_internal:
+        aliases:
+          - db
+          - hostiq_db
+
+networks:
+  hostiq_internal:
+    name: hostiq_internal
+    driver: bridge
+  proxy_network:
+    external: true
+    name: ${PROXY_NETWORK:-proxy_network}
+
+volumes:
+  hostiq_db_data:
+  hostiq_uploads:
