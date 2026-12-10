@@ -88,17 +88,18 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | Area | Dettaglio |
 |------|-----------|
 | Mirror | Copia da Accoglienza + brand HostIQ |
-| Docker | Dockerfile, compose locale/prod, env |
-| Security | Bootstrap interno al repo |
+| Docker | Dockerfile, compose locale/prod, env — `hostiq_app`/`hostiq_db` up |
+| Seed | Admin CLI: `install.php --user=admin` (HTTP install bloccato fuori loopback) |
+| Git | Push `main` → https://github.com/Dibb3r/HostIQ.git |
 | Console | Utenti + privilegi + card O365 placeholder |
 | Identità | Nome/logo/Pantone (da Accoglienza) |
 
 ### In corso / prossimo
 
-- Collaudo locale install.php + primo admin  
-- Proxy prod hostiq.core-one.eu  
+- Proxy prod hostiq.core-one.eu (NPM / Core-Ledger)  
 - O365 sale/inviti  
 - Hardening on-prem guide  
+- Enforce privilegi sulle pagine admin  
 
 ### Bug / TODO
 
@@ -108,6 +109,7 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | TODO-ONPREM-DOC | Guida install cliente |
 | TODO-PRIV-ENFORCE | Applicare `accCan()` su admin pages oltre la console |
 | TODO-SYNC-ACCOGLIENZA | Valutare backport patch da Accoglienza |
+| TODO-DEPLOY-CLOUD | Collegare compose prod dietro proxy a hostiq.core-one.eu |
 
 ---
 
@@ -115,14 +117,13 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 
 | Priorità | Voce |
 |----------|------|
-| **P1** | Stabilizzare Docker locale + seed admin |
 | **P1** | Deploy cloud hostiq.core-one.eu |
 | **P2** | Enforce privilegi su gates/badge/settings |
 | **P2** | Office 365 panel + inviti |
 | **P3** | Pacchetto on-prem (compose + README cliente) |
 | Opz. | Multi-tenant DB vero (oggi 1 cliente / install) |
 
-**Prossima ripartenza:** far girare `docker compose up`, aprire install, creare admin, smoke test login/console.
+**Prossima ripartenza:** deploy cloud su Core-Ledger + smoke su https://hostiq.core-one.eu/ ; in locale già OK su :8090.
 
 ---
 
