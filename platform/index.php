@@ -38,9 +38,13 @@ accLayoutStart('Platform Core-One', 'platform/index.php');
         <h3>Utenti e responsabili</h3>
         <p>Account Core-One e admin dei clienti (non la reception operativa).</p>
     </a>
+    <a class="hq-card" href="<?php echo e(accAppUrl('platform/plans.php')); ?>">
+        <h3>Piani e listino</h3>
+        <p>Prezzi utente/mese, costo antenna RFID e badge. Piano base: 100 utenti × 0,50 EUR.</p>
+    </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('platform/billing.php')); ?>">
         <h3>Pagamenti e rinnovi</h3>
-        <p>Stato billing, canoni e storico pagamenti per tenant.</p>
+        <p>Acquisto iniziale, add-on e canone mensile (solo utenti) per tenant.</p>
     </a>
 </section>
 <p class="hint">Questa area è solo SaaS. Per totem, sale e chiavi Entra: Tenant → «Apri ambiente cliente».</p>

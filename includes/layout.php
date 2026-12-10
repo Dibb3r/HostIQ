@@ -34,6 +34,7 @@ function accLayoutStart(string $title, string $active): void
             'platform/index.php' => ['Dashboard', 'settings'],
             'platform/tenants.php' => ['Tenant', 'building'],
             'platform/users.php' => ['Utenti', 'users'],
+            'platform/plans.php' => ['Piani e listino', 'settings'],
             'platform/billing.php' => ['Pagamenti e rinnovi', 'clock'],
         ];
     } else {

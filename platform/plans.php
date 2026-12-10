@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/db_connect.php';
+hqRequirePlatform();
+hqBillingEnsureSchema($pdo);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
+    $id = (int) ($_POST['id'] ?? 0);
+    $in = $_POST;
+    $in['active'] = isset($_POST['active']) ? 1 : 0;
+    $result = hqBillingPlanSave($pdo, $in, $id);
+    if (!empty($result['ok'])) {
+        accFlash($id > 0 ? 'Piano aggiornato.' : 'Piano creato.');
+        accRedirect('platform/plans.php?edit=' . (int) $result['id']);
+    }
+    accFlash((string) ($result['error'] ?? 'Salvataggio non riuscito.'), 'err');
+    accRedirect('platform/plans.php' . ($id > 0 ? '?edit=' . $id : ''));
+}
+
+$plans = hqBillingPlans($pdo, false);
+$editId = (int) ($_GET['edit'] ?? 0);
+$edit = $editId > 0 ? hqBillingPlanById($pdo, $editId) : null;
+
+require dirname(__DIR__) . '/includes/layout.php';
+accLayoutStart('Piani e listino', 'platform/plans.php');
+?>
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2><?php echo $edit ? 'Modifica piano' : 'Nuovo piano'; ?></h2>
+            <p>
+                Canone mensile = <strong>solo utenti</strong> × prezzo/utente.
+                Acquisto iniziale / add-on = <strong>antenne RFID</strong> (punti di raccolta) + <strong>badge</strong>
+                (minimo = dipendenti + extra).
+            </p>
+        </div>
+        <a class="btn" href="<?php echo e(accAppUrl('platform/billing.php')); ?>">Pagamenti</a>
+    </header>
+    <form class="stack" method="post">
+        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+        <input type="hidden" name="id" value="<?php echo (int) ($edit['id'] ?? 0); ?>">
+        <div class="hq-form-grid">
+            <label>Codice
+                <input name="code" required maxlength="32" spellcheck="false"
+                       value="<?php echo e((string) ($edit['code'] ?? ($edit ? '' : 'base'))); ?>"
+                       placeholder="base">
+            </label>
+            <label>Nome
+                <input name="name" required maxlength="120"
+                       value="<?php echo e((string) ($edit['name'] ?? ($edit ? '' : 'Piano base'))); ?>">
+            </label>
+            <label>Utenti inclusi (base)
+                <input name="included_users" type="number" min="1" max="100000"
+                       value="<?php echo e((string) ($edit['included_users'] ?? 100)); ?>">
+            </label>
+            <label>Prezzo utente / mese (EUR)
+                <input name="user_month_eur" required inputmode="decimal"
+                       value="<?php echo e(number_format(((int) ($edit['user_month_cents'] ?? 50)) / 100, 2, ',', '')); ?>"
+                       placeholder="0,50">
+            </label>
+            <label>Costo antenna RFID (EUR)
+                <input name="antenna_eur" required inputmode="decimal"
+                       value="<?php echo e(number_format(((int) ($edit['antenna_cents'] ?? 0)) / 100, 2, ',', '')); ?>"
+                       placeholder="0,00">
+            </label>
+            <label>Costo badge (EUR)
+                <input name="badge_eur" required inputmode="decimal"
+                       value="<?php echo e(number_format(((int) ($edit['badge_cents'] ?? 0)) / 100, 2, ',', '')); ?>"
+                       placeholder="0,00">
+            </label>
+            <label>Extra badge oltre dipendenti
+                <input name="badge_extra_min" type="number" min="0" max="10000"
+                       value="<?php echo e((string) ($edit['badge_extra_min'] ?? 20)); ?>">
+                <span class="hint">Minimo badge = dipendenti + questo valore (default 20).</span>
+            </label>
+            <label>Ordine
+                <input name="sort_order" type="number" value="<?php echo e((string) ($edit['sort_order'] ?? 10)); ?>">
+            </label>
+        </div>
+        <label class="choice">
+            <input type="checkbox" name="active" value="1" <?php echo (($edit['active'] ?? 1) ? 'checked' : ''); ?>>
+            <span>Piano attivo nel listino</span>
+        </label>
+        <label>Note
+            <textarea name="notes" rows="2" maxlength="500"><?php echo e((string) ($edit['notes'] ?? '')); ?></textarea>
+        </label>
+        <div class="btn-row">
+            <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva piano' : 'Crea piano'; ?></button>
+            <?php if ($edit): ?>
+                <a class="btn" href="<?php echo e(accAppUrl('platform/plans.php')); ?>">Nuovo</a>
+            <?php endif; ?>
+        </div>
+    </form>
+</section>
+
+<section class="hq-panel">
+    <header class="hq-panel-head"><div><h2>Listino</h2></div></header>
+    <div class="hq-table-wrap">
+        <table class="hq-table">
+            <thead>
+            <tr>
+                <th>Piano</th>
+                <th>Utenti</th>
+                <th>€/utente mese</th>
+                <th>Antenna</th>
+                <th>Badge</th>
+                <th>Extra min</th>
+                <th>Stato</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($plans as $p): ?>
+                <tr>
+                    <td>
+                        <strong><?php echo e((string) $p['name']); ?></strong>
+                        <div class="hq-muted"><?php echo e((string) $p['code']); ?></div>
+                    </td>
+                    <td><?php echo (int) $p['included_users']; ?></td>
+                    <td><?php echo e(hqBillingFormatEur((int) $p['user_month_cents'])); ?></td>
+                    <td><?php echo e(hqBillingFormatEur((int) $p['antenna_cents'])); ?></td>
+                    <td><?php echo e(hqBillingFormatEur((int) $p['badge_cents'])); ?></td>
+                    <td>+<?php echo (int) $p['badge_extra_min']; ?></td>
+                    <td><?php echo !empty($p['active']) ? 'attivo' : 'off'; ?></td>
+                    <td><a class="btn" href="<?php echo e(accAppUrl('platform/plans.php?edit=' . (int) $p['id'])); ?>">Modifica</a></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
+<?php accLayoutEnd(); ?>

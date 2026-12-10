@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 10/12/2026 — v0.4 (kiosk RFID, blocco dipendenti, email responsabili emergenza)
+> **Ultimo aggiornamento:** 10/12/2026 — v0.5 (listino piani: utenti/mese + antenne/badge; billing iniziale/add-on/rinnovo)
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One)  
 **Licenziante:** Core-One  
@@ -108,7 +108,19 @@ Seed demo: `tools/seed_demo_company.php` → **Demo SpA**.
 - Pulsante **Invia e-mail ai responsabili**: stato raccolta (punto raccolta, chi ha avviato, chi ha controllato/inviato, da recuperare / al sicuro) ai `company_admin` e utenti con privilegio `emergency`.
 - API: `action=notify_managers` in `api/emergency.php`.
 
-### 4.7 On-prem
+### 4.7 Billing platform (Core-One)
+
+| Pezzo | Regola |
+|-------|--------|
+| Piani | `platform/plans.php` — più piani; default **Piano base** 100 utenti × **0,50 EUR**/utente/mese |
+| Acquisto iniziale | Antenne RFID (punti di raccolta) + badge; minimo badge = dipendenti + 20 |
+| Canone mensile | **Solo utenti** × prezzo piano |
+| Add-on | Nuovi utenti (alzano il canone), nuove antenne, nuovi badge |
+| Ordini | `company_orders` + `company_payments`; UI `platform/billing.php` |
+
+Prezzi antenna/badge si impostano nel listino (non hardcoded).
+
+### 4.8 On-prem
 
 Documentare installazione compose sul server cliente; niente hardcode a hostiq.core-one.eu nel runtime (solo default env).
 
@@ -118,7 +130,7 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 
 ### Fase
 
-**v0.4** — multi-azienda + kiosk RFID + email responsabili emergenza.
+**v0.5** — multi-azienda + kiosk RFID + listino billing (iniziale / add-on / rinnovo).
 
 ### Completato
 
@@ -136,6 +148,7 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | Identità | Nome/logo/Pantone (da Accoglienza) |
 | Kiosk RFID | Manuale «Usa» + lookup `rfid_code`; blocco dipendenti; fornitori/consulenti OK |
 | Emergenza | Allineata ai presenti; email responsabili con punto raccolta + elenchi |
+| Billing | Piani multipli; iniziale antenne+badge; rinnovo solo utenti; add-on |
 
 ### Lesson deploy
 
@@ -222,3 +235,4 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 |------|------|
 | 10/12/2026 | Platform vs company_admin; seed Demo; emergenza = solo presenti |
 | 10/12/2026 | Kiosk: RFID in «Usa»; blocco badge dipendente; ENUM category esteso; email responsabili emergenza (punto raccolta + chi controlla + elenchi) |
+| 10/12/2026 | Billing platform: listino piani, quote iniziale (antenne/badge), rinnovo mensile utenti, add-on |

@@ -7,6 +7,9 @@ require_once __DIR__ . '/tenant_schema.php';
 function hqEnsureTenantSchema(PDO $pdo): void
 {
     migrateHostIqTenantSchema($pdo);
+    if (function_exists('hqBillingEnsureSchema')) {
+        hqBillingEnsureSchema($pdo);
+    }
 }
 
 /** @return list<array<string,mixed>> */
@@ -45,10 +48,12 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
     $name = trim((string) ($in['name'] ?? ''));
     $slug = strtolower(trim((string) ($in['slug'] ?? '')));
     $plan = (string) ($in['plan'] ?? 'trial');
+    $planId = (int) ($in['plan_id'] ?? 0);
     $status = (string) ($in['status'] ?? 'active');
     $billing = (string) ($in['billing_status'] ?? 'trialing');
     $email = strtolower(trim((string) ($in['billing_email'] ?? '')));
     $maxUsers = max(1, (int) ($in['max_users'] ?? 10));
+    $billedUsers = max(1, (int) ($in['billed_users'] ?? $maxUsers));
     $notes = trim((string) ($in['notes'] ?? ''));
     if ($name === '') {
         throw new InvalidArgumentException('Nome azienda obbligatorio.');
@@ -59,6 +64,23 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
     }
     if (!preg_match('/^[a-z0-9\-]+$/', $slug)) {
         throw new InvalidArgumentException('Slug non valido (solo a-z, 0-9, -).');
+    }
+    if ($planId > 0 && function_exists('hqBillingPlanById')) {
+        $bp = hqBillingPlanById($pdo, $planId);
+        if ($bp) {
+            $code = (string) $bp['code'];
+            $plan = in_array($code, ['trial', 'starter', 'business', 'enterprise'], true)
+                ? $code
+                : ($code === 'base' ? 'starter' : 'business');
+            if (empty($in['billed_users'])) {
+                $billedUsers = max(1, (int) ($bp['included_users'] ?? $billedUsers));
+            }
+            if (empty($in['max_users'])) {
+                $maxUsers = $billedUsers;
+            }
+        } else {
+            $planId = 0;
+        }
     }
     if (!in_array($plan, ['trial', 'starter', 'business', 'enterprise'], true)) {
         $plan = 'trial';
@@ -71,14 +93,21 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
     }
     if ($id) {
         $pdo->prepare(
-            'UPDATE companies SET slug=?, name=?, plan=?, status=?, billing_status=?, billing_email=?, max_users=?, notes=? WHERE id=?'
-        )->execute([$slug, $name, $plan, $status, $billing, $email, $maxUsers, $notes !== '' ? $notes : null, $id]);
+            'UPDATE companies SET slug=?, name=?, plan=?, plan_id=?, status=?, billing_status=?, billing_email=?,
+                max_users=?, billed_users=?, notes=? WHERE id=?'
+        )->execute([
+            $slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email,
+            $maxUsers, $billedUsers, $notes !== '' ? $notes : null, $id,
+        ]);
         return $id;
     }
     $pdo->prepare(
-        'INSERT INTO companies (slug, name, plan, status, billing_status, billing_email, max_users, notes)
-         VALUES (?,?,?,?,?,?,?,?)'
-    )->execute([$slug, $name, $plan, $status, $billing, $email, $maxUsers, $notes !== '' ? $notes : null]);
+        'INSERT INTO companies (slug, name, plan, plan_id, status, billing_status, billing_email, max_users, billed_users, notes)
+         VALUES (?,?,?,?,?,?,?,?,?,?)'
+    )->execute([
+        $slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email,
+        $maxUsers, $billedUsers, $notes !== '' ? $notes : null,
+    ]);
     return (int) $pdo->lastInsertId();
 }
 
@@ -208,14 +237,34 @@ function hqCompanyPayments(PDO $pdo, int $companyId = 0): array
     )->fetchAll() ?: [];
 }
 
-function hqAddPayment(PDO $pdo, int $companyId, int $amountCents, string $status, string $period, string $note = ''): int
-{
+function hqAddPayment(
+    PDO $pdo,
+    int $companyId,
+    int $amountCents,
+    string $status,
+    string $period,
+    string $note = '',
+    ?int $orderId = null,
+    string $kind = 'manual'
+): int {
     hqEnsureTenantSchema($pdo);
+    if (function_exists('hqBillingEnsureSchema')) {
+        hqBillingEnsureSchema($pdo);
+    }
     $paidAt = $status === 'paid' ? date('Y-m-d H:i:s') : null;
-    $pdo->prepare(
-        'INSERT INTO company_payments (company_id, amount_cents, status, period_label, paid_at, note)
-         VALUES (?,?,?,?,?,?)'
-    )->execute([$companyId, $amountCents, $status, $period, $paidAt, $note]);
+    $kind = trim($kind) !== '' ? mb_substr(trim($kind), 0, 32) : 'manual';
+    try {
+        $pdo->prepare(
+            'INSERT INTO company_payments (company_id, order_id, kind, amount_cents, status, period_label, paid_at, note)
+             VALUES (?,?,?,?,?,?,?,?)'
+        )->execute([$companyId, $orderId, $kind, $amountCents, $status, $period, $paidAt, $note]);
+    } catch (Throwable $e) {
+        // Retrocompat senza colonne order_id/kind
+        $pdo->prepare(
+            'INSERT INTO company_payments (company_id, amount_cents, status, period_label, paid_at, note)
+             VALUES (?,?,?,?,?,?)'
+        )->execute([$companyId, $amountCents, $status, $period, $paidAt, $note]);
+    }
     if ($status === 'paid') {
         $pdo->prepare("UPDATE companies SET billing_status = 'ok' WHERE id = ?")->execute([$companyId]);
     } elseif ($status === 'failed') {

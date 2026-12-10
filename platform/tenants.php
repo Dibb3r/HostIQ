@@ -36,6 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 }
 
 $companies = hqCompanies($pdo);
+$plans = hqBillingPlans($pdo, true);
 $editId = (int) ($_GET['edit'] ?? 0);
 $edit = $editId > 0 ? hqCompanyById($pdo, $editId) : null;
 $activeId = accWorkingCompanyId();
@@ -62,12 +63,20 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
             <label>Slug
                 <input name="slug" maxlength="64" value="<?php echo e((string) ($edit['slug'] ?? '')); ?>" placeholder="demo" spellcheck="false">
             </label>
-            <label>Piano
-                <select name="plan">
-                    <?php foreach (['trial','starter','business','enterprise'] as $p): ?>
-                        <option value="<?php echo $p; ?>" <?php echo (($edit['plan'] ?? 'trial') === $p) ? 'selected' : ''; ?>><?php echo $p; ?></option>
+            <label>Piano listino
+                <select name="plan_id">
+                    <option value="0">— legacy —</option>
+                    <?php foreach ($plans as $p): ?>
+                        <option value="<?php echo (int) $p['id']; ?>" <?php echo (int) ($edit['plan_id'] ?? 0) === (int) $p['id'] ? 'selected' : ''; ?>>
+                            <?php echo e((string) $p['name']); ?> (<?php echo (int) $p['included_users']; ?> ut. · <?php echo e(hqBillingFormatEur((int) $p['user_month_cents'])); ?>/mese)
+                        </option>
                     <?php endforeach; ?>
                 </select>
+            </label>
+            <input type="hidden" name="plan" value="<?php echo e((string) ($edit['plan'] ?? 'trial')); ?>">
+            <label>Utenti fatturati
+                <input name="billed_users" type="number" min="1" max="100000"
+                       value="<?php echo e((string) ($edit['billed_users'] ?? ($edit['max_users'] ?? 100))); ?>">
             </label>
             <label>Stato
                 <select name="status">
