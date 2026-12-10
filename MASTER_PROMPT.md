@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 10/12/2026 — v0.2 (Prenotazione sale nativa + Office 365 Entra, no Mailgun)
+> **Ultimo aggiornamento:** 10/12/2026 — v0.3 (multi-azienda: platform Core-One + responsabili; seed Demo)
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One)  
 **Licenziante:** Core-One  
@@ -80,7 +80,17 @@ Pannello admin: utenti, ruolo `admin|reception`, privilegi CSV:
 
 Privilegio `meetings`. Non dipende da PrascoSD.
 
-### 4.4 On-prem
+### 4.4 Ruoli admin (due livelli)
+
+| Ruolo | Chi | Area |
+|-------|-----|------|
+| `platform` | Core-One (tu) | `platform/*` — tenant, utenti, pagamenti |
+| `company_admin` (ex `admin`) | Responsabile/i azienda | Console, O365, sedi, sale, anagrafiche, badge |
+| `reception` | Desk | Operatività presenti / kiosk |
+
+Seed demo: `tools/seed_demo_company.php` → azienda **Demo SpA**.
+
+### 4.5 On-prem
 
 Documentare installazione compose sul server cliente; niente hardcode a hostiq.core-one.eu nel runtime (solo default env).
 
@@ -103,6 +113,7 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | Git | `main` → https://github.com/Dibb3r/HostIQ.git · server remote `git@github.com-coreledger:Dibb3r/HostIQ.git` |
 | Console | Utenti + privilegi + link O365/sedi/sale |
 | Sale | Modulo nativo sedi/sale/prenotazioni + Entra |
+| Tenant | `companies` + ruoli platform / company_admin; seed Demo SpA |
 | Mail | Graph O365 priorità; Mailgun solo se esplicito in HostIQ |
 | Identità | Nome/logo/Pantone (da Accoglienza) |
 

@@ -18,10 +18,16 @@ function accLayoutStart(string $title, string $active): void
         'emergenza.php' => ['Emergenza', 'alert'],
     ];
     $settingsNav = [];
+    if (accIsPlatform($user)) {
+        $settingsNav['platform/index.php'] = ['Platform Core-One', 'settings'];
+        $settingsNav['platform/tenants.php'] = ['Tenant / aziende', 'building'];
+        $settingsNav['platform/users.php'] = ['Utenti platform', 'users'];
+        $settingsNav['platform/billing.php'] = ['Pagamenti', 'clock'];
+    }
     if (accIsAdmin($user) || accCan('meetings', $user) || accCan('company', $user)) {
-        $settingsNav = [];
         if (accIsAdmin($user)) {
-            $settingsNav['admin/console.php'] = ['Console HostIQ', 'settings'];
+            $settingsNav['admin/console.php'] = ['Console azienda', 'settings'];
+            $settingsNav['admin/people.php'] = ['Anagrafiche', 'users'];
         }
         if (accIsAdmin($user) || accCan('meetings', $user)) {
             $settingsNav['admin/o365.php'] = ['Office 365', 'settings'];

@@ -14,6 +14,8 @@ require_once __DIR__ . '/includes/directory.php';
 require_once __DIR__ . '/includes/rooms_schema.php';
 require_once __DIR__ . '/includes/o365.php';
 require_once __DIR__ . '/includes/rooms.php';
+require_once __DIR__ . '/includes/tenant_schema.php';
+require_once __DIR__ . '/includes/tenant.php';
 require_once __DIR__ . '/includes/qr.php';
 require_once __DIR__ . '/includes/mailer.php';
 require_once __DIR__ . '/includes/mail_brand.php';

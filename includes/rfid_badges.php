@@ -223,7 +223,13 @@ function accRfidSyncDigitalBadge(PDO $pdo, int $rfidId): void
         }
         return;
     }
-    $personId = accSavePerson($pdo, $name !== '' ? $name : $code, $company, $email, '', $category);
+    $kind = (string) ($row['holder_kind'] ?? 'consultant');
+    $personCategory = match ($kind) {
+        'employee' => 'employee',
+        'supplier' => 'supplier',
+        default => 'consultant',
+    };
+    $personId = accSavePerson($pdo, $name !== '' ? $name : $code, $company, $email, '', $personCategory);
     $token = accToken();
     $pdo->prepare(
         "INSERT INTO badges (code, token, category, person_id, status, host_name, host_email, host_phone)

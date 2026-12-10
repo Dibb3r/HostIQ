@@ -374,4 +374,7 @@ function migrateAccoglienzaSchema(PDO $pdo): void
 
     require_once __DIR__ . '/rooms_schema.php';
     migrateHostIqRoomsSchema($pdo);
+
+    require_once __DIR__ . '/tenant_schema.php';
+    migrateHostIqTenantSchema($pdo);
 }

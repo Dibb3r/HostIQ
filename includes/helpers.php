@@ -77,10 +77,42 @@ function accUser(): ?array
     return is_array($user) ? $user : null;
 }
 
-function accIsAdmin(?array $user = null): bool
+function accNormalizeRole(string $role): string
+{
+    $role = strtolower(trim($role));
+    if ($role === 'admin') {
+        return 'company_admin';
+    }
+    return $role;
+}
+
+function accIsPlatform(?array $user = null): bool
 {
     $user = $user ?? accUser();
-    return ($user['role'] ?? '') === 'admin';
+    return accNormalizeRole((string) ($user['role'] ?? '')) === 'platform';
+}
+
+function accIsCompanyAdmin(?array $user = null): bool
+{
+    $user = $user ?? accUser();
+    $role = accNormalizeRole((string) ($user['role'] ?? ''));
+    return $role === 'company_admin' || accIsPlatform($user);
+}
+
+/** Responsabile azienda o platform (compat: role admin legacy). */
+function accIsAdmin(?array $user = null): bool
+{
+    return accIsCompanyAdmin($user);
+}
+
+function accRoleLabel(string $role): string
+{
+    return match (accNormalizeRole($role)) {
+        'platform' => 'Platform (Core-One)',
+        'company_admin' => 'Responsabile azienda',
+        'reception' => 'Reception',
+        default => $role,
+    };
 }
 
 /** Privilegi granulari (CSV): meetings,badges,company,gates,media,emergency */
@@ -167,6 +199,12 @@ function accSetSetting(PDO $pdo, string $key, string $value): void
 
 function accCompany(PDO $pdo): string
 {
+    if (function_exists('accWorkingCompany')) {
+        $co = accWorkingCompany($pdo);
+        if ($co && trim((string) ($co['name'] ?? '')) !== '') {
+            return (string) $co['name'];
+        }
+    }
     return accSetting($pdo, 'company_name', 'Azienda');
 }
 

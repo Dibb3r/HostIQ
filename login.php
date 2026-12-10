@@ -31,7 +31,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'full_name' => (string) $row['full_name'],
                 'role' => (string) $row['role'],
                 'privileges' => (string) ($row['privileges'] ?? ''),
+                'company_id' => isset($row['company_id']) ? (int) $row['company_id'] : 0,
             ];
+            if (!empty($row['company_id'])) {
+                $_SESSION['acc_company_id'] = (int) $row['company_id'];
+            }
             $next = (string) ($_SESSION['acc_next'] ?? '');
             unset($_SESSION['acc_next']);
             $basePath = parse_url(accAppUrl(''), PHP_URL_PATH) ?: '/';
@@ -41,6 +45,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     header('Location: ' . $next);
                     exit;
                 }
+            }
+            if (accIsPlatform($_SESSION['acc_user'])) {
+                accRedirect('platform/index.php');
             }
             accRedirect('index.php');
         }

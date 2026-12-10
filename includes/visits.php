@@ -341,16 +341,20 @@ function accFindPerson(PDO $pdo, string $email, string $name): ?array
 function accSavePerson(PDO $pdo, string $name, string $company, string $email, string $phone, string $category): int
 {
     $email = strtolower(trim($email));
+    if (!in_array($category, ['visitor', 'consultant', 'employee', 'supplier', 'client'], true)) {
+        $category = 'visitor';
+    }
+    $companyId = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
     $existing = accFindPerson($pdo, $email, $name);
     if ($existing) {
         $pdo->prepare(
-            'UPDATE people SET full_name = ?, company = ?, email = ?, phone = ?, category = ? WHERE id = ?'
-        )->execute([$name, $company, $email, $phone, $category, (int) $existing['id']]);
+            'UPDATE people SET company_id = COALESCE(company_id, ?), full_name = ?, company = ?, email = ?, phone = ?, category = ? WHERE id = ?'
+        )->execute([$companyId > 0 ? $companyId : null, $name, $company, $email, $phone, $category, (int) $existing['id']]);
         return (int) $existing['id'];
     }
     $pdo->prepare(
-        'INSERT INTO people (full_name, company, email, phone, category) VALUES (?, ?, ?, ?, ?)'
-    )->execute([$name, $company, $email, $phone, $category]);
+        'INSERT INTO people (company_id, full_name, company, email, phone, category) VALUES (?, ?, ?, ?, ?, ?)'
+    )->execute([$companyId > 0 ? $companyId : null, $name, $company, $email, $phone, $category]);
     return (int) $pdo->lastInsertId();
 }
 

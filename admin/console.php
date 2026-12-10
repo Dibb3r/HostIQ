@@ -17,23 +17,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         $password = (string) ($_POST['password'] ?? '');
         $name = trim((string) ($_POST['full_name'] ?? ''));
         $email = trim((string) ($_POST['email'] ?? ''));
-        $role = ($_POST['role'] ?? '') === 'admin' ? 'admin' : 'reception';
+        $role = ($_POST['role'] ?? '') === 'company_admin' || ($_POST['role'] ?? '') === 'admin'
+            ? 'company_admin' : 'reception';
         $selected = array_keys(array_filter((array) ($_POST['priv'] ?? [])));
         $privCsv = implode(',', accParsePrivileges(implode(',', $selected)));
+        $companyId = accWorkingCompanyId();
         if ($username === '' || $name === '' || strlen($password) < 8) {
             accFlash('Nome, utente e password (min 8) obbligatori.', 'err');
+        } elseif ($companyId <= 0 && !accIsPlatform()) {
+            accFlash('Nessuna azienda attiva.', 'err');
         } else {
             try {
                 $pdo->prepare(
-                    'INSERT INTO users (username, password, full_name, email, role, privileges, status)
-                     VALUES (?, ?, ?, ?, ?, ?, \'active\')'
+                    'INSERT INTO users (username, password, full_name, email, role, privileges, company_id, status)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, \'active\')'
                 )->execute([
                     $username,
                     password_hash($password, PASSWORD_DEFAULT),
                     $name,
                     $email !== '' ? $email : null,
                     $role,
-                    $role === 'admin' ? implode(',', array_keys($privDefs)) : $privCsv,
+                    $role === 'company_admin' ? implode(',', array_keys($privDefs)) : $privCsv,
+                    $companyId > 0 ? $companyId : null,
                 ]);
                 accFlash('Utente creato.');
             } catch (Throwable $e) {
@@ -44,16 +49,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         $id = (int) ($_POST['user_id'] ?? 0);
         $name = trim((string) ($_POST['full_name'] ?? ''));
         $email = trim((string) ($_POST['email'] ?? ''));
-        $role = ($_POST['role'] ?? '') === 'admin' ? 'admin' : 'reception';
+        $role = ($_POST['role'] ?? '') === 'company_admin' || ($_POST['role'] ?? '') === 'admin'
+            ? 'company_admin' : 'reception';
         $status = ($_POST['status'] ?? '') === 'inactive' ? 'inactive' : 'active';
         $selected = array_keys(array_filter((array) ($_POST['priv'] ?? [])));
-        $privCsv = $role === 'admin'
+        $privCsv = $role === 'company_admin'
             ? implode(',', array_keys($privDefs))
             : implode(',', accParsePrivileges(implode(',', $selected)));
         $password = (string) ($_POST['password'] ?? '');
         if ($id <= 0 || $name === '') {
             accFlash('Dati utente non validi.', 'err');
         } else {
+            // Non permettere a company_admin di promuovere a platform
+            $st = $pdo->prepare('SELECT role, company_id FROM users WHERE id = ?');
+            $st->execute([$id]);
+            $existing = $st->fetch() ?: [];
+            if (accNormalizeRole((string) ($existing['role'] ?? '')) === 'platform' && !accIsPlatform()) {
+                accFlash('Non puoi modificare un account platform.', 'err');
+                accRedirect('admin/console.php');
+            }
             if ($password !== '') {
                 if (strlen($password) < 8) {
                     accFlash('Password minimo 8 caratteri.', 'err');
@@ -81,10 +95,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
     accRedirect('admin/console.php');
 }
 
-$users = $pdo->query(
-    'SELECT id, username, full_name, email, role, privileges, status, created_at
-     FROM users ORDER BY role ASC, full_name ASC'
-)->fetchAll();
+$companyId = accWorkingCompanyId();
+if ($companyId > 0) {
+    $st = $pdo->prepare(
+        "SELECT id, username, full_name, email, role, privileges, status, created_at
+         FROM users
+         WHERE company_id = ? OR (role IN ('admin','company_admin','reception') AND company_id IS NULL)
+         ORDER BY role ASC, full_name ASC"
+    );
+    $st->execute([$companyId]);
+    $users = $st->fetchAll() ?: [];
+} else {
+    $users = $pdo->query(
+        "SELECT id, username, full_name, email, role, privileges, status, created_at
+         FROM users WHERE role <> 'platform' ORDER BY role ASC, full_name ASC"
+    )->fetchAll() ?: [];
+}
 
 $theme = accBrandTheme($pdo);
 $company = accCompany($pdo);
@@ -117,6 +143,10 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
 </section>
 
 <section class="hq-grid">
+    <a class="hq-card" href="<?php echo e(accAppUrl('admin/people.php')); ?>">
+        <h3>Anagrafiche</h3>
+        <p>Dipendenti, fornitori, clienti e consulenti dell’azienda.</p>
+    </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/settings.php')); ?>">
         <h3>Identità aziendale</h3>
         <p>Nome, logo, Pantone/hex. La UI e le mail seguono questi colori.</p>
@@ -179,7 +209,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                     </td>
                     <td><?php echo e((string) $u['role']); ?></td>
                     <td>
-                        <?php if (($u['role'] ?? '') === 'admin'): ?>
+                        <?php if (accNormalizeRole((string) ($u['role'] ?? '')) === 'company_admin'): ?>
                             <span class="hq-chip">tutti</span>
                         <?php elseif (!$privs): ?>
                             <span class="hq-muted">reception base</span>
@@ -203,8 +233,8 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                                 <label>Email <input name="email" type="email" value="<?php echo e((string) ($u['email'] ?? '')); ?>"></label>
                                 <label>Ruolo
                                     <select name="role">
-                                        <option value="reception" <?php echo ($u['role'] === 'reception') ? 'selected' : ''; ?>>reception</option>
-                                        <option value="admin" <?php echo ($u['role'] === 'admin') ? 'selected' : ''; ?>>admin</option>
+                                        <option value="reception" <?php echo accNormalizeRole((string) $u['role']) === 'reception' ? 'selected' : ''; ?>>reception</option>
+                                        <option value="company_admin" <?php echo accNormalizeRole((string) $u['role']) === 'company_admin' ? 'selected' : ''; ?>>responsabile azienda</option>
                                     </select>
                                 </label>
                                 <label>Stato
@@ -221,7 +251,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                                 <legend>Privilegi</legend>
                                 <?php foreach ($privDefs as $key => $label): ?>
                                     <label class="choice">
-                                        <input type="checkbox" name="priv[<?php echo e($key); ?>]" value="1" <?php echo in_array($key, $privs, true) || $u['role'] === 'admin' ? 'checked' : ''; ?>>
+                                        <input type="checkbox" name="priv[<?php echo e($key); ?>]" value="1" <?php echo in_array($key, $privs, true) || accNormalizeRole((string) $u['role']) === 'company_admin' ? 'checked' : ''; ?>>
                                         <span><?php echo e($label); ?></span>
                                     </label>
                                 <?php endforeach; ?>
@@ -254,7 +284,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
             <label>Ruolo
                 <select name="role">
                     <option value="reception">reception</option>
-                    <option value="admin">admin</option>
+                    <option value="company_admin">responsabile azienda</option>
                 </select>
             </label>
         </div>

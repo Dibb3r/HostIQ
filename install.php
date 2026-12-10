@@ -56,7 +56,7 @@ function accCreateAdmin(PDO $pdo, string $username, string $password, string $na
         throw new InvalidArgumentException('La password deve avere almeno 8 caratteri.');
     }
     $pdo->prepare(
-        'INSERT INTO users (username, password, full_name, role, privileges) VALUES (?, ?, ?, \'admin\', ?)'
+        'INSERT INTO users (username, password, full_name, role, privileges) VALUES (?, ?, ?, \'company_admin\', ?)'
     )->execute([
         $username,
         password_hash($password, PASSWORD_DEFAULT),
