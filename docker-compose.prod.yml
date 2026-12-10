@@ -7,7 +7,8 @@ services:
     restart: unless-stopped
     environment:
       - TZ=Europe/Rome
-      - DB_HOST=db
+      # Non usare "db": sulla rete NPM esiste già un altro alias omonimo (Core-Ledger).
+      - DB_HOST=hostiq_db
       - DB_USER=${DB_USER:-hostiq}
       - DB_PASSWORD=${DB_PASSWORD:?manca DB_PASSWORD nel .env}
       - DB_NAME=${DB_NAME:-hostiq}
