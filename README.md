@@ -32,8 +32,15 @@ docker compose --profile tools up -d
 
 ## On-premises (cliente)
 
-Stesso `docker-compose.yml`, con `APP_DEPLOY_MODE=onprem` e `APP_BASE_URL` del cliente.  
-Guida completa + checklist go-live: **[docs/ONPREM.md](docs/ONPREM.md)**.
+Compose **sealed**: `docker-compose.onprem.yml` (codice in image, no bind-mount).  
+`APP_DEPLOY_MODE=onprem` + `APP_BASE_URL` del cliente. Guida: **[docs/ONPREM.md](docs/ONPREM.md)**.
+
+```bash
+sudo bash scripts/install-onprem.sh --url https://hostiq.cliente.example --company "Acme SpA" --yes
+# oppure: docker compose -f docker-compose.onprem.yml up -d --build
+```
+
+Lab/dev locale: continua a usare `docker-compose.yml` (mount del source).
 
 ## Produzione (Core-One SaaS)
 
@@ -49,4 +56,15 @@ Non usare `docker-compose.prod.yml` sul server del cliente.
 Il codice nasce come mirror di `C:\xampp\htdocs\Accoglienza`.  
 Le evolutive su Accoglienza si valutano caso per caso prima di portarle qui.
 
-Vedi `MASTER_PROMPT.md` per roadmap (Office 365, on-prem, privilegi).
+Vedi `MASTER_PROMPT.md` per roadmap e stato prodotto.
+
+## Documentazione
+
+| Doc | Destinatario |
+|-----|----------------|
+| [MASTER_PROMPT.md](MASTER_PROMPT.md) | Sviluppo / agenti Cursor |
+| [docs/MANUALE_PLATFORM.md](docs/MANUALE_PLATFORM.md) | Admin Core-One (platform) |
+| [docs/MANUALE_COMPANY_ADMIN.md](docs/MANUALE_COMPANY_ADMIN.md) | Responsabile azienda cliente |
+| [docs/MANUALE_PARTNER.md](docs/MANUALE_PARTNER.md) | Partner vendite indirette |
+| [docs/ONPREM.md](docs/ONPREM.md) | Installazione on-premises |
+| [docs/SECURITY.md](docs/SECURITY.md) | Hardening produzione + piano pentest |

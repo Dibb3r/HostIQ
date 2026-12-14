@@ -1,0 +1,99 @@
+# Manuale Platform (Core-One)
+
+Guida per l’amministratore **platform** HostIQ — tu, Core-One.  
+Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http://localhost:8090`).
+
+---
+
+## 1. Ruolo
+
+| Cosa fai | Cosa non fai dalla Platform |
+|----------|-----------------------------|
+| Tenant, piani, billing, partner di canale | Configurare sedi/sale/Entra “a spanne” senza aprire l’ambiente cliente |
+| Aprire l’ambiente di un cliente (banner + Torna alla Platform) | Usare l’account platform come reception quotidiana |
+| Listino e preventivi HW | Esporre password in ticket senza canale sicuro |
+
+---
+
+## 2. Menu Platform
+
+| Voce | Path | Uso |
+|------|------|-----|
+| Dashboard | `platform/index.php` | KPI tenant / ultimi pagamenti |
+| Tenant | `platform/tenants.php` | Crea/modifica aziende, anagrafica fiscale, partner, Apri ambiente |
+| Vendite indirette | `platform/partners.php` | Partner/rivenditori, margine, login console partner |
+| Utenti | `platform/users.php` | Account platform e responsabili; password policy / reinvio credenziali |
+| Piani e listino | `platform/plans.php` | €/utente, antenna, badge, minimi |
+| Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti |
+
+---
+
+## 3. Ciclo di vita tenant (vendita diretta)
+
+1. **Crea tenant** (nome, slug, piano, utenti fatturati, anagrafica fiscale se già nota).  
+2. **Partner di canale** = «Vendita diretta Core-One» (vuoto).  
+3. Crea o assegna un `company_admin` (Platform → Utenti oppure dopo Aver aperto l’ambiente → Console).  
+4. **Apri ambiente cliente** → completa onboarding (brand, sede, ingresso, posta).  
+5. Registra **acquisto iniziale** in Billing (antenne + badge) e canone utenti.  
+6. Collauda kiosk e, se serve, email emergenza.
+
+---
+
+## 4. Vendite indirette (partner)
+
+1. **Vendite indirette** → crea partner (RS, P.IVA, IBAN, email fattura/privacy, margine Core-One %, brand informative).  
+2. Crea **login partner** (username + password ≥ 8; cambio obbligatorio se policy attiva).  
+3. Collega i tenant al partner (campo in Tenant) **oppure** lascia che il partner li crei dalla sua console.  
+4. Fatturi **al partner** (listino canale); il partner fattura i suoi clienti.  
+5. Anteprima legale: `legal/?company_id=<id>` — fornitore commerciale = partner, Core-One = sub-responsabile.
+
+Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
+
+---
+
+## 5. Billing e preventivi hardware
+
+| Tipo | Significato |
+|------|-------------|
+| `initial` | Prima fornitura antenne + badge + base utenti |
+| `addon` | Incrementi utenti / antenne / badge |
+| `renewal` | Canone mensile (solo utenti) |
+| Richiesta cliente | Da `admin/quotes.php` → stato `requested` → tu **Emetti preventivo** (`quoted`) → **Segna pagato** |
+
+In Billing le richieste aperte mostrano anche «via Partner» se il tenant è di canale.
+
+---
+
+## 6. Documenti legali (bozza)
+
+- Indice: `legal/`  
+- DPA Cliente↔Fornitore, Termini, **DPA canale** Partner↔Core-One  
+- Sempre marcati **bozza non vincolante** fino a validazione avvocato  
+- Compila placeholder DPO / elenco sub-responsabili quando pronti (`legal/_common.php` + anagrafica partner)
+
+---
+
+## 7. Deploy produzione (promemoria)
+
+```text
+cd /app/HostIQ
+GIT_SSH_COMMAND="ssh -i /root/.ssh/id_ed25519" git pull
+docker restart hostiq_app
+```
+
+- DB sulla rete NPM: host **`hostiq_db`** (non `db`).  
+- Proxy: `core-ledger_core_ledger_net`.  
+- Sicurezza: `docs/SECURITY.md`.
+
+---
+
+## 8. Checklist go-live nuovo cliente
+
+- [ ] Tenant attivo, piano e utenti fatturati  
+- [ ] Admin cliente creato / credenziali inviate  
+- [ ] Onboarding: brand ≠ «Azienda», ≥1 sede, ≥1 ingresso  
+- [ ] Provider posta Attivo (Microsoft / Google / SMTP)  
+- [ ] Ordine iniziale HW se previsto  
+- [ ] Prova check-in kiosk + informativa privacy  
+- [ ] Prova emergenza (email in test mode o cloud)  
+- [ ] Se canale: partner collegato e anteprima legale ok  
