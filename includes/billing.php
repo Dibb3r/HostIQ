@@ -104,6 +104,28 @@ function hqBillingEnsureSchema(PDO $pdo): void
                      'Canone mensile = utenti × 0,50 EUR. Costo iniziale = antenne RFID + badge.')"
         )->execute();
     }
+
+    // Preventivi: stati requested/quoted + provenienza company|platform
+    try {
+        $pdo->exec(
+            "ALTER TABLE company_orders
+             MODIFY COLUMN status ENUM('draft','requested','quoted','pending','paid','canceled')
+             NOT NULL DEFAULT 'pending'"
+        );
+    } catch (Throwable $e) {
+        // ignore (già migrato / engine diverso)
+    }
+    try {
+        $exists = $pdo->query("SHOW COLUMNS FROM company_orders LIKE 'source'")->fetch();
+        if (!$exists) {
+            $pdo->exec(
+                "ALTER TABLE company_orders
+                 ADD COLUMN source ENUM('platform','company') NOT NULL DEFAULT 'platform' AFTER note"
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
 }
 
 /** @return list<array<string,mixed>> */
@@ -396,11 +418,15 @@ function hqBillingPlaceOrder(
         return ['ok' => false, 'error' => (string) ($quote['error'] ?? 'Preventivo non valido.')];
     }
 
-    if (!in_array($status, ['draft', 'pending', 'paid', 'canceled'], true)) {
+    if (!in_array($status, ['draft', 'requested', 'quoted', 'pending', 'paid', 'canceled'], true)) {
         $status = 'pending';
     }
     if ($period === '') {
         $period = date('Y-m');
+    }
+    $source = (string) ($in['source'] ?? 'platform');
+    if (!in_array($source, ['platform', 'company'], true)) {
+        $source = 'platform';
     }
 
     $pdo->prepare(
@@ -408,8 +434,8 @@ function hqBillingPlaceOrder(
             company_id, plan_id, kind, employees_declared, users_qty, antennas_qty, badges_qty,
             user_unit_cents, antenna_unit_cents, badge_unit_cents,
             users_amount_cents, antennas_amount_cents, badges_amount_cents,
-            total_cents, monthly_cents, period_label, status, note, paid_at
-         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+            total_cents, monthly_cents, period_label, status, note, source, paid_at
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
     )->execute([
         $companyId,
         (int) $plan['id'],
@@ -429,6 +455,7 @@ function hqBillingPlaceOrder(
         $period,
         $status,
         mb_substr(trim($note), 0, 255),
+        $source,
         $status === 'paid' ? date('Y-m-d H:i:s') : null,
     ]);
     $orderId = (int) $pdo->lastInsertId();
@@ -438,7 +465,7 @@ function hqBillingPlaceOrder(
     }
 
     $paymentId = 0;
-    if ((int) $quote['total_cents'] > 0 && in_array($status, ['paid', 'pending'], true)) {
+    if ((int) $quote['total_cents'] > 0 && in_array($status, ['paid', 'pending', 'quoted'], true)) {
         $payStatus = $status === 'paid' ? 'paid' : 'pending';
         $paymentId = hqAddPayment(
             $pdo,
@@ -468,6 +495,264 @@ function hqBillingOrderLabel(string $kind): string
         'renewal' => 'Rinnovo mensile utenti',
         default => $kind,
     };
+}
+
+function hqBillingStatusLabel(string $status): string
+{
+    return match ($status) {
+        'draft' => 'Bozza',
+        'requested' => 'Richiesta cliente',
+        'quoted' => 'Preventivo emesso',
+        'pending' => 'In attesa',
+        'paid' => 'Pagato',
+        'canceled' => 'Annullato',
+        default => $status,
+    };
+}
+
+function hqBillingOrderById(PDO $pdo, int $orderId): ?array
+{
+    hqBillingEnsureSchema($pdo);
+    if ($orderId <= 0) {
+        return null;
+    }
+    $st = $pdo->prepare(
+        'SELECT o.*, c.name AS company_name, p.name AS plan_name
+         FROM company_orders o
+         INNER JOIN companies c ON c.id = o.company_id
+         LEFT JOIN billing_plans p ON p.id = o.plan_id
+         WHERE o.id = ?'
+    );
+    $st->execute([$orderId]);
+    $row = $st->fetch();
+    return $row ?: null;
+}
+
+/**
+ * Richiesta preventivo hardware dal company_admin (antenne e/o badge).
+ *
+ * @return array{ok:bool,error?:string,order_id?:int,quote?:array}
+ */
+function hqBillingRequestHardware(PDO $pdo, int $companyId, int $antennas, int $badges, string $note = ''): array
+{
+    $antennas = max(0, $antennas);
+    $badges = max(0, $badges);
+    if ($antennas < 1 && $badges < 1) {
+        return ['ok' => false, 'error' => 'Indica almeno 1 antenna o 1 badge.'];
+    }
+
+    return hqBillingPlaceOrder(
+        $pdo,
+        $companyId,
+        'addon',
+        [
+            'antennas_qty' => $antennas,
+            'badges_qty' => $badges,
+            'users_qty' => 0,
+            'source' => 'company',
+        ],
+        'requested',
+        date('Y-m'),
+        $note !== '' ? $note : 'Richiesta preventivo hardware'
+    );
+}
+
+/**
+ * Platform: emette/aggiorna preventivo su una richiesta (requested → quoted).
+ *
+ * @param array{antennas_qty?:int,badges_qty?:int,antenna_unit_cents?:int,badge_unit_cents?:int,note?:string} $in
+ * @return array{ok:bool,error?:string,order_id?:int,quote?:array}
+ */
+function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
+{
+    hqBillingEnsureSchema($pdo);
+    $order = hqBillingOrderById($pdo, $orderId);
+    if (!$order) {
+        return ['ok' => false, 'error' => 'Richiesta non trovata.'];
+    }
+    $status = (string) ($order['status'] ?? '');
+    if (!in_array($status, ['requested', 'quoted', 'draft', 'pending'], true)) {
+        return ['ok' => false, 'error' => 'Questa riga non è più modificabile come preventivo.'];
+    }
+
+    $companyId = (int) $order['company_id'];
+    $planId = (int) ($order['plan_id'] ?? 0);
+    $plan = $planId > 0 ? hqBillingPlanById($pdo, $planId) : hqBillingDefaultPlan($pdo);
+    if (!$plan) {
+        return ['ok' => false, 'error' => 'Piano listino assente.'];
+    }
+
+    $antennas = array_key_exists('antennas_qty', $in)
+        ? max(0, (int) $in['antennas_qty'])
+        : (int) $order['antennas_qty'];
+    $badges = array_key_exists('badges_qty', $in)
+        ? max(0, (int) $in['badges_qty'])
+        : (int) $order['badges_qty'];
+    if ($antennas < 1 && $badges < 1) {
+        return ['ok' => false, 'error' => 'Serve almeno 1 antenna o 1 badge.'];
+    }
+
+    $antennaUnit = array_key_exists('antenna_unit_cents', $in)
+        ? max(0, (int) $in['antenna_unit_cents'])
+        : (int) $order['antenna_unit_cents'];
+    $badgeUnit = array_key_exists('badge_unit_cents', $in)
+        ? max(0, (int) $in['badge_unit_cents'])
+        : (int) $order['badge_unit_cents'];
+
+    $antAmt = $antennas * $antennaUnit;
+    $badAmt = $badges * $badgeUnit;
+    $total = $antAmt + $badAmt;
+    $note = array_key_exists('note', $in)
+        ? mb_substr(trim((string) $in['note']), 0, 255)
+        : (string) ($order['note'] ?? '');
+
+    $pdo->prepare(
+        'UPDATE company_orders SET
+            antennas_qty = ?, badges_qty = ?, users_qty = 0,
+            antenna_unit_cents = ?, badge_unit_cents = ?,
+            antennas_amount_cents = ?, badges_amount_cents = ?, users_amount_cents = 0,
+            total_cents = ?, monthly_cents = 0,
+            status = \'quoted\', note = ?
+         WHERE id = ?'
+    )->execute([
+        $antennas,
+        $badges,
+        $antennaUnit,
+        $badgeUnit,
+        $antAmt,
+        $badAmt,
+        $total,
+        $note,
+        $orderId,
+    ]);
+
+    // Allinea/crea pagamento pending collegato
+    try {
+        $stPay = $pdo->prepare('SELECT id FROM company_payments WHERE order_id = ? ORDER BY id DESC LIMIT 1');
+        $stPay->execute([$orderId]);
+        $payId = (int) ($stPay->fetchColumn() ?: 0);
+        if ($payId > 0) {
+            $pdo->prepare(
+                'UPDATE company_payments SET amount_cents = ?, status = \'pending\', note = ? WHERE id = ?'
+            )->execute([$total, $note !== '' ? $note : 'Preventivo hardware', $payId]);
+        } elseif ($total > 0) {
+            hqAddPayment(
+                $pdo,
+                $companyId,
+                $total,
+                'pending',
+                (string) ($order['period_label'] ?: date('Y-m')),
+                $note !== '' ? $note : 'Preventivo hardware',
+                $orderId,
+                (string) $order['kind']
+            );
+        }
+    } catch (Throwable $e) {
+        // soft-fail pagamento
+    }
+
+    return [
+        'ok' => true,
+        'order_id' => $orderId,
+        'quote' => [
+            'antennas' => $antennas,
+            'badges' => $badges,
+            'total_cents' => $total,
+            'antenna_unit_cents' => $antennaUnit,
+            'badge_unit_cents' => $badgeUnit,
+        ],
+    ];
+}
+
+/**
+ * Platform: conferma pagamento su preventivo/ordine e applica stock azienda.
+ *
+ * @return array{ok:bool,error?:string}
+ */
+function hqBillingMarkOrderPaid(PDO $pdo, int $orderId): array
+{
+    hqBillingEnsureSchema($pdo);
+    $order = hqBillingOrderById($pdo, $orderId);
+    if (!$order) {
+        return ['ok' => false, 'error' => 'Ordine non trovato.'];
+    }
+    if ((string) ($order['status'] ?? '') === 'paid') {
+        return ['ok' => true];
+    }
+    if ((string) ($order['status'] ?? '') === 'canceled') {
+        return ['ok' => false, 'error' => 'Ordine annullato.'];
+    }
+
+    $quote = [
+        'users' => (int) $order['users_qty'],
+        'antennas' => (int) $order['antennas_qty'],
+        'badges' => (int) $order['badges_qty'],
+        'employees' => (int) $order['employees_declared'],
+        'total_cents' => (int) $order['total_cents'],
+    ];
+    hqBillingApplyOrderToCompany(
+        $pdo,
+        (int) $order['company_id'],
+        (string) $order['kind'],
+        $quote,
+        (int) ($order['plan_id'] ?? 0)
+    );
+    $pdo->prepare(
+        'UPDATE company_orders SET status = \'paid\', paid_at = NOW() WHERE id = ?'
+    )->execute([$orderId]);
+    try {
+        $pdo->prepare(
+            'UPDATE company_payments SET status = \'paid\', paid_at = NOW() WHERE order_id = ?'
+        )->execute([$orderId]);
+    } catch (Throwable $e) {
+        // ignore
+    }
+    return ['ok' => true];
+}
+
+/**
+ * @return array{ok:bool,error?:string}
+ */
+function hqBillingCancelOrder(PDO $pdo, int $orderId, ?int $companyId = null): array
+{
+    hqBillingEnsureSchema($pdo);
+    $order = hqBillingOrderById($pdo, $orderId);
+    if (!$order) {
+        return ['ok' => false, 'error' => 'Ordine non trovato.'];
+    }
+    if ($companyId !== null && (int) $order['company_id'] !== $companyId) {
+        return ['ok' => false, 'error' => 'Ordine non appartenente all’azienda.'];
+    }
+    if ((string) ($order['status'] ?? '') === 'paid') {
+        return ['ok' => false, 'error' => 'Un ordine pagato non si annulla da qui.'];
+    }
+    $pdo->prepare('UPDATE company_orders SET status = \'canceled\' WHERE id = ?')->execute([$orderId]);
+    try {
+        $pdo->prepare(
+            'UPDATE company_payments SET status = \'canceled\' WHERE order_id = ? AND status = \'pending\''
+        )->execute([$orderId]);
+    } catch (Throwable $e) {
+        // ignore
+    }
+    return ['ok' => true];
+}
+
+/** @return list<array<string,mixed>> */
+function hqBillingOpenRequests(PDO $pdo, int $companyId = 0): array
+{
+    hqBillingEnsureSchema($pdo);
+    $sql = "SELECT o.*, c.name AS company_name, p.name AS plan_name
+            FROM company_orders o
+            INNER JOIN companies c ON c.id = o.company_id
+            LEFT JOIN billing_plans p ON p.id = o.plan_id
+            WHERE o.status IN ('requested','quoted')";
+    if ($companyId > 0) {
+        $sql .= ' AND o.company_id = ?';
+        $st = $pdo->prepare($sql . ' ORDER BY o.created_at DESC LIMIT 100');
+        $st->execute([$companyId]);
+        return $st->fetchAll() ?: [];
+    }
+    return $pdo->query($sql . ' ORDER BY FIELD(o.status,\'requested\',\'quoted\'), o.created_at DESC LIMIT 100')->fetchAll() ?: [];
 }
 
 /**

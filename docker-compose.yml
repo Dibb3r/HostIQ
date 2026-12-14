@@ -1,3 +1,5 @@
+# Stack locale + on-prem cliente. SaaS Core-One: docker-compose.prod.yml
+# On-prem: APP_DEPLOY_MODE=onprem e APP_BASE_URL del cliente — vedi docs/ONPREM.md
 services:
   app:
     build: .
@@ -9,9 +11,9 @@ services:
     environment:
       - TZ=Europe/Rome
       - DB_HOST=db
-      - DB_USER=hostiq
+      - DB_USER=${DB_USER:-hostiq}
       - DB_PASSWORD=${DB_PASSWORD:-hostiq_dev}
-      - DB_NAME=hostiq
+      - DB_NAME=${DB_NAME:-hostiq}
       - APP_BASE_URL=${APP_BASE_URL:-http://localhost:8090}
       - APP_NAME=HostIQ
       - APP_DEPLOY_MODE=${APP_DEPLOY_MODE:-cloud}
@@ -27,8 +29,8 @@ services:
     restart: unless-stopped
     environment:
       MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-hostiq_root}
-      MARIADB_DATABASE: hostiq
-      MARIADB_USER: hostiq
+      MARIADB_DATABASE: ${DB_NAME:-hostiq}
+      MARIADB_USER: ${DB_USER:-hostiq}
       MARIADB_PASSWORD: ${DB_PASSWORD:-hostiq_dev}
     ports:
       - "3310:3306"

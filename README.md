@@ -30,13 +30,19 @@ docker compose --profile tools up -d
 
 → http://localhost:8091
 
-## Produzione (Core-One)
+## On-premises (cliente)
+
+Stesso `docker-compose.yml`, con `APP_DEPLOY_MODE=onprem` e `APP_BASE_URL` del cliente.  
+Guida completa + checklist go-live: **[docs/ONPREM.md](docs/ONPREM.md)**.
+
+## Produzione (Core-One SaaS)
 
 ```bash
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
-Imposta `.env` con `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `APP_BASE_URL=https://hostiq.core-one.eu`, rete proxy esterna (`PROXY_NETWORK`).
+Imposta `.env` con `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `APP_BASE_URL` SaaS, rete proxy esterna (`PROXY_NETWORK`).  
+Non usare `docker-compose.prod.yml` sul server del cliente.
 
 ## Relazione con Accoglienza
 

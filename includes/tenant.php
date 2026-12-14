@@ -102,8 +102,8 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
         return $id;
     }
     $pdo->prepare(
-        'INSERT INTO companies (slug, name, plan, plan_id, status, billing_status, billing_email, max_users, billed_users, notes)
-         VALUES (?,?,?,?,?,?,?,?,?,?)'
+        'INSERT INTO companies (slug, name, plan, plan_id, status, billing_status, billing_email, max_users, billed_users, notes, onboarding_completed)
+         VALUES (?,?,?,?,?,?,?,?,?,?,0)'
     )->execute([
         $slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email,
         $maxUsers, $billedUsers, $notes !== '' ? $notes : null,
@@ -211,7 +211,7 @@ function hqRequireTenantOps(): void
         accFlash('Scegli un tenant e apri il suo ambiente per configurare sedi, sale ed Entra.', 'err');
         accRedirect('platform/tenants.php');
     }
-    if (!accIsCompanyAdmin() && !accCan('meetings') && !accCan('company') && !accCan('gates') && !accCan('badges')) {
+    if (!accIsCompanyAdmin() && !accCan('meetings') && !accCan('company') && !accCan('gates') && !accCan('badges') && !accCan('media') && !accCan('emergency')) {
         http_response_code(403);
         exit('Permesso insufficiente.');
     }

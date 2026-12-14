@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_connect.php';
-if (!accIsAdmin()) {
+if (!accIsAdmin() && !accCan('gates')) {
     http_response_code(403);
-    exit('Solo un amministratore può gestire gli ingressi.');
+    exit('Permesso ingressi / admin richiesto.');
 }
 hqRequireTenantOps();
 

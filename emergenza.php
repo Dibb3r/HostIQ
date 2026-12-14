@@ -30,6 +30,7 @@ $cssV = (string) (@filemtime(__DIR__ . '/css/app.css') ?: time());
         data-branch="<?php echo (int) $branchId; ?>"
         data-csrf="<?php echo e(accCsrf()); ?>"
         data-operate="1"
+        data-export="<?php echo e(accAppUrl('admin/export_emergenza.php?branch=' . (int) $branchId)); ?>"
         data-initial="<?php echo e((string) ($state['counts']['missing'] ?? 0)); ?>"
     >
         <p class="em-kicker">Caricamento…</p>

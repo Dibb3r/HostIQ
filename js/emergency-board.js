@@ -9,6 +9,7 @@
     var csrf = root.getAttribute('data-csrf') || '';
     var gate = root.getAttribute('data-gate') || '';
     var canOperate = root.getAttribute('data-operate') === '1';
+    var exportUrl = root.getAttribute('data-export') || '';
     var tab = 'missing';
     var q = '';
     var busy = false;
@@ -321,6 +322,13 @@
             html += '<div class="em-footer">'
                 + '<button type="button" class="em-btn em-btn-ghost" data-close>Chiudi raccolta</button>'
                 + '<button type="button" class="em-btn em-btn-safe" data-notify>Invia e-mail ai responsabili</button>'
+                + (exportUrl
+                    ? '<a class="em-btn em-btn-ghost" href="' + esc(exportUrl) + '">Scarica report raccolta</a>'
+                    : '')
+                + '</div>';
+        } else if (exportUrl) {
+            html += '<div class="em-footer">'
+                + '<a class="em-btn em-btn-ghost" href="' + esc(exportUrl) + '">Scarica report raccolta</a>'
                 + '</div>';
         }
 

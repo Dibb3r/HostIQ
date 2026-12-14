@@ -637,12 +637,18 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
         }
     }
 
+    $isRelocate = !empty($in['relocate']);
+    $privacy = accRequirePrivacyAck($in, !$isRelocate);
+    if (empty($privacy['ok'])) {
+        return ['ok' => false, 'error' => (string) ($privacy['error'] ?? 'Informativa privacy non confermata.')];
+    }
+
     $personId = accSavePerson($pdo, $name, $company, $email, $phone, $category);
     $open = accOpenVisitForPerson($pdo, $personId);
-    if ($open && empty($in['relocate'])) {
+    if ($open && !$isRelocate) {
         return ['ok' => false, 'error' => 'Questa persona risulta già in sede.', 'visit' => $open];
     }
-    if ($open && !empty($in['relocate'])) {
+    if ($open && $isRelocate) {
         return accRelocate($pdo, (int) $open['id'], [
             'host_user_id' => $host['host_user_id'],
             'host_formazione_id' => $host['host_formazione_id'],
@@ -728,6 +734,16 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
     }
     $visit = accVisitById($pdo, $visitId);
     if ($visit) {
+        $ackSource = $source === 'reception' ? 'reception' : 'kiosk';
+        accRecordPrivacyAck(
+            $pdo,
+            $visitId,
+            $name,
+            $ackSource,
+            isset($gate['id']) ? (int) $gate['id'] : null,
+            $personId
+        );
+        $visit = accVisitById($pdo, $visitId) ?: $visit;
         accNotifyHost($pdo, $visit);
     }
     $warning = accWarehouseShiftNote((string) $host['host_email']);
@@ -771,6 +787,10 @@ function accCheckInInvite(PDO $pdo, array $visit, ?array $gate, array $in): arra
     }
     if (($visit['status'] ?? '') === 'in') {
         return ['ok' => true, 'visit' => $visit, 'warning' => 'Sei già registrato in sede.'];
+    }
+    $privacy = accRequirePrivacyAck($in, true);
+    if (empty($privacy['ok'])) {
+        return ['ok' => false, 'error' => (string) ($privacy['error'] ?? 'Informativa privacy non confermata.')];
     }
     $name = trim((string) ($in['visitor_name'] ?? ''));
     if ($name === '' || accLooksLikeEmail($name)) {
@@ -825,6 +845,15 @@ function accCheckInInvite(PDO $pdo, array $visit, ?array $gate, array $in): arra
     }
     $fresh = accVisitById($pdo, (int) $fresh['id']);
     if ($fresh) {
+        accRecordPrivacyAck(
+            $pdo,
+            (int) $fresh['id'],
+            $name,
+            'kiosk',
+            isset($gate['id']) ? (int) $gate['id'] : null,
+            $personId
+        );
+        $fresh = accVisitById($pdo, (int) $fresh['id']) ?: $fresh;
         accNotifyHost($pdo, $fresh);
     }
     $warning = accVisitWindowWarning($visit);

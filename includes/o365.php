@@ -283,3 +283,143 @@ function hqO365ListRoomResources(PDO $pdo): array
     }
     return $out;
 }
+
+/**
+ * Crea evento sul calendario della resource mailbox sala (meeting_rooms.o365_email).
+ * Soft-fail: se O365 non attivo/configurato o Graph fallisce, non lancia eccezioni.
+ *
+ * Follow-up (non implementato): sync analogo su Google Calendar sale (TODO-GOOGLE-CAL).
+ *
+ * @param array{
+ *   subject:string,
+ *   starts_at:string,
+ *   ends_at:string,
+ *   body?:string,
+ *   location?:string,
+ *   attendees?:list<array{email:string,name?:string}>
+ * } $event
+ * @return array{ok:bool,skipped?:bool,id?:string,error?:string}
+ */
+function hqO365CreateRoomCalendarEvent(PDO $pdo, string $roomEmail, array $event): array
+{
+    $cfg = hqO365Config($pdo);
+    if (!$cfg['enabled'] || !$cfg['configured']) {
+        return ['ok' => false, 'skipped' => true, 'error' => 'Office 365 non attivo'];
+    }
+    $roomEmail = strtolower(trim($roomEmail));
+    if ($roomEmail === '' || !filter_var($roomEmail, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'skipped' => true, 'error' => 'Sala senza email calendario O365'];
+    }
+
+    $subject = trim((string) ($event['subject'] ?? ''));
+    $starts = trim((string) ($event['starts_at'] ?? ''));
+    $ends = trim((string) ($event['ends_at'] ?? ''));
+    if ($subject === '' || $starts === '' || $ends === '') {
+        return ['ok' => false, 'skipped' => true, 'error' => 'Dati evento incompleti'];
+    }
+
+    $tzName = accTimezone()->getName();
+    $startDt = hqO365NormalizeGraphDateTime($starts);
+    $endDt = hqO365NormalizeGraphDateTime($ends);
+    if ($startDt === null || $endDt === null) {
+        return ['ok' => false, 'skipped' => true, 'error' => 'Orario evento non valido'];
+    }
+
+    $bodyText = trim((string) ($event['body'] ?? ''));
+    $location = trim((string) ($event['location'] ?? ''));
+    $payload = [
+        'subject' => $subject,
+        'body' => [
+            'contentType' => 'HTML',
+            'content' => $bodyText !== ''
+                ? '<p>' . nl2br(e($bodyText)) . '</p>'
+                : '<p>' . e($subject) . '</p>',
+        ],
+        'start' => [
+            'dateTime' => $startDt,
+            'timeZone' => $tzName,
+        ],
+        'end' => [
+            'dateTime' => $endDt,
+            'timeZone' => $tzName,
+        ],
+        'isReminderOn' => false,
+        'allowNewTimeProposals' => false,
+    ];
+    if ($location !== '') {
+        $payload['location'] = ['displayName' => $location];
+    }
+
+    $graphAttendees = [];
+    foreach (($event['attendees'] ?? []) as $a) {
+        if (!is_array($a)) {
+            continue;
+        }
+        $email = strtolower(trim((string) ($a['email'] ?? '')));
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || $email === $roomEmail) {
+            continue;
+        }
+        $name = trim((string) ($a['name'] ?? ''));
+        $entry = [
+            'emailAddress' => ['address' => $email],
+            'type' => 'required',
+        ];
+        if ($name !== '') {
+            $entry['emailAddress']['name'] = $name;
+        }
+        $graphAttendees[] = $entry;
+    }
+    if ($graphAttendees) {
+        $payload['attendees'] = $graphAttendees;
+    }
+
+    $mailbox = rawurlencode($roomEmail);
+    $res = hqO365Graph($pdo, 'POST', 'users/' . $mailbox . '/calendar/events', $payload);
+    if (!$res['ok']) {
+        $msg = (string) ($res['error'] ?? 'Creazione evento Graph fallita');
+        accSetSetting($pdo, 'o365_last_error', mb_substr('Calendar: ' . $msg, 0, 500));
+        return ['ok' => false, 'error' => $msg];
+    }
+    $id = trim((string) (($res['data']['id'] ?? '') ?: ''));
+    if ($id === '') {
+        return ['ok' => false, 'error' => 'Graph non ha restituito id evento'];
+    }
+    return ['ok' => true, 'id' => $id];
+}
+
+/**
+ * Elimina evento dal calendario resource mailbox. Soft-fail.
+ * @return array{ok:bool,skipped?:bool,error?:string}
+ */
+function hqO365DeleteRoomCalendarEvent(PDO $pdo, string $roomEmail, string $eventId): array
+{
+    $cfg = hqO365Config($pdo);
+    if (!$cfg['enabled'] || !$cfg['configured']) {
+        return ['ok' => false, 'skipped' => true, 'error' => 'Office 365 non attivo'];
+    }
+    $roomEmail = strtolower(trim($roomEmail));
+    $eventId = trim($eventId);
+    if ($roomEmail === '' || !filter_var($roomEmail, FILTER_VALIDATE_EMAIL) || $eventId === '') {
+        return ['ok' => false, 'skipped' => true, 'error' => 'Dati cancellazione incompleti'];
+    }
+    $mailbox = rawurlencode($roomEmail);
+    $eid = rawurlencode($eventId);
+    $res = hqO365Graph($pdo, 'DELETE', 'users/' . $mailbox . '/events/' . $eid);
+    if (!$res['ok'] && (int) ($res['code'] ?? 0) !== 404) {
+        $msg = (string) ($res['error'] ?? 'Eliminazione evento Graph fallita');
+        accSetSetting($pdo, 'o365_last_error', mb_substr('Calendar delete: ' . $msg, 0, 500));
+        return ['ok' => false, 'error' => $msg];
+    }
+    return ['ok' => true];
+}
+
+/** Normalizza datetime DB / datetime-local → Graph local dateTime (senza offset). */
+function hqO365NormalizeGraphDateTime(string $raw): ?string
+{
+    $raw = trim(str_replace('T', ' ', $raw));
+    $ts = strtotime($raw);
+    if ($ts === false) {
+        return null;
+    }
+    return date('Y-m-d\TH:i:s', $ts);
+}

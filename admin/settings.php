@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_connect.php';
-if (!accIsAdmin()) {
+if (!accIsAdmin() && !accCan('company')) {
     http_response_code(403);
-    exit('Solo un amministratore può modificare le impostazioni.');
+    exit('Permesso identità aziendale / admin richiesto.');
 }
 hqRequireTenantOps();
 
@@ -29,7 +29,46 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 accRedirect('admin/settings.php');
             }
         }
+        accAudit($pdo, 'settings.update', 'settings', null, [
+            'company_name' => trim((string) ($_POST['company_name'] ?? '')),
+            'assembly_point' => trim((string) ($_POST['assembly_point'] ?? '')),
+        ]);
         accFlash('Identità cliente salvata. La UI usa i Pantone/hex impostati.');
+    } elseif ($action === 'privacy') {
+        $days = (int) ($_POST['privacy_retention_days'] ?? 365);
+        if ($days < 1) {
+            $days = 1;
+        }
+        if ($days > 3650) {
+            $days = 3650;
+        }
+        $mode = ((string) ($_POST['privacy_retention_mode'] ?? 'anonymize')) === 'delete' ? 'delete' : 'anonymize';
+        $notice = trim((string) ($_POST['privacy_notice'] ?? ''));
+        if (mb_strlen($notice) > 4000) {
+            $notice = mb_substr($notice, 0, 4000);
+        }
+        accSetSetting($pdo, 'privacy_retention_days', (string) $days);
+        accSetSetting($pdo, 'privacy_retention_mode', $mode);
+        accSetSetting($pdo, 'privacy_notice', $notice);
+        accAudit($pdo, 'privacy.settings', 'settings', null, [
+            'retention_days' => $days,
+            'retention_mode' => $mode,
+        ]);
+        accFlash('Impostazioni privacy salvate.');
+    } elseif ($action === 'privacy_purge') {
+        $result = accPurgeExpiredVisits($pdo);
+        $verb = ($result['mode'] ?? '') === 'delete' ? 'eliminate' : 'anonimizzate';
+        accAudit($pdo, 'privacy.purge', 'visits', null, [
+            'mode' => (string) ($result['mode'] ?? ''),
+            'days' => (int) ($result['days'] ?? 0),
+            'processed' => (int) ($result['processed'] ?? 0),
+            'candidates' => (int) ($result['candidates'] ?? 0),
+        ]);
+        accFlash(
+            'Retention eseguita: ' . (int) ($result['processed'] ?? 0) . ' visite ' . $verb
+            . ' su ' . (int) ($result['candidates'] ?? 0) . ' candidate (oltre '
+            . (int) ($result['days'] ?? 0) . ' giorni).'
+        );
     } elseif ($action === 'password') {
         $user = accUser();
         $next = (string) ($_POST['password'] ?? '');
@@ -38,6 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         } else {
             $pdo->prepare('UPDATE users SET password = ? WHERE id = ?')
                 ->execute([password_hash($next, PASSWORD_DEFAULT), (int) $user['id']]);
+            accAudit($pdo, 'user.password', 'user', (int) ($user['id'] ?? 0));
             accFlash('Password aggiornata.');
         }
     } elseif ($action === 'user') {
@@ -51,6 +91,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 $pdo->prepare(
                     'INSERT INTO users (username, password, full_name, role) VALUES (?, ?, ?, \'reception\')'
                 )->execute([$username, password_hash($password, PASSWORD_DEFAULT), $name]);
+                accAudit($pdo, 'user.create', 'user', (int) $pdo->lastInsertId(), [
+                    'username' => $username,
+                    'role' => 'reception',
+                    'source' => 'settings',
+                ]);
                 accFlash('Utente reception creato.');
             } catch (Throwable $e) {
                 accFlash('Utente già presente.', 'err');
@@ -132,6 +177,34 @@ accLayoutStart('Identità cliente', 'admin/settings.php');
         <span>Avvisa il referente per email quando l'ospite entra</span>
     </label>
     <button class="btn btn-primary" type="submit">Salva identità</button>
+</form>
+
+<h2>Privacy e retention</h2>
+<form class="stack" method="post">
+    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+    <input type="hidden" name="action" value="privacy">
+    <p class="lead" style="margin-top:0">Testo mostrato al totem al check-in, giorni di conservazione e azione sulle visite scadute (anonimizzazione o cancellazione).</p>
+    <label>Giorni di retention
+        <input name="privacy_retention_days" type="number" min="1" max="3650" required
+               value="<?php echo e((string) accPrivacyRetentionDays($pdo)); ?>">
+    </label>
+    <label>Azione a scadenza
+        <select name="privacy_retention_mode">
+            <?php $retMode = accPrivacyRetentionMode($pdo); ?>
+            <option value="anonymize" <?php echo $retMode === 'anonymize' ? 'selected' : ''; ?>>Anonimizza i dati personali</option>
+            <option value="delete" <?php echo $retMode === 'delete' ? 'selected' : ''; ?>>Elimina le visite scadute</option>
+        </select>
+    </label>
+    <label>Testo informativa (vuoto = testo predefinito)
+        <textarea name="privacy_notice" rows="5" maxlength="4000"><?php echo e(accSetting($pdo, 'privacy_notice', '')); ?></textarea>
+    </label>
+    <button class="btn btn-primary" type="submit">Salva privacy</button>
+</form>
+<form class="stack" method="post" onsubmit="return confirm('Eseguire ora la retention sulle visite scadute?');">
+    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+    <input type="hidden" name="action" value="privacy_purge">
+    <p class="hint">Equivale a <code>php scripts/privacy_retention.php</code>. Non tocca le presenze ancora aperte.</p>
+    <button class="btn" type="submit">Esegui retention ora</button>
 </form>
 
 <script>

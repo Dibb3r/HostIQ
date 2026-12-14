@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_connect.php';
-if (!accIsAdmin()) {
+if (!accIsAdmin() && !accCan('badges')) {
     http_response_code(403);
-    exit('Solo un amministratore può gestire i badge.');
+    exit('Permesso badge / admin richiesto.');
 }
 hqRequireTenantOps();
 
@@ -26,6 +26,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             if (empty($result['ok'])) {
                 throw new InvalidArgumentException((string) ($result['error'] ?? 'Salvataggio non riuscito.'));
             }
+            $savedId = $id > 0 ? $id : (int) ($result['id'] ?? $pdo->lastInsertId());
+            accAudit($pdo, $id > 0 ? 'badge.update' : 'badge.create', 'rfid_badge', $savedId, [
+                'badge_number' => (string) ($_POST['badge_number'] ?? ''),
+                'holder_kind' => (string) ($_POST['holder_kind'] ?? ''),
+            ]);
             accFlash($id > 0 ? 'Badge aggiornato.' : 'Badge aggiunto.');
             accRedirect('admin/rfid_badges.php');
         }
@@ -42,6 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             if (empty($result['ok'])) {
                 throw new InvalidArgumentException((string) ($result['error'] ?? 'Operazione non riuscita.'));
             }
+            accAudit($pdo, $action === 'activate' ? 'badge.activate' : 'badge.retire', 'rfid_badge', $id);
             accFlash($action === 'activate' ? 'Badge riattivato.' : 'Badge disattivato.');
             accRedirect('admin/rfid_badges.php');
         }
@@ -51,6 +57,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 throw new InvalidArgumentException('Badge non trovato.');
             }
             accRfidReleaseFromVisit($pdo, (int) ($row['visit_id'] ?? 0));
+            accAudit($pdo, 'badge.release', 'rfid_badge', $id, [
+                'visit_id' => (int) ($row['visit_id'] ?? 0),
+            ]);
             accFlash('Badge ospite liberato.');
             accRedirect('admin/rfid_badges.php');
         }
@@ -59,6 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             if (empty($result['ok'])) {
                 throw new InvalidArgumentException((string) ($result['error'] ?? 'Eliminazione non riuscita.'));
             }
+            accAudit($pdo, 'badge.delete', 'rfid_badge', $id);
             accFlash('Badge eliminato.');
             accRedirect('admin/rfid_badges.php');
         }

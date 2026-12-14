@@ -119,7 +119,7 @@ function accRoleLabel(string $role): string
 function accPrivilegeList(): array
 {
     return [
-        'meetings' => 'Riunioni / inviti (Office 365)',
+        'meetings' => 'Riunioni / inviti (posta aziendale)',
         'badges' => 'Badge RFID e stock',
         'company' => 'Identità aziendale (logo, Pantone)',
         'gates' => 'Ingressi / totem',

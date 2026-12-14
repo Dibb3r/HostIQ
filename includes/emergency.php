@@ -323,8 +323,22 @@ function accEmergencyPeopleMailBlock(array $people, string $emptyLabel): string
 
 /**
  * Invia ai responsabili lo stato della raccolta (punto raccolta, chi controlla, presenti/assenti).
+ * Destinatari: company_admin (+ legacy admin) e utenti con privilegio emergency della company della sede.
+ * Invio: accSendMailRich → hqMailSend (provider Microsoft / Google / SMTP).
  *
- * @return array{ok:bool,error?:string,sent?:int,recipients?:list<string>,warning?:string}
+ * Collaudo locale: MAIL_TEST_MODE=1 + MAIL_TEST_ADMIN_EMAIL in config.local.php;
+ * provider ready in Console → Autenticazione aziendale; avvia raccolta → «Invia e-mail ai responsabili».
+ * Collaudo cloud: stesso flusso senza test mode; in caso di errore vedi last_error qui e in auth_mail.
+ *
+ * @return array{
+ *   ok:bool,
+ *   error?:string,
+ *   last_error?:string,
+ *   provider?:string,
+ *   sent?:int,
+ *   recipients?:list<string>,
+ *   warning?:string
+ * }
  */
 function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy = ''): array
 {
@@ -333,9 +347,37 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
         return ['ok' => false, 'error' => 'Nessuna raccolta attiva.'];
     }
 
+    $providerStatus = function_exists('hqMailProviderStatus')
+        ? hqMailProviderStatus($pdo)
+        : ['provider' => '', 'label' => '', 'ready' => false];
+    if (!function_exists('hqMailIsReady') || !hqMailIsReady($pdo)) {
+        $msg = function_exists('hqMailNotReadyMessage')
+            ? hqMailNotReadyMessage($pdo)
+            : 'Posta non configurata: apri Console → Autenticazione aziendale.';
+        return [
+            'ok' => false,
+            'error' => $msg,
+            'last_error' => function_exists('hqMailLastError') ? hqMailLastError($pdo) : '',
+            'provider' => (string) ($providerStatus['provider'] ?? ''),
+        ];
+    }
+
     $recipients = accEmergencyManagerRecipients($pdo, $branchId);
     if (!$recipients) {
-        return ['ok' => false, 'error' => 'Nessun responsabile con email trovato per questa azienda.'];
+        return [
+            'ok' => false,
+            'error' => 'Nessun destinatario: serve almeno un utente attivo con email '
+                . '(ruolo responsabile azienda oppure privilegio «Punto di raccolta»).',
+            'provider' => (string) ($providerStatus['provider'] ?? ''),
+        ];
+    }
+
+    if (!function_exists('accSendMailRich')) {
+        return [
+            'ok' => false,
+            'error' => 'Modulo invio posta non disponibile.',
+            'provider' => (string) ($providerStatus['provider'] ?? ''),
+        ];
     }
 
     $people = accEmergencyPeople($pdo, (int) $event['id']);
@@ -436,22 +478,42 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
     $sent = 0;
     $failed = 0;
     $sentTo = [];
+    $lastSendError = '';
     foreach ($recipients as $r) {
-        $result = function_exists('accSendMailRich')
-            ? accSendMailRich($r['email'], $subject, $text, $html, [], $inline)
-            : ['ok' => false];
+        // accSendMailRich applica MAIL_TEST_MODE e instrada a hqMailSend (provider aziendale).
+        $result = accSendMailRich($r['email'], $subject, $text, $html, [], $inline);
         if (!empty($result['ok'])) {
             $sent++;
             $sentTo[] = $r['email'];
         } else {
             $failed++;
+            $err = trim((string) ($result['error'] ?? ''));
+            if ($err !== '') {
+                $lastSendError = $err;
+            }
         }
     }
 
+    $storedLast = function_exists('hqMailLastError') ? hqMailLastError($pdo) : '';
+    if ($storedLast !== '') {
+        $lastSendError = $storedLast;
+    }
+    $providerId = (string) ($providerStatus['provider'] ?? '');
+
     if ($sent === 0) {
+        $error = 'Invio non riuscito.';
+        if ($lastSendError !== '') {
+            $error .= ' ' . $lastSendError;
+        } else {
+            $error .= ' Verifica Autenticazione aziendale (Microsoft / Google / SMTP).';
+        }
         return [
             'ok' => false,
-            'error' => 'Invio non riuscito. Verifica la configurazione email (Office 365 / SMTP).',
+            'error' => $error,
+            'last_error' => $lastSendError,
+            'provider' => $providerId,
+            'sent' => 0,
+            'recipients' => [],
         ];
     }
 
@@ -459,9 +521,15 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
         'ok' => true,
         'sent' => $sent,
         'recipients' => $sentTo,
+        'provider' => $providerId,
     ];
     if ($failed > 0) {
-        $out['warning'] = "Inviate {$sent} email; {$failed} destinazioni non riuscite.";
+        $warn = "Inviate {$sent} email; {$failed} destinazioni non riuscite.";
+        if ($lastSendError !== '') {
+            $warn .= ' Ultimo errore: ' . $lastSendError;
+        }
+        $out['warning'] = $warn;
+        $out['last_error'] = $lastSendError;
     }
     return $out;
 }

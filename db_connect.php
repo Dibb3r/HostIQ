@@ -13,17 +13,23 @@ require_once __DIR__ . '/includes/schema.php';
 require_once __DIR__ . '/includes/directory.php';
 require_once __DIR__ . '/includes/rooms_schema.php';
 require_once __DIR__ . '/includes/o365.php';
+require_once __DIR__ . '/includes/google_mail.php';
+require_once __DIR__ . '/includes/smtp_mail.php';
+require_once __DIR__ . '/includes/mail_providers.php';
 require_once __DIR__ . '/includes/rooms.php';
 require_once __DIR__ . '/includes/tenant_schema.php';
 require_once __DIR__ . '/includes/billing.php';
 require_once __DIR__ . '/includes/tenant.php';
+require_once __DIR__ . '/includes/onboarding.php';
 require_once __DIR__ . '/includes/qr.php';
 require_once __DIR__ . '/includes/mailer.php';
 require_once __DIR__ . '/includes/mail_brand.php';
 require_once __DIR__ . '/includes/visits.php';
+require_once __DIR__ . '/includes/privacy.php';
 require_once __DIR__ . '/includes/rfid_badges.php';
 require_once __DIR__ . '/includes/presenze.php';
 require_once __DIR__ . '/includes/emergency.php';
+require_once __DIR__ . '/includes/audit.php';
 require_once __DIR__ . '/includes/kiosk_media.php';
 
 date_default_timezone_set(accCfg('APP_TIMEZONE', 'Europe/Rome'));
@@ -59,7 +65,8 @@ $script = basename($_SERVER['SCRIPT_NAME'] ?? '');
 $dir = basename(dirname($_SERVER['SCRIPT_NAME'] ?? ''));
 $public = in_array($script, ['login.php', 'qr.php', 'pass.php', 'badge.php', 'media.php', 'logo.php', 't.php', 'referents.php', 'shift.php'], true)
     || $dir === 'kiosk'
-    || $dir === 'api';
+    || $dir === 'api'
+    || $dir === 'legal';
 
 if (PHP_SAPI !== 'cli' && !$public && !accUser()) {
     $next = $_SERVER['REQUEST_URI'] ?? '';

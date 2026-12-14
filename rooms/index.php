@@ -13,7 +13,7 @@ if (!accIsAdmin() && !accCan('meetings')) {
 hqEnsureRoomsSchema($pdo);
 $branchId = accWorkingBranchId(isset($_GET['branch']) ? (int) $_GET['branch'] : null);
 $bookings = hqBookingsUpcoming($pdo, $branchId > 0 ? $branchId : 0, 21);
-$o365 = hqO365Config($pdo);
+$mailStatus = hqMailProviderStatus($pdo);
 $hasBranches = (bool) accBranches();
 
 // Sync badge inviti da booking locali
@@ -26,7 +26,7 @@ accLayoutStart('Prenotazione sale', 'rooms/index.php');
     <div>
         <p class="hq-kicker">Sale riunioni</p>
         <h2 class="hq-title">Prenotazioni</h2>
-        <p class="hq-lead">Crea incontri, invita partecipanti e opzionalmente genera il badge QR per gli esterni. La posta usa Office 365 aziendale.</p>
+        <p class="hq-lead">Crea incontri, invita partecipanti e opzionalmente genera il badge QR per gli esterni. La posta usa il provider aziendale configurato.</p>
     </div>
     <div class="btn-row">
         <?php if ($hasBranches): ?>
@@ -34,15 +34,15 @@ accLayoutStart('Prenotazione sale', 'rooms/index.php');
         <?php endif; ?>
         <?php if (accIsAdmin() || accCan('meetings')): ?>
             <a class="btn" href="<?php echo e(accAppUrl('admin/rooms.php')); ?>">Sale</a>
-            <a class="btn" href="<?php echo e(accAppUrl('admin/o365.php')); ?>">Office 365</a>
+            <a class="btn" href="<?php echo e(accAppUrl('admin/auth_mail.php')); ?>">Autenticazione</a>
         <?php endif; ?>
     </div>
 </section>
 
 <?php if (!$hasBranches): ?>
     <p class="banner is-err">Configura almeno una sede e una sala. <a href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Sedi</a> · <a href="<?php echo e(accAppUrl('admin/rooms.php')); ?>">Sale</a></p>
-<?php elseif (!$o365['enabled'] || !$o365['configured']): ?>
-    <p class="banner">Office 365 non è ancora attivo: puoi prenotare in locale, ma gli inviti email partono solo dopo aver collegato Entra. <a href="<?php echo e(accAppUrl('admin/o365.php')); ?>">Collega Office 365</a></p>
+<?php elseif (!$mailStatus['ready']): ?>
+    <p class="banner">Posta aziendale non attiva: puoi prenotare in locale, ma gli inviti partono solo dopo aver collegato Microsoft 365, Google Workspace o SMTP. <a href="<?php echo e(accAppUrl('admin/auth_mail.php')); ?>">Configura autenticazione</a></p>
 <?php endif; ?>
 
 <form class="filters" method="get">

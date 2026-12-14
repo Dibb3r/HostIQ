@@ -203,6 +203,8 @@ function hqCreateBooking(PDO $pdo, array $in, array $attendees, int $userId): ar
 
     $booking = hqBookingById($pdo, $bookingId);
     if ($booking) {
+        hqSyncBookingToO365Calendar($pdo, $booking);
+        $booking = hqBookingById($pdo, $bookingId) ?: $booking;
         hqSyncBookingToVisits($pdo, $booking, true);
         hqSendBookingInvites($pdo, $booking);
     }
@@ -217,8 +219,85 @@ function hqCancelBooking(PDO $pdo, int $bookingId): array
     }
     $pdo->prepare("UPDATE meeting_bookings SET status = 'cancelled' WHERE id = ?")->execute([$bookingId]);
     $booking['status'] = 'cancelled';
+    hqSyncBookingToO365Calendar($pdo, $booking);
     hqSyncBookingToVisits($pdo, $booking, false);
     return ['ok' => true];
+}
+
+/**
+ * Soft-fail sync evento Graph sul calendario sala (o365_email).
+ * Create su confirmed senza o365_event_id; delete su cancelled con id.
+ * Google Calendar: follow-up TODO-GOOGLE-CAL (non qui).
+ */
+function hqSyncBookingToO365Calendar(PDO $pdo, array $booking): void
+{
+    if (!function_exists('hqO365CreateRoomCalendarEvent')) {
+        return;
+    }
+    $roomEmail = strtolower(trim((string) ($booking['room_o365_email'] ?? '')));
+    $status = (string) ($booking['status'] ?? '');
+    $eventId = trim((string) ($booking['o365_event_id'] ?? ''));
+    $bookingId = (int) ($booking['id'] ?? 0);
+    if ($bookingId <= 0) {
+        return;
+    }
+
+    if ($status === 'cancelled') {
+        if ($eventId === '' || $roomEmail === '') {
+            return;
+        }
+        $del = hqO365DeleteRoomCalendarEvent($pdo, $roomEmail, $eventId);
+        if ($del['ok'] || !empty($del['skipped'])) {
+            $pdo->prepare('UPDATE meeting_bookings SET o365_event_id = NULL WHERE id = ?')->execute([$bookingId]);
+        }
+        return;
+    }
+
+    if ($status !== 'confirmed' || $eventId !== '' || $roomEmail === '') {
+        return;
+    }
+
+    $attendees = [];
+    foreach (($booking['attendees'] ?? []) as $a) {
+        if (!is_array($a)) {
+            continue;
+        }
+        $attendees[] = [
+            'email' => (string) ($a['email'] ?? ''),
+            'name' => (string) ($a['display_name'] ?? ''),
+        ];
+    }
+    $creatorEmail = strtolower(trim((string) ($booking['creator_email'] ?? '')));
+    if ($creatorEmail !== '' && filter_var($creatorEmail, FILTER_VALIDATE_EMAIL)) {
+        $attendees[] = [
+            'email' => $creatorEmail,
+            'name' => (string) ($booking['creator_name'] ?? ''),
+        ];
+    }
+
+    $location = trim((string) ($booking['room_name'] ?? ''));
+    $branch = trim((string) ($booking['branch_name'] ?? ''));
+    if ($branch !== '') {
+        $location = $location !== '' ? ($location . ' — ' . $branch) : $branch;
+    }
+    $notes = trim((string) ($booking['notes'] ?? ''));
+    $body = 'Organizzatore: ' . trim((string) ($booking['creator_name'] ?? ''));
+    if ($notes !== '') {
+        $body .= "\n\n" . $notes;
+    }
+
+    $res = hqO365CreateRoomCalendarEvent($pdo, $roomEmail, [
+        'subject' => (string) ($booking['title'] ?? 'Riunione'),
+        'starts_at' => (string) ($booking['starts_at'] ?? ''),
+        'ends_at' => (string) ($booking['ends_at'] ?? ''),
+        'body' => $body,
+        'location' => $location,
+        'attendees' => $attendees,
+    ]);
+    if (!empty($res['ok']) && !empty($res['id'])) {
+        $pdo->prepare('UPDATE meeting_bookings SET o365_event_id = ? WHERE id = ?')
+            ->execute([(string) $res['id'], $bookingId]);
+    }
 }
 
 function hqBookingById(PDO $pdo, int $id): ?array
@@ -326,7 +405,7 @@ function hqSendBookingInvites(PDO $pdo, array $booking): void
     }
 }
 
-/** Sync periodico: booking locali → visite (badge invito). */
+/** Sync periodico: booking locali → visite (badge invito) + evento O365 mancante (soft-fail). */
 function hqSyncLocalBookings(PDO $pdo): int
 {
     hqEnsureRoomsSchema($pdo);
@@ -340,6 +419,7 @@ function hqSyncLocalBookings(PDO $pdo): int
     foreach ($rows as $row) {
         $booking = hqBookingById($pdo, (int) $row['id']);
         if ($booking) {
+            hqSyncBookingToO365Calendar($pdo, $booking);
             hqSyncBookingToVisits($pdo, $booking, false);
             $n++;
         }

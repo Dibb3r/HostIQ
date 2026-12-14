@@ -96,6 +96,21 @@ function migrateHostIqTenantSchema(PDO $pdo): void
         // ignore
     }
 
+    // Wizard primo accesso company_admin
+    try {
+        $obCol = $pdo->query("SHOW COLUMNS FROM companies LIKE 'onboarding_completed'")->fetch();
+        if (!$obCol) {
+            $pdo->exec(
+                "ALTER TABLE companies
+                 ADD COLUMN onboarding_completed TINYINT(1) NOT NULL DEFAULT 0 AFTER notes"
+            );
+            // Tenant già presenti: non bloccare la console
+            $pdo->exec('UPDATE companies SET onboarding_completed = 1');
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+
     // Ensure at least one company from settings.company_name
     $count = (int) $pdo->query('SELECT COUNT(*) FROM companies')->fetchColumn();
     if ($count === 0) {

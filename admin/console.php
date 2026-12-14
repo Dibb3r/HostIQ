@@ -8,6 +8,7 @@ if (!accIsAdmin()) {
     exit('Solo un amministratore può aprire la console HostIQ.');
 }
 hqRequireTenantOps();
+hqOnboardingRedirectIfNeeded($pdo);
 
 $privDefs = accPrivilegeList();
 
@@ -40,6 +41,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     $role,
                     $role === 'company_admin' ? implode(',', array_keys($privDefs)) : $privCsv,
                     $companyId > 0 ? $companyId : null,
+                ]);
+                accAudit($pdo, 'user.create', 'user', (int) $pdo->lastInsertId(), [
+                    'username' => $username,
+                    'role' => $role,
+                    'source' => 'console',
                 ]);
                 accFlash('Utente creato.');
             } catch (Throwable $e) {
@@ -90,6 +96,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'UPDATE users SET full_name = ?, email = ?, role = ?, privileges = ?, status = ? WHERE id = ?'
                 )->execute([$name, $email !== '' ? $email : null, $role, $privCsv, $status, $id]);
             }
+            accAudit($pdo, 'user.update', 'user', $id, [
+                'role' => $role,
+                'status' => $status,
+                'password_changed' => $password !== '',
+                'source' => 'console',
+            ]);
             accFlash('Utente aggiornato.');
         }
     }
@@ -156,13 +168,17 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
         <h3>Badge</h3>
         <p>Stock ospiti e badge permanenti (dipendenti, consulenti, fornitori).</p>
     </a>
+    <a class="hq-card" href="<?php echo e(accAppUrl('admin/quotes.php')); ?>">
+        <h3>Preventivi hardware</h3>
+        <p>Richiedi a Core-One antenne per i punti di raccolta e badge aggiuntivi.</p>
+    </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/gates.php')); ?>">
         <h3>Ingressi</h3>
         <p>Totem, token kiosk, fotocamera e sede.</p>
     </a>
-    <a class="hq-card" href="<?php echo e(accAppUrl('admin/o365.php')); ?>">
-        <h3>Office 365</h3>
-        <p>Tenant, client ID/secret e casella mittente aziendale. Niente Mailgun: la posta passa da Graph.</p>
+    <a class="hq-card" href="<?php echo e(accAppUrl('admin/auth_mail.php')); ?>">
+        <h3>Autenticazione aziendale</h3>
+        <p>Microsoft 365, Google Workspace o SMTP: un provider per inviti, emergenza e notifiche.</p>
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">
         <h3>Sedi</h3>

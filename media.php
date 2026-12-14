@@ -32,7 +32,7 @@ try {
 }
 
 $id = (int) ($_GET['id'] ?? 0);
-$activeOnly = !accIsAdmin();
+$activeOnly = !accIsAdmin() && !accCan('media');
 $row = accKioskMediaById($pdo, $id, $activeOnly);
 if (!$row) {
     http_response_code(404);

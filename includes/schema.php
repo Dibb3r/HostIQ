@@ -399,6 +399,67 @@ function migrateAccoglienzaSchema(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
 
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS audit_log (
+          id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          actor_user_id INT UNSIGNED NULL,
+          actor_name VARCHAR(160) NOT NULL DEFAULT '',
+          action VARCHAR(64) NOT NULL,
+          entity VARCHAR(64) NOT NULL DEFAULT '',
+          entity_id INT UNSIGNED NULL,
+          company_id INT UNSIGNED NULL,
+          ip_address VARCHAR(64) NOT NULL DEFAULT '',
+          meta_json TEXT NULL,
+          INDEX idx_audit_created (created_at),
+          INDEX idx_audit_action (action),
+          INDEX idx_audit_actor (actor_user_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+    );
+
+    // Privacy: ack al check-in + soft anonymize / retention
+    $visitPrivacyCols = [
+        'privacy_ack_at' => "ALTER TABLE visits ADD COLUMN privacy_ack_at DATETIME NULL AFTER notes",
+        'privacy_ack_by' => "ALTER TABLE visits ADD COLUMN privacy_ack_by VARCHAR(160) NOT NULL DEFAULT '' AFTER privacy_ack_at",
+        'anonymized_at' => "ALTER TABLE visits ADD COLUMN anonymized_at DATETIME NULL AFTER privacy_ack_by",
+    ];
+    foreach ($visitPrivacyCols as $col => $sql) {
+        try {
+            $exists = $pdo->query('SHOW COLUMNS FROM visits LIKE ' . $pdo->quote($col))->fetch();
+            if (!$exists) {
+                $pdo->exec($sql);
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
+    try {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS privacy_acks (
+              id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+              visit_id INT UNSIGNED NOT NULL,
+              person_id INT UNSIGNED NULL,
+              ack_name VARCHAR(160) NOT NULL DEFAULT '',
+              source VARCHAR(32) NOT NULL DEFAULT 'kiosk',
+              gate_id INT UNSIGNED NULL,
+              acknowledged_at DATETIME NOT NULL,
+              UNIQUE KEY uq_privacy_visit (visit_id),
+              INDEX idx_privacy_at (acknowledged_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+    } catch (Throwable $e) {
+        // ignore
+    }
+    $privacyDefaults = [
+        'privacy_retention_days' => '365',
+        'privacy_retention_mode' => 'anonymize',
+        'privacy_notice' => '',
+    ];
+    $insPrivacy = $pdo->prepare('INSERT IGNORE INTO settings (skey, svalue) VALUES (?, ?)');
+    foreach ($privacyDefaults as $k => $v) {
+        $insPrivacy->execute([$k, $v]);
+    }
+
     require_once __DIR__ . '/rooms_schema.php';
     migrateHostIqRoomsSchema($pdo);
 

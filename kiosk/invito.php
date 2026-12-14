@@ -59,6 +59,10 @@ $playlist = accKioskStageBegin($pdo, 'Invito');
                 <label>Telefono
                     <input name="visitor_phone" type="tel" maxlength="60" value="<?php echo e((string) $visit['visitor_phone']); ?>">
                 </label>
+                <?php
+                $privacyChecked = !empty($_POST['privacy_ack']) && (string) $_POST['privacy_ack'] === '1';
+                accRenderPrivacyAck($pdo, $privacyChecked);
+                ?>
                 <button class="btn btn-primary" type="submit" <?php echo $nextBadge ? '' : 'disabled'; ?>><?php echo e($cta); ?></button>
             </form>
             <?php else: ?>

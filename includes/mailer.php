@@ -9,7 +9,7 @@ function accMailSettings(): array
 }
 
 /**
- * Invio posta: priorità Office 365 (Graph / casella aziendale), poi Mailgun solo se
+ * Invio posta: provider aziendale (Microsoft / Google / SMTP), poi Mailgun solo se
  * configurato esplicitamente in HostIQ. Nessun riuso chiavi PrascoSD/Mailgun.
  *
  * @param list<array{path:string,name:string,mime:string}> $attachments
@@ -32,6 +32,10 @@ function accSendMail(string $to, string $subject, string $text, string $html = '
     }
 
     global $pdo;
+    if ($pdo instanceof PDO && function_exists('hqMailProvider') && hqMailProvider($pdo) !== '') {
+        return hqMailSend($pdo, $to, $subject, $text, $html, $attachments);
+    }
+    // Legacy: O365 attivo senza mail_provider ancora impostato
     if ($pdo instanceof PDO && function_exists('hqO365Config') && function_exists('hqO365SendMail')) {
         $o365 = hqO365Config($pdo);
         if ($o365['enabled'] && $o365['configured']) {
@@ -42,7 +46,7 @@ function accSendMail(string $to, string $subject, string $text, string $html = '
     $apiKey = trim((string) ($cfg['MAILGUN_API_KEY'] ?? ''));
     $domain = trim((string) ($cfg['MAILGUN_DOMAIN'] ?? ''));
     if ($apiKey === '' || $domain === '') {
-        return ['ok' => false, 'error' => 'Posta non configurata: collega Office 365 in Console → Office 365'];
+        return ['ok' => false, 'error' => 'Posta non configurata: apri Console → Autenticazione aziendale'];
     }
     $from = trim((string) ($cfg['MAIL_FROM'] ?? ''));
     if ($from === '') {

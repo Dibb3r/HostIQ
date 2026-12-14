@@ -118,18 +118,22 @@ function accSendMailRich(
         }
     }
     global $pdo;
+    $merged = array_merge($attachments, $inline);
+    if ($pdo instanceof PDO && function_exists('hqMailProvider') && hqMailProvider($pdo) !== '') {
+        // Graph/Gmail/SMTP: niente CID inline come Mailgun — allegati normali + HTML.
+        return hqMailSend($pdo, $to, $subject, $text, $html, $merged);
+    }
     if ($pdo instanceof PDO && function_exists('hqO365Config') && function_exists('hqO365SendMail')) {
         $o365 = hqO365Config($pdo);
         if ($o365['enabled'] && $o365['configured']) {
-            // Graph non supporta CID inline come Mailgun: allegati normali + HTML.
-            return hqO365SendMail($pdo, $to, $subject, $text, $html, array_merge($attachments, $inline));
+            return hqO365SendMail($pdo, $to, $subject, $text, $html, $merged);
         }
     }
 
     $apiKey = trim((string) ($cfg['MAILGUN_API_KEY'] ?? ''));
     $domain = trim((string) ($cfg['MAILGUN_DOMAIN'] ?? ''));
     if ($apiKey === '' || $domain === '') {
-        return ['ok' => false, 'error' => 'Posta non configurata: collega Office 365'];
+        return ['ok' => false, 'error' => 'Posta non configurata: apri Console → Autenticazione aziendale'];
     }
     $from = trim((string) ($cfg['MAIL_FROM'] ?? ''));
     if ($from === '') {

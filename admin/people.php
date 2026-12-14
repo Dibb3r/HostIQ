@@ -13,10 +13,29 @@ if ($companyId <= 0 && !accIsPlatform()) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
+    $action = (string) ($_POST['action'] ?? 'save');
     try {
+        if ($action === 'anonymize') {
+            $pid = (int) ($_POST['id'] ?? 0);
+            $res = accAnonymizePerson($pdo, $pid);
+            if (empty($res['ok'])) {
+                throw new RuntimeException((string) ($res['error'] ?? 'Anonimizzazione non riuscita.'));
+            }
+            if (function_exists('accAudit')) {
+                accAudit($pdo, 'person.anonymize', 'person', $pid, [
+                    'visits' => (int) ($res['visits'] ?? 0),
+                ]);
+            }
+            accFlash('Persona anonimizzata (' . (int) ($res['visits'] ?? 0) . ' visite).');
+            accRedirect('admin/people.php');
+        }
         $id = (int) ($_POST['id'] ?? 0) ?: null;
         $_POST['company_id'] = $companyId > 0 ? $companyId : (int) ($_POST['company_id'] ?? 0);
-        hqSavePerson($pdo, $_POST, $id);
+        $savedId = hqSavePerson($pdo, $_POST, $id);
+        accAudit($pdo, $id ? 'person.update' : 'person.create', 'person', $savedId, [
+            'full_name' => trim((string) ($_POST['full_name'] ?? '')),
+            'category' => (string) ($_POST['category'] ?? ''),
+        ]);
         accFlash($id ? 'Persona aggiornata.' : 'Persona creata.');
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
@@ -55,6 +74,7 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
     </header>
     <form class="stack" method="post">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+        <input type="hidden" name="action" value="save">
         <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
         <div class="hq-form-grid">
             <label>Nome completo
@@ -84,6 +104,15 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
             <?php if ($edit): ?><a class="btn" href="<?php echo e(accAppUrl('admin/people.php')); ?>">Annulla</a><?php endif; ?>
         </div>
     </form>
+    <?php if ($edit && (int) ($edit['id'] ?? 0) > 0): ?>
+        <form class="stack" method="post" style="margin-top:12px" onsubmit="return confirm('Anonimizzare questa anagrafica e le visite chiuse collegate?');">
+            <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+            <input type="hidden" name="action" value="anonymize">
+            <input type="hidden" name="id" value="<?php echo (int) $edit['id']; ?>">
+            <p class="hint">Su richiesta dell’interessato: rimuove nome/contatti dall’anagrafica e anonimizza le visite già chiuse.</p>
+            <button class="btn btn-danger" type="submit">Anonimizza persona</button>
+        </form>
+    <?php endif; ?>
 </section>
 
 <section class="hq-panel">

@@ -109,6 +109,9 @@ try {
                     ? 'Email inviata a 1 responsabile.'
                     : ('Email inviata a ' . $n . ' responsabili.');
             }
+        } elseif (!empty($result['last_error']) && empty($result['error'])) {
+            // Difesa: last_error provider sempre visibile in UI board / auth_mail.
+            $result['error'] = (string) $result['last_error'];
         }
         echo json_encode($result, JSON_UNESCAPED_UNICODE);
         exit;

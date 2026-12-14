@@ -20,48 +20,85 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
     $action = (string) ($_POST['action'] ?? '');
     try {
         $cid = (int) ($_POST['company_id'] ?? 0);
-        if ($cid <= 0 || !hqCompanyById($pdo, $cid)) {
-            throw new InvalidArgumentException('Azienda non valida.');
-        }
-        if ($action === 'order') {
-            $kind = (string) ($_POST['kind'] ?? 'initial');
-            $status = (string) ($_POST['status'] ?? 'paid');
-            $period = trim((string) ($_POST['period_label'] ?? ''));
-            $note = trim((string) ($_POST['note'] ?? ''));
-            $in = [
-                'plan_id' => (int) ($_POST['plan_id'] ?? 0),
-                'employees_declared' => (int) ($_POST['employees_declared'] ?? 0),
-                'users_qty' => (int) ($_POST['users_qty'] ?? 0),
-                'antennas_qty' => (int) ($_POST['antennas_qty'] ?? 0),
-                'badges_qty' => (int) ($_POST['badges_qty'] ?? 0),
-            ];
-            $result = hqBillingPlaceOrder($pdo, $cid, $kind, $in, $status, $period, $note);
-            if (empty($result['ok'])) {
-                throw new InvalidArgumentException((string) ($result['error'] ?? 'Ordine non riuscito.'));
+        if ($action === 'issue_quote' || $action === 'mark_paid' || $action === 'cancel_order') {
+            $oid = (int) ($_POST['order_id'] ?? 0);
+            $order = hqBillingOrderById($pdo, $oid);
+            if (!$order) {
+                throw new InvalidArgumentException('Richiesta/ordine non trovato.');
             }
-            $q = $result['quote'] ?? [];
-            $msg = hqBillingOrderLabel($kind) . ' registrato.';
-            if ($kind === 'initial') {
-                $msg .= ' Totale iniziale ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0))
-                    . ' · canone mensile ' . hqBillingFormatEur((int) ($q['monthly_cents'] ?? 0)) . '.';
-            } elseif ($kind === 'renewal') {
-                $msg .= ' Importo ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.';
-            } else {
-                $msg .= ' Totale add-on ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0));
-                if (!empty($q['monthly_delta_cents'])) {
-                    $msg .= ' · canone +' . hqBillingFormatEur((int) $q['monthly_delta_cents']) . '/mese';
+            $cid = (int) $order['company_id'];
+            if ($action === 'issue_quote') {
+                $result = hqBillingIssueQuote($pdo, $oid, [
+                    'antennas_qty' => (int) ($_POST['antennas_qty'] ?? $order['antennas_qty']),
+                    'badges_qty' => (int) ($_POST['badges_qty'] ?? $order['badges_qty']),
+                    'antenna_unit_cents' => (int) ($_POST['antenna_unit_cents'] ?? $order['antenna_unit_cents']),
+                    'badge_unit_cents' => (int) ($_POST['badge_unit_cents'] ?? $order['badge_unit_cents']),
+                    'note' => trim((string) ($_POST['note'] ?? $order['note'] ?? '')),
+                ]);
+                if (empty($result['ok'])) {
+                    throw new InvalidArgumentException((string) ($result['error'] ?? 'Preventivo non emesso.'));
                 }
-                $msg .= '.';
+                $q = $result['quote'] ?? [];
+                accFlash('Preventivo emesso: ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.');
+            } elseif ($action === 'mark_paid') {
+                $result = hqBillingMarkOrderPaid($pdo, $oid);
+                if (empty($result['ok'])) {
+                    throw new InvalidArgumentException((string) ($result['error'] ?? 'Pagamento non registrato.'));
+                }
+                accFlash('Ordine segnato come pagato; stock antenne/badge aggiornato.');
+            } else {
+                $result = hqBillingCancelOrder($pdo, $oid);
+                if (empty($result['ok'])) {
+                    throw new InvalidArgumentException((string) ($result['error'] ?? 'Annullamento non riuscito.'));
+                }
+                accFlash('Richiesta/ordine annullato.');
             }
-            accFlash($msg);
+        } else {
+            if ($cid <= 0 || !hqCompanyById($pdo, $cid)) {
+                throw new InvalidArgumentException('Azienda non valida.');
+            }
+            if ($action === 'order') {
+                $kind = (string) ($_POST['kind'] ?? 'initial');
+                $status = (string) ($_POST['status'] ?? 'paid');
+                $period = trim((string) ($_POST['period_label'] ?? ''));
+                $note = trim((string) ($_POST['note'] ?? ''));
+                $in = [
+                    'plan_id' => (int) ($_POST['plan_id'] ?? 0),
+                    'employees_declared' => (int) ($_POST['employees_declared'] ?? 0),
+                    'users_qty' => (int) ($_POST['users_qty'] ?? 0),
+                    'antennas_qty' => (int) ($_POST['antennas_qty'] ?? 0),
+                    'badges_qty' => (int) ($_POST['badges_qty'] ?? 0),
+                    'source' => 'platform',
+                ];
+                $result = hqBillingPlaceOrder($pdo, $cid, $kind, $in, $status, $period, $note);
+                if (empty($result['ok'])) {
+                    throw new InvalidArgumentException((string) ($result['error'] ?? 'Ordine non riuscito.'));
+                }
+                $q = $result['quote'] ?? [];
+                $msg = hqBillingOrderLabel($kind) . ' registrato.';
+                if ($kind === 'initial') {
+                    $msg .= ' Totale iniziale ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0))
+                        . ' · canone mensile ' . hqBillingFormatEur((int) ($q['monthly_cents'] ?? 0)) . '.';
+                } elseif ($kind === 'renewal') {
+                    $msg .= ' Importo ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.';
+                } else {
+                    $msg .= ' Totale add-on ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0));
+                    if (!empty($q['monthly_delta_cents'])) {
+                        $msg .= ' · canone +' . hqBillingFormatEur((int) $q['monthly_delta_cents']) . '/mese';
+                    }
+                    $msg .= '.';
+                }
+                accFlash($msg);
+            }
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
     }
-    accRedirect('platform/billing.php?company_id=' . (int) ($_POST['company_id'] ?? $companyId));
+    accRedirect('platform/billing.php?company_id=' . (int) ($_POST['company_id'] ?? $cid ?? $companyId));
 }
 
 $orders = $companyId > 0 ? hqBillingOrders($pdo, $companyId) : [];
+$openRequests = hqBillingOpenRequests($pdo, 0);
 $payments = $companyId > 0 ? hqCompanyPayments($pdo, $companyId) : [];
 $monthly = $company ? hqBillingCompanyMonthlyCents($pdo, $company) : 0;
 $employeesDefault = (int) ($company['employees_declared'] ?? 0);
@@ -122,6 +159,83 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         <p class="note">Crea prima un tenant.</p>
     <?php endif; ?>
 </section>
+
+<?php if ($openRequests): ?>
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Richieste preventivo (clienti)</h2>
+            <p>Il company_admin invia da <code>admin/quotes.php</code>. Qui emetti il preventivo, poi segni il pagamento.</p>
+        </div>
+    </header>
+    <div class="hq-table-wrap">
+        <table class="hq-table">
+            <thead>
+            <tr>
+                <th>Azienda</th><th>Qty</th><th>Stima</th><th>Stato</th><th>Nota</th><th>Azioni</th>
+            </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($openRequests as $req): ?>
+                <tr>
+                    <td>
+                        <a href="<?php echo e(accAppUrl('platform/billing.php?company_id=' . (int) $req['company_id'])); ?>">
+                            <?php echo e((string) ($req['company_name'] ?? '')); ?>
+                        </a>
+                    </td>
+                    <td class="hq-muted">
+                        <?php
+                        $bits = [];
+                        if ((int) $req['antennas_qty'] > 0) {
+                            $bits[] = (int) $req['antennas_qty'] . ' ant.';
+                        }
+                        if ((int) $req['badges_qty'] > 0) {
+                            $bits[] = (int) $req['badges_qty'] . ' badge';
+                        }
+                        echo e($bits ? implode(' · ', $bits) : '—');
+                        ?>
+                    </td>
+                    <td><?php echo e(hqBillingFormatEur((int) $req['total_cents'])); ?></td>
+                    <td><?php echo e(hqBillingStatusLabel((string) $req['status'])); ?></td>
+                    <td class="hq-muted"><?php echo e((string) ($req['note'] ?: '—')); ?></td>
+                    <td>
+                        <form method="post" class="stack" style="gap:8px;min-width:220px">
+                            <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                            <input type="hidden" name="order_id" value="<?php echo (int) $req['id']; ?>">
+                            <input type="hidden" name="company_id" value="<?php echo (int) $req['company_id']; ?>">
+                            <div class="hq-form-grid">
+                                <label>Antenne
+                                    <input name="antennas_qty" type="number" min="0" value="<?php echo (int) $req['antennas_qty']; ?>">
+                                </label>
+                                <label>Badge
+                                    <input name="badges_qty" type="number" min="0" value="<?php echo (int) $req['badges_qty']; ?>">
+                                </label>
+                                <label>€ antenna (cent)
+                                    <input name="antenna_unit_cents" type="number" min="0" value="<?php echo (int) $req['antenna_unit_cents']; ?>">
+                                </label>
+                                <label>€ badge (cent)
+                                    <input name="badge_unit_cents" type="number" min="0" value="<?php echo (int) $req['badge_unit_cents']; ?>">
+                                </label>
+                            </div>
+                            <label>Nota preventivo
+                                <input name="note" maxlength="255" value="<?php echo e((string) ($req['note'] ?? '')); ?>">
+                            </label>
+                            <div class="btn-row">
+                                <button class="btn btn-primary" type="submit" name="action" value="issue_quote">Emetti preventivo</button>
+                                <?php if ((string) $req['status'] === 'quoted'): ?>
+                                    <button class="btn" type="submit" name="action" value="mark_paid">Segna pagato</button>
+                                <?php endif; ?>
+                                <button class="btn" type="submit" name="action" value="cancel_order" onclick="return confirm('Annullare?');">Annulla</button>
+                            </div>
+                        </form>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
+<?php endif; ?>
 
 <?php if ($company && $plan): ?>
 <section class="hq-panel">
@@ -211,7 +325,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             <table class="hq-table">
                 <thead>
                 <tr>
-                    <th>Tipo</th><th>Dettaglio</th><th>Totale</th><th>Mensile rif.</th><th>Stato</th><th>Periodo</th><th>Quando</th>
+                    <th>Tipo</th><th>Dettaglio</th><th>Totale</th><th>Mensile rif.</th><th>Stato</th><th>Origine</th><th>Periodo</th><th>Quando</th>
                 </tr>
                 </thead>
                 <tbody>
@@ -235,7 +349,8 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                         </td>
                         <td><?php echo e(hqBillingFormatEur((int) $o['total_cents'])); ?></td>
                         <td><?php echo e(hqBillingFormatEur((int) $o['monthly_cents'])); ?></td>
-                        <td><?php echo e((string) $o['status']); ?></td>
+                        <td><?php echo e(hqBillingStatusLabel((string) $o['status'])); ?></td>
+                        <td><?php echo e((string) ($o['source'] ?? 'platform') === 'company' ? 'Cliente' : 'Platform'); ?></td>
                         <td><?php echo e((string) $o['period_label']); ?></td>
                         <td><?php echo e(accFormatWhen((string) ($o['paid_at'] ?: $o['created_at']))); ?></td>
                     </tr>

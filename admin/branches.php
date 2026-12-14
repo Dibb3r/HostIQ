@@ -50,7 +50,7 @@ accLayoutStart('Sedi', 'admin/branches.php');
             <h2><?php echo $edit ? 'Modifica sede' : 'Nuova sede'; ?></h2>
             <p>Le sedi HostIQ sostituiscono le filiali di Prenotazione sale: sceglile in «Persone in sede» e negli ingressi.</p>
         </div>
-        <a class="btn" href="<?php echo e(accAppUrl('admin/o365.php')); ?>">Office 365</a>
+        <a class="btn" href="<?php echo e(accAppUrl('admin/auth_mail.php')); ?>">Autenticazione</a>
     </header>
     <form class="stack" method="post">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">

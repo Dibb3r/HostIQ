@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 10/12/2026 — v0.5 (listino piani: utenti/mese + antenne/badge; billing iniziale/add-on/rinnovo)
+> **Ultimo aggiornamento:** 14/12/2026 — v0.5.1 + mappa chat Evolutive (filoni sviluppo)
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One)  
 **Licenziante:** Core-One  
@@ -29,7 +29,7 @@ Devi:
 ## 2. Obiettivo
 
 Un’unica web app vendibile a più aziende: totem immersivo, desk reception, badge, raccolta emergenza, brand cliente.  
-**Office 365 / Sale:** modulo nativo (sedi, sale, prenotazioni, inviti). Auth azienda in `admin/o365.php` (client credentials). Mail via Graph — **non** Mailgun/PrascoSD.
+**Autenticazione / posta aziendale:** UI unica `admin/auth_mail.php` — Microsoft 365 (Entra/Graph), Google Workspace (Gmail API + service account), SMTP generico. Un provider attivo. Sale/calendari resource ancora legati a Microsoft; Google Calendar sale = step successivo. **Non** Mailgun/PrascoSD in console.
 
 ---
 
@@ -67,18 +67,21 @@ Totem soft-nav, walk-in/invito, badge RFID, emergenza, media welcome, identità 
 Pannello admin: utenti, ruolo `admin|reception`, privilegi CSV:
 `meetings`, `badges`, `company`, `gates`, `media`, `emergency`.
 
-### 4.3 Office 365 / Sale (nativo HostIQ)
+### 4.3 Autenticazione aziendale + Sale
 
 | Pezzo | Path |
 |-------|------|
-| Entra azienda | `admin/o365.php` + `includes/o365.php` |
+| UI provider | `admin/auth_mail.php` (tab Microsoft / Google / SMTP); `admin/o365.php` → redirect |
+| Dispatch mail | `includes/mail_providers.php` → `hqMailSend` / `hqMailIsReady` |
+| Microsoft | `includes/o365.php` — Entra client credentials + Graph |
+| Google Workspace | `includes/google_mail.php` — service account + domain-wide delegation + Gmail API |
+| SMTP | `includes/smtp_mail.php` — host/porta/TLS/AUTH LOGIN |
 | Sedi | `admin/branches.php` → tabella `branches` |
 | Sale | `admin/rooms.php` → `meeting_rooms` (+ email resource O365) |
 | Agenda | `rooms/index.php`, `rooms/book.php`, `rooms/view.php` |
-| Mail | Graph `Mail.Send` dalla casella `o365_mail_from` (priorità su Mailgun) |
 | Ponte presenti | `hqSyncLocalBookings()` → `accSyncBooking` (badge QR) |
 
-Privilegio `meetings`. Non dipende da PrascoSD.
+Privilegio `meetings`. Non dipende da PrascoSD. Mailgun solo fallback env esplicito HostIQ.
 
 ### 4.4 Ruoli admin (due livelli — UI separata)
 
@@ -144,11 +147,16 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | Console | Utenti + privilegi + link O365/sedi/sale |
 | Sale | Modulo nativo sedi/sale/prenotazioni + Entra |
 | Tenant | `companies` + ruoli platform / company_admin; seed Demo SpA |
-| Mail | Graph O365 priorità; Mailgun solo se esplicito in HostIQ |
+| Mail | Provider: Microsoft / Google / SMTP (UI auth_mail); Mailgun solo se esplicito in HostIQ |
 | Identità | Nome/logo/Pantone (da Accoglienza) |
 | Kiosk RFID | Manuale «Usa» + lookup `rfid_code`; blocco dipendenti; fornitori/consulenti OK |
 | Emergenza | Allineata ai presenti; email responsabili con punto raccolta + elenchi |
 | Billing | Piani multipli; iniziale antenne+badge; rinnovo solo utenti; add-on |
+| Preventivi HW | `admin/quotes.php` (company) → `requested`/`quoted` → platform `billing.php` emette/paga |
+| Report / audit | CSV presenti + raccolta emergenza; `audit_log` + hook login/settings/utenti/badge/anagrafiche |
+| Privacy | Informativa kiosk + ack; retention CLI/admin; anonymize visita/persona (`includes/privacy.php`) |
+| Legale (bozza) | `legal/` ToS + DPA art. 28 — non vincolante; placeholder in `_common.php` da avvocato |
+| Onboarding | Wizard `admin/onboarding.php` (brand/sede/ingresso/mail); flag `onboarding_completed` |
 
 ### Lesson deploy
 
@@ -159,19 +167,20 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 ### In corso / prossimo
 
 - Eventi calendario su resource mailbox (Graph create event)  
+- Google Calendar sync sale (dopo Gmail)  
 - Hardening on-prem guide  
-- Enforce privilegi sulle pagine admin  
-- Config mail O365 in cloud per notifica emergenza (altrimenti invio fallisce)
+- Collaudo mail provider in cloud per notifica emergenza
 
 ### Bug / TODO
 
 | ID | Nota |
 |----|------|
-| TODO-O365-CAL | Scrivere evento su calendario sala (`o365_email`) via Graph |
-| TODO-ONPREM-DOC | Guida install cliente |
-| TODO-PRIV-ENFORCE | Applicare `accCan()` su admin pages oltre la console |
+| ~~TODO-O365-CAL~~ | Fatto 14/12: create/delete evento Graph su `o365_email` (soft-fail) |
+| ~~TODO-ONPREM-DOC~~ | Fatto 14/12: `docs/ONPREM.md` + `.env.example` / README |
+| ~~TODO-PRIV-ENFORCE~~ | Fatto 14/12: gates/badges/media/company + nav `media`/`emergency` |
 | TODO-SYNC-ACCOGLIENZA | Valutare backport patch da Accoglienza |
-| TODO-MAIL-EMERGENCY | Verificare Graph/SMTP in prod per `notify_managers` |
+| ~~TODO-MAIL-EMERGENCY~~ | Codice indurito 14/12 (`hqMailSend` + errori chiari); collaudo cloud ancora da fare a mano |
+| TODO-GOOGLE-CAL | Sync eventi Calendar sale (parallelo TODO-O365-CAL) |
 
 ---
 
@@ -179,13 +188,40 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 
 | Priorità | Voce |
 |----------|------|
-| **P1** | Collaudo email emergenza in cloud (O365 Graph) |
-| **P2** | Sync evento Graph sul calendario sala |
-| **P2** | Enforce privilegi su gates/badge/settings |
-| **P3** | Pacchetto on-prem (compose + README cliente) |
+| **P1** | Collaudo email emergenza in cloud (codice ready; test manuale) |
+| ~~P1~~ | Preventivi hardware company→platform (`admin/quotes.php`) — fatto 14/12 |
+| ~~P2~~ | Sync evento Graph sul calendario sala — fatto 14/12 |
+| **P2** | Google Calendar sale (dopo collaudo Gmail) |
+| ~~P2~~ | Enforce privilegi su gates/badge/settings — fatto 14/12 |
+| ~~P2~~ | Privacy kiosk (ack + retention + anonymize) — fatto 14/12 |
+| ~~P2~~ | Wizard onboarding company_admin — fatto 14/12 |
+| ~~P3~~ | Pacchetto on-prem (`docs/ONPREM.md`) — fatto 14/12 |
+| ~~P3~~ | Export CSV + audit log — fatto 14/12 |
+| ~~P3~~ | Bozze ToS/DPA in `legal/` — fatto 14/12 (validare avvocato) |
 | Opz. | Multi-tenant DB vero (oggi 1 cliente / install) |
 
-**Prossima ripartenza:** collaudo cloud kiosk RFID + email responsabili; poi eventi Graph su sale.
+**Prossima ripartenza:** collaudo cloud email emergenza; Google Calendar sale; validazione legale avvocato; commit smoke-test filoni Evolutive.
+
+---
+
+## 5c. Chat Cursor (filoni)
+
+Una chat = un filone. **Evolutive** = indice/priorità. Prompt pronti nell’agent store: `hostiq-chats/*.prompt.md`.
+
+| Chat | Cosa | Priorità |
+|------|------|----------|
+| **Evolutive** | Roadmap, MASTER_PROMPT, orchestrazione | — |
+| **HQ-Preventivi** | Richiesta antenne/badge (company) → preventivo/ordine (platform) | P1 |
+| **HQ-Mail-Emergenza** | Collaudo `notify_managers` + provider | P1 |
+| **HQ-Privilegi** | Enforce `accCan()` su admin | P2 |
+| **HQ-Calendario** | Evento Graph su sala (`o365_email`) | P2 |
+| **HQ-Privacy** | Informativa kiosk, retention, anonymize | P2 |
+| **HQ-Onboarding** | Wizard primo accesso company_admin | P2 |
+| **HQ-Onprem** | Compose + README cliente | P3 |
+| **HQ-Report-Audit** | Export CSV, report emergenza, audit log | P3 |
+| **HQ-Legale** | Bozze ToS/DPA (da validare avvocato) | P3 |
+
+**Come aprire:** nuova Agent chat su `C:\Docker\HostIQ` → rinomina → incolla il `.prompt.md` del filone. Non mescolare scope tra chat.
 
 ---
 
@@ -196,6 +232,7 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | Docker | `Dockerfile`, `docker-compose.yml`, `docker-compose.prod.yml`, `.env.example` |
 | Bootstrap | `db_connect.php`, `includes/security/`, `includes/config_load.php` |
 | Console | `admin/console.php` |
+| Auth posta | `admin/auth_mail.php`, `includes/mail_providers.php`, `google_mail.php`, `smtp_mail.php`, `o365.php` |
 | Brand | `includes/brand.php`, `admin/settings.php` |
 | Dominio | `includes/visits.php`, `kiosk/*`, `includes/emergency.php` |
 | Kiosk scan | `js/scan.js`, `kiosk/go.php`, `kiosk/consulente.php` |
@@ -233,6 +270,10 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 14/12/2026 | Evolutive: chiusi filoni Preventivi, Privilegi, Privacy, Calendario Graph, Mail-Emergenza, Onboarding, Onprem, Report/Audit, Legale (bozze) |
+| 14/12/2026 | HQ-Preventivi: richiesta antenne/badge da company (`admin/quotes.php`) → preventivo platform; stati requested/quoted; mappa chat §5c |
+| 14/12/2026 | Mappa chat filoni (§5c Evolutive): Preventivi, Privacy, Privilegi, Calendario, Mail-Emergenza, Onboarding, Onprem, Report, Legale + prompt store `hostiq-chats/` |
+| 14/12/2026 | Autenticazione aziendale unificata: Microsoft + Google Workspace (Gmail) + SMTP; UI `admin/auth_mail.php`; locale only |
 | 10/12/2026 | Platform vs company_admin; seed Demo; emergenza = solo presenti |
 | 10/12/2026 | Kiosk: RFID in «Usa»; blocco badge dipendente; ENUM category esteso; email responsabili emergenza (punto raccolta + chi controlla + elenchi) |
 | 10/12/2026 | Billing platform: listino piani, quote iniziale (antenne/badge), rinnovo mensile utenti, add-on |

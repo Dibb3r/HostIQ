@@ -47,8 +47,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     exit;
                 }
             }
+            accAudit($pdo, 'auth.login', 'user', (int) $row['id'], [
+                'username' => (string) $row['username'],
+            ]);
             if (accIsPlatform($_SESSION['acc_user'])) {
                 accRedirect('platform/index.php');
+            }
+            if (function_exists('hqOnboardingShouldForce') && hqOnboardingShouldForce($pdo)) {
+                accRedirect('admin/onboarding.php');
             }
             accRedirect('index.php');
         }
@@ -98,6 +104,11 @@ $logoUrl = accCompanyLogoUrl($pdo);
         </label>
         <button class="btn btn-primary" type="submit">Entra</button>
     </form>
+    <footer class="login-legal" role="contentinfo">
+        <a href="<?php echo e(accAppUrl('legal/termini.php')); ?>">Termini di servizio (bozza)</a>
+        <span aria-hidden="true">·</span>
+        <a href="<?php echo e(accAppUrl('legal/dpa.php')); ?>">DPA GDPR (bozza)</a>
+    </footer>
 </main>
 </body>
 </html>

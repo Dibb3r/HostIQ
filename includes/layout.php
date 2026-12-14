@@ -47,13 +47,17 @@ function accLayoutStart(string $title, string $active): void
             'emergenza.php' => ['Emergenza', 'alert'],
         ];
         $settingsLabel = 'Configurazione azienda';
-        if (accIsAdmin($user) || accCan('meetings', $user) || accCan('company', $user) || accCan('gates', $user) || accCan('badges', $user)) {
+        if (accIsAdmin($user) || accCan('meetings', $user) || accCan('company', $user) || accCan('gates', $user) || accCan('badges', $user) || accCan('media', $user) || accCan('emergency', $user)) {
             if (accIsAdmin($user)) {
                 $settingsNav['admin/console.php'] = ['Console azienda', 'settings'];
+                if (function_exists('hqOnboardingCompleted') && !hqOnboardingCompleted($pdo)) {
+                    $settingsNav['admin/onboarding.php'] = ['Primo accesso', 'in'];
+                }
                 $settingsNav['admin/people.php'] = ['Anagrafiche', 'users'];
+                $settingsNav['admin/quotes.php'] = ['Preventivi hardware', 'clock'];
             }
             if (accIsAdmin($user) || accCan('meetings', $user)) {
-                $settingsNav['admin/o365.php'] = ['Office 365 / Entra', 'settings'];
+                $settingsNav['admin/auth_mail.php'] = ['Autenticazione aziendale', 'settings'];
                 $settingsNav['admin/branches.php'] = ['Sedi', 'building'];
                 $settingsNav['admin/rooms.php'] = ['Sale riunioni', 'building'];
             }
@@ -167,7 +171,22 @@ function accLayoutStart(string $title, string $active): void
 
 function accLayoutEnd(): void
 {
-    echo '</div></div></div></body></html>';
+    ?>
+            </div>
+            <footer class="app-footer" role="contentinfo">
+                <nav aria-label="Documenti legali">
+                    <a href="<?php echo e(accAppUrl('legal/index.php')); ?>">Legale (bozza)</a>
+                    <span aria-hidden="true">·</span>
+                    <a href="<?php echo e(accAppUrl('legal/termini.php')); ?>">Termini SaaS</a>
+                    <span aria-hidden="true">·</span>
+                    <a href="<?php echo e(accAppUrl('legal/dpa.php')); ?>">DPA GDPR</a>
+                </nav>
+            </footer>
+        </div>
+    </div>
+</body>
+</html>
+    <?php
 }
 
 function accKioskHeaders(): void

@@ -1,0 +1,341 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/db_connect.php';
+if (!accIsAdmin()) {
+    http_response_code(403);
+    exit('Solo un responsabile azienda può aprire il wizard di configurazione.');
+}
+hqRequireTenantOps();
+
+$companyId = accWorkingCompanyId();
+if ($companyId <= 0) {
+    accFlash('Nessuna azienda attiva.', 'err');
+    accRedirect(accIsPlatform() ? 'platform/tenants.php' : 'index.php');
+}
+
+$isPlatform = accIsPlatform();
+$alreadyDone = hqOnboardingCompleted($pdo, $companyId);
+$steps = ['brand', 'branch', 'gate', 'mail'];
+$step = strtolower(trim((string) ($_GET['step'] ?? 'brand')));
+if (!in_array($step, $steps, true)) {
+    $step = 'brand';
+}
+
+hqEnsureRoomsSchema($pdo);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
+    $action = (string) ($_POST['action'] ?? '');
+    try {
+        if ($action === 'skip' && $isPlatform) {
+            // Platform: entra in console senza segnare il flag (il cliente dovrà completare).
+            accFlash('Hai saltato il wizard: la console è aperta. Il responsabile azienda lo vedrà al primo accesso.');
+            accRedirect('admin/console.php');
+        }
+
+        if ($action === 'complete') {
+            $status = hqOnboardingStatus($pdo);
+            if (!$status['can_complete']) {
+                accFlash('Completa identità, almeno una sede e un ingresso prima di chiudere.', 'err');
+                accRedirect('admin/onboarding.php?step=brand');
+            }
+            hqOnboardingSetCompleted($pdo, $companyId, true);
+            accFlash('Configurazione iniziale completata.');
+            accRedirect('admin/console.php');
+        }
+
+        if ($action === 'save_brand') {
+            $name = trim((string) ($_POST['company_name'] ?? ''));
+            if ($name === '') {
+                throw new InvalidArgumentException('Nome cliente obbligatorio.');
+            }
+            accSetSetting($pdo, 'company_name', $name);
+            $colors = accSaveBrandColors($pdo, $_POST);
+            if (!$colors['ok']) {
+                throw new InvalidArgumentException((string) ($colors['error'] ?? 'Colori non validi.'));
+            }
+            // Allinea anche il nome tenant se diverso
+            $pdo->prepare('UPDATE companies SET name = ? WHERE id = ?')->execute([$name, $companyId]);
+            accFlash('Identità salvata.');
+            accRedirect('admin/onboarding.php?step=branch');
+        }
+
+        if ($action === 'save_branch') {
+            hqSaveBranch($pdo, [
+                'name' => $_POST['name'] ?? '',
+                'code' => $_POST['code'] ?? '',
+                'address' => $_POST['address'] ?? '',
+                'is_hq' => true,
+                'status' => 'active',
+            ]);
+            try {
+                $pdo->prepare('UPDATE branches SET company_id = ? WHERE company_id IS NULL')->execute([$companyId]);
+            } catch (Throwable $e) {
+                // ignore
+            }
+            accFlash('Sede creata.');
+            accRedirect('admin/onboarding.php?step=gate');
+        }
+
+        if ($action === 'save_gate') {
+            $branches = hqLocalBranches($pdo, true);
+            if (!$branches) {
+                throw new InvalidArgumentException('Crea prima una sede.');
+            }
+            $branchId = (int) ($_POST['sd_branch_id'] ?? 0);
+            if ($branchId <= 0) {
+                $branchId = (int) $branches[0]['id'];
+            }
+            accSaveGate(
+                $pdo,
+                (string) ($_POST['name'] ?? ''),
+                $branchId,
+                null,
+                (string) ($_POST['camera_facing'] ?? 'environment')
+            );
+            accFlash('Ingresso creato.');
+            accRedirect('admin/onboarding.php?step=mail');
+        }
+    } catch (Throwable $e) {
+        accFlash($e->getMessage(), 'err');
+        accRedirect('admin/onboarding.php?step=' . rawurlencode($step));
+    }
+    accRedirect('admin/onboarding.php?step=' . rawurlencode($step));
+}
+
+$status = hqOnboardingStatus($pdo);
+$theme = accBrandTheme($pdo);
+$branches = hqLocalBranches($pdo, false);
+$mailProvider = function_exists('hqMailProvider') ? hqMailProvider($pdo) : '';
+$mailLabel = $mailProvider !== '' && function_exists('hqMailProviderLabel')
+    ? hqMailProviderLabel($mailProvider)
+    : '';
+
+require dirname(__DIR__) . '/includes/layout.php';
+accLayoutStart('Primo accesso', 'admin/onboarding.php');
+?>
+<section class="hq-hero">
+    <div>
+        <p class="hq-kicker">Configurazione iniziale</p>
+        <h2 class="hq-title">Avvia HostIQ per la tua azienda</h2>
+        <p class="hq-lead">Quattro passaggi: identità, una sede, un ingresso e (opzionale) la posta aziendale. Poi apri la console.</p>
+    </div>
+</section>
+
+<?php if ($alreadyDone): ?>
+    <p class="banner is-ok">Onboarding già completato. Puoi rivedere i passaggi o tornare alla <a href="<?php echo e(accAppUrl('admin/console.php')); ?>">console</a>.</p>
+<?php elseif ($isPlatform): ?>
+    <p class="banner hq-tenant-banner">Stai configurando un tenant come platform. Puoi completare il wizard oppure saltarlo: il responsabile azienda lo rifarà al primo accesso.</p>
+<?php else: ?>
+    <p class="note">Completa i passaggi obbligatori per sbloccare la console azienda.</p>
+<?php endif; ?>
+
+<nav class="hq-onboard-steps" aria-label="Passaggi onboarding">
+    <?php
+    $labels = [
+        'brand' => '1. Identità',
+        'branch' => '2. Sede',
+        'gate' => '3. Ingresso',
+        'mail' => '4. Posta',
+    ];
+    $doneMap = [
+        'brand' => $status['brand_ok'],
+        'branch' => $status['branch_ok'],
+        'gate' => $status['gate_ok'],
+        'mail' => $status['mail_ok'],
+    ];
+    foreach ($labels as $key => $lab):
+        $cls = 'hq-onboard-step';
+        if ($key === $step) {
+            $cls .= ' is-on';
+        }
+        if ($doneMap[$key]) {
+            $cls .= ' is-done';
+        }
+        ?>
+        <a class="<?php echo e($cls); ?>" href="<?php echo e(accAppUrl('admin/onboarding.php?step=' . $key)); ?>">
+            <?php echo e($lab); ?>
+        </a>
+    <?php endforeach; ?>
+</nav>
+
+<?php if ($step === 'brand'): ?>
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Identità cliente</h2>
+            <p>Nome e colori usati su totem, console e mail. Per logo e dettagli apri le impostazioni complete.</p>
+        </div>
+        <a class="btn" href="<?php echo e(accAppUrl('admin/settings.php')); ?>">Identità completa</a>
+    </header>
+    <form class="stack" method="post">
+        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+        <input type="hidden" name="action" value="save_brand">
+        <label>Nome cliente
+            <input name="company_name" required maxlength="120" value="<?php echo e(accCompany($pdo)); ?>">
+        </label>
+        <div class="hq-form-grid">
+            <label>Hex primario
+                <input name="brand_primary_hex" maxlength="7" required value="<?php echo e($theme['primary']); ?>">
+            </label>
+            <label>Hex secondario
+                <input name="brand_secondary_hex" maxlength="7" required value="<?php echo e($theme['secondary']); ?>">
+            </label>
+            <label>Pantone primario
+                <input name="brand_primary_pantone" maxlength="80" value="<?php echo e($theme['primary_pantone']); ?>" placeholder="Opzionale">
+            </label>
+            <label>Pantone secondario
+                <input name="brand_secondary_pantone" maxlength="80" value="<?php echo e($theme['secondary_pantone']); ?>" placeholder="Opzionale">
+            </label>
+        </div>
+        <div class="btn-row">
+            <button class="btn btn-primary" type="submit">Salva e continua</button>
+            <?php if ($status['brand_ok']): ?>
+                <a class="btn" href="<?php echo e(accAppUrl('admin/onboarding.php?step=branch')); ?>">Avanti</a>
+            <?php endif; ?>
+        </div>
+    </form>
+</section>
+<?php endif; ?>
+
+<?php if ($step === 'branch'): ?>
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Almeno una sede</h2>
+            <p>Serve per presenti, ingressi e sale. <?php echo (int) $status['branch_count']; ?> sede/i già configurate.</p>
+        </div>
+        <a class="btn" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Gestisci sedi</a>
+    </header>
+    <?php if ($status['branch_ok']): ?>
+        <ul class="hq-onboard-list">
+            <?php foreach ($branches as $b): ?>
+                <li><strong><?php echo e($b['name']); ?></strong><?php if ($b['address'] !== ''): ?> — <?php echo e($b['address']); ?><?php endif; ?></li>
+            <?php endforeach; ?>
+        </ul>
+        <div class="btn-row">
+            <a class="btn btn-primary" href="<?php echo e(accAppUrl('admin/onboarding.php?step=gate')); ?>">Continua</a>
+        </div>
+    <?php else: ?>
+        <form class="stack" method="post">
+            <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+            <input type="hidden" name="action" value="save_branch">
+            <div class="hq-form-grid">
+                <label>Nome sede
+                    <input name="name" required maxlength="160" placeholder="Es. Sede Milano">
+                </label>
+                <label>Codice
+                    <input name="code" maxlength="32" placeholder="Opzionale">
+                </label>
+                <label>Indirizzo
+                    <input name="address" maxlength="255" placeholder="Opzionale">
+                </label>
+            </div>
+            <button class="btn btn-primary" type="submit">Crea sede principale</button>
+        </form>
+    <?php endif; ?>
+</section>
+<?php endif; ?>
+
+<?php if ($step === 'gate'): ?>
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Primo ingresso (totem)</h2>
+            <p>Ogni tablet ha un ingresso collegato a una sede. <?php echo (int) $status['gate_count']; ?> ingresso/i attivi.</p>
+        </div>
+        <a class="btn" href="<?php echo e(accAppUrl('admin/gates.php')); ?>">Gestisci ingressi</a>
+    </header>
+    <?php if (!$status['branch_ok']): ?>
+        <p class="banner is-err">Crea prima una sede, poi l’ingresso.</p>
+        <a class="btn" href="<?php echo e(accAppUrl('admin/onboarding.php?step=branch')); ?>">Torna alle sedi</a>
+    <?php elseif ($status['gate_ok']): ?>
+        <p class="banner is-ok">Hai già almeno un ingresso. Puoi aggiungerne altri dalla pagina Ingressi.</p>
+        <div class="btn-row">
+            <a class="btn btn-primary" href="<?php echo e(accAppUrl('admin/onboarding.php?step=mail')); ?>">Continua</a>
+        </div>
+    <?php else: ?>
+        <form class="stack" method="post">
+            <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+            <input type="hidden" name="action" value="save_gate">
+            <label>Nome ingresso
+                <input name="name" required maxlength="120" placeholder="Es. Portineria">
+            </label>
+            <label>Sede
+                <select name="sd_branch_id" required>
+                    <?php foreach ($branches as $b): ?>
+                        <?php if (($b['status'] ?? 'active') !== 'active') {
+                            continue;
+                        } ?>
+                        <option value="<?php echo (int) $b['id']; ?>"><?php echo e($b['name']); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <label>Fotocamera del tablet
+                <select name="camera_facing">
+                    <option value="environment" selected>Posteriore</option>
+                    <option value="user">Frontale</option>
+                </select>
+            </label>
+            <button class="btn btn-primary" type="submit">Crea ingresso</button>
+        </form>
+    <?php endif; ?>
+</section>
+<?php endif; ?>
+
+<?php if ($step === 'mail'): ?>
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Autenticazione / posta aziendale</h2>
+            <p>Microsoft 365, Google Workspace o SMTP: un provider per inviti, emergenza e notifiche. Consigliato, non obbligatorio per chiudere il wizard.</p>
+        </div>
+    </header>
+    <?php if ($status['mail_ok']): ?>
+        <p class="banner is-ok">Provider attivo: <?php echo e($mailLabel !== '' ? $mailLabel : $mailProvider); ?>.</p>
+    <?php else: ?>
+        <p class="note">Nessun provider attivo. Puoi configurarlo ora o più tardi dalla console.</p>
+    <?php endif; ?>
+    <div class="btn-row">
+        <a class="btn btn-primary" href="<?php echo e(accAppUrl('admin/auth_mail.php')); ?>">Apri autenticazione aziendale</a>
+        <a class="btn" href="<?php echo e(accAppUrl('admin/onboarding.php?step=brand')); ?>">Torna all’inizio</a>
+    </div>
+</section>
+<?php endif; ?>
+
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Chiusura</h2>
+            <p>
+                Obbligatori: identità <?php echo $status['brand_ok'] ? '✓' : '·'; ?>,
+                sede <?php echo $status['branch_ok'] ? '✓' : '·'; ?>,
+                ingresso <?php echo $status['gate_ok'] ? '✓' : '·'; ?>.
+                Posta: <?php echo $status['mail_ok'] ? 'configurata' : 'opzionale'; ?>.
+            </p>
+        </div>
+    </header>
+    <div class="btn-row">
+        <?php if ($status['can_complete']): ?>
+            <form method="post">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="action" value="complete">
+                <button class="btn btn-primary" type="submit">Completa e apri console</button>
+            </form>
+        <?php else: ?>
+            <button class="btn btn-primary" type="button" disabled>Completa (mancano passaggi)</button>
+        <?php endif; ?>
+        <?php if ($isPlatform && !$alreadyDone): ?>
+            <form method="post">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="action" value="skip">
+                <button class="btn" type="submit">Salta (solo platform)</button>
+            </form>
+        <?php endif; ?>
+        <?php if ($alreadyDone || $isPlatform): ?>
+            <a class="btn" href="<?php echo e(accAppUrl('admin/console.php')); ?>">Vai alla console</a>
+        <?php endif; ?>
+    </div>
+</section>
+<?php accLayoutEnd(); ?>

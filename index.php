@@ -120,8 +120,9 @@ accLayoutStart('Persone in sede', 'index.php');
 <p class="btn-row">
     <a class="btn btn-primary" href="<?php echo e(accAppUrl('desk.php?branch=' . $branchId)); ?>">Registra un ingresso</a>
     <a class="btn" href="<?php echo e(accAppUrl('emergenza.php?branch=' . $branchId)); ?>">Apri scheda emergenza</a>
+    <a class="btn" href="<?php echo e(accAppUrl('admin/export_presenti.php?branch=' . $branchId . '&view=' . rawurlencode($view))); ?>">Esporta CSV presenti</a>
 </p>
-<?php if (!$hasLocalRooms && !$sd): ?><p class="hint">Prenotazione sale non configurata: crea sedi/sale oppure collega Office 365.</p><?php endif; ?>
+<?php if (!$hasLocalRooms && !$sd): ?><p class="hint">Prenotazione sale non configurata: crea sedi/sale oppure collega Autenticazione aziendale.</p><?php endif; ?>
 
 <h2 id="elenco"><?php echo e($listTitle); ?></h2>
 <?php if (!$filteredInside): ?>

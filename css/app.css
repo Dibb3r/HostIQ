@@ -257,7 +257,13 @@ button.brand {
 .side nav .nav-sub .icon { width: 18px; height: 18px; }
 .side-user { margin-top: auto; padding: 12px; flex: 0 0 auto; }
 .icon { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
-.main { flex: 1; min-width: 0; }
+.main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+}
+.main > .content { flex: 1 0 auto; }
 .top { padding: 22px 28px 0; }
 .top h1 { margin: 0; font-size: 1.8rem; }
 .content { padding: 18px 28px 48px; }
@@ -927,6 +933,19 @@ body:has([name=area][value=warehouse]:checked) .when-office { display: none; }
     border-color: #bbf7d0;
     color: var(--ok);
 }
+.privacy-ack {
+    margin: 0;
+}
+.privacy-ack-text {
+    margin: 0 0 10px;
+    font-size: 0.95rem;
+    line-height: 1.45;
+    color: var(--ink);
+}
+.stage-panel .privacy-ack-text {
+    color: var(--ink);
+    text-shadow: none;
+}
 .stage-panel input,
 .stage-panel select,
 .stage-panel textarea {
@@ -1508,6 +1527,37 @@ body:has([name=area][value=warehouse]:checked) .when-office { display: none; }
     color: #9a3412;
 }
 .hq-tenant-banner a { color: #9a3412; font-weight: 700; }
+
+.hq-onboard-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 18px;
+}
+.hq-onboard-step {
+    display: inline-flex;
+    align-items: center;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--text);
+    text-decoration: none;
+    font-size: 0.92rem;
+    font-weight: 600;
+}
+.hq-onboard-step.is-on {
+    border-color: var(--brand-green, #52ae32);
+    background: rgba(var(--brand-green-rgb, 82, 174, 50), 0.12);
+}
+.hq-onboard-step.is-done:not(.is-on) {
+    color: var(--teal-dark, #163024);
+}
+.hq-onboard-list {
+    margin: 0 0 16px;
+    padding-left: 1.2rem;
+}
+.hq-onboard-list li { margin: 4px 0; }
 body.is-platform .side {
     background: linear-gradient(180deg, #0f172a 0%, #163024 100%);
 }
@@ -1532,8 +1582,205 @@ body.is-platform .side {
 .o365-list li { margin-bottom: 0.45rem; }
 .rooms-hero .btn-row { align-self: end; }
 .o365-form input[type="password"] { font-family: ui-monospace, Consolas, monospace; letter-spacing: 0.04em; }
+.o365-form textarea {
+    width: 100%;
+    min-height: 6rem;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    border-radius: 8px;
+    border: 1px solid var(--border, #cfd8d3);
+    padding: 0.65rem 0.75rem;
+    background: #fff;
+}
+.auth-mail-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 0 0 1.25rem;
+}
+.auth-mail-tabs .hq-chip {
+    margin-left: 0.35rem;
+    vertical-align: middle;
+}
 
 @media (max-width: 900px) {
     .rooms-hero .btn-row { align-self: stretch; }
+}
+
+/* Footer legale (console / platform) */
+.app-footer {
+    margin-top: auto;
+    padding: 14px 18px 20px;
+    border-top: 1px solid var(--line, #d5ddd8);
+    font-size: 0.88rem;
+    color: var(--muted, #6b746f);
+}
+.app-footer a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.app-footer a:hover { color: var(--brand-gray, #545857); }
+.login-legal {
+    margin-top: 1.5rem;
+    text-align: center;
+    font-size: 0.88rem;
+    color: var(--muted, #6b746f);
+}
+.login-legal a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+/* Pagine legal/ (bozze pubbliche) */
+.legal-page {
+    min-height: 100vh;
+    background:
+        radial-gradient(ellipse at 0% 0%, rgba(var(--brand-green-rgb), 0.12), transparent 50%),
+        #f6f8f6;
+}
+.legal-top {
+    background: #122018;
+    color: #e8eee9;
+    padding: 14px 18px;
+}
+.legal-top-inner {
+    max-width: 880px;
+    margin: 0 auto;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 24px;
+    align-items: center;
+    justify-content: space-between;
+}
+.legal-top .brand { color: inherit; text-decoration: none; }
+.legal-top .brand small { color: #9aaba0; }
+.legal-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    font-size: 0.92rem;
+}
+.legal-nav a {
+    color: #c5d4cb;
+    text-decoration: none;
+}
+.legal-nav a.is-on,
+.legal-nav a:hover {
+    color: #fff;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.legal-main {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 20px 16px 48px;
+}
+.legal-draft-banner {
+    background: #fff7e6;
+    border: 1px solid #e6c97a;
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 16px;
+}
+.legal-draft-banner strong {
+    display: block;
+    margin-bottom: 4px;
+    color: #7a5b00;
+}
+.legal-draft-banner p {
+    margin: 0;
+    color: #5c4a1a;
+    line-height: 1.5;
+    font-size: 0.95rem;
+}
+.legal-doc h1 {
+    margin: 0 0 12px;
+    font-size: 1.55rem;
+}
+.legal-doc h2 {
+    margin: 1.4rem 0 0.5rem;
+    font-size: 1.15rem;
+}
+.legal-doc h3 {
+    margin: 1rem 0 0.4rem;
+    font-size: 1.02rem;
+}
+.legal-doc p,
+.legal-doc li {
+    line-height: 1.55;
+}
+.legal-doc .lead {
+    color: var(--muted, #6b746f);
+    font-size: 1.02rem;
+}
+.legal-doc-foot {
+    margin-top: 2rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--line, #d5ddd8);
+    font-size: 0.9rem;
+    color: var(--muted, #6b746f);
+}
+.legal-doc-foot .muted { font-size: 0.85rem; }
+.legal-note {
+    margin-top: 1.5rem;
+    padding: 10px 12px;
+    background: rgba(var(--brand-green-rgb), 0.08);
+    border-radius: 10px;
+    font-size: 0.92rem;
+}
+.legal-back {
+    margin-top: 18px;
+    font-size: 0.92rem;
+}
+.legal-index-list {
+    list-style: none;
+    padding: 0;
+    margin: 1rem 0 1.5rem;
+}
+.legal-index-list li {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line, #d5ddd8);
+}
+.legal-index-list li:last-child { border-bottom: 1px solid var(--line, #d5ddd8); }
+.legal-index-list span { color: var(--muted, #6b746f); font-size: 0.92rem; }
+.legal-placeholders h2 { margin-top: 0.5rem; }
+.legal-dl {
+    display: grid;
+    grid-template-columns: minmax(8rem, 11rem) 1fr;
+    gap: 8px 14px;
+    margin: 0;
+}
+.legal-dl dt {
+    font-weight: 600;
+    color: var(--brand-gray, #545857);
+}
+.legal-dl dd { margin: 0; }
+.legal-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 0.5rem 0 1rem;
+    font-size: 0.95rem;
+}
+.legal-table th,
+.legal-table td {
+    text-align: left;
+    vertical-align: top;
+    padding: 8px 10px;
+    border: 1px solid var(--line, #d5ddd8);
+}
+.legal-table th {
+    width: 7.5rem;
+    background: #f0f4f1;
+    font-weight: 600;
+}
+@media (max-width: 640px) {
+    .legal-dl { grid-template-columns: 1fr; }
+    .legal-table th { width: auto; }
 }
 

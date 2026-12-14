@@ -171,6 +171,16 @@ function accRenderVisitForm(
     </label>
     <?php endif; ?>
 
+    <?php if (empty($preset['relocate'])): ?>
+        <?php
+        global $pdo;
+        if ($pdo instanceof PDO) {
+            $checked = !empty($preset['privacy_ack']) && (string) $preset['privacy_ack'] === '1';
+            accRenderPrivacyAck($pdo, $checked);
+        }
+        ?>
+    <?php endif; ?>
+
     <button class="btn btn-primary" type="submit"><?php echo e($submit); ?></button>
 </form>
 <?php if (!$lockHost): ?>
