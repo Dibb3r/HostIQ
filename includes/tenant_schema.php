@@ -20,6 +20,16 @@ function migrateHostIqTenantSchema(PDO $pdo): void
           status ENUM('active','suspended','churned') NOT NULL DEFAULT 'active',
           billing_status ENUM('trialing','ok','past_due','canceled') NOT NULL DEFAULT 'trialing',
           billing_email VARCHAR(190) NOT NULL DEFAULT '',
+          legal_name VARCHAR(190) NOT NULL DEFAULT '',
+          vat_number VARCHAR(32) NOT NULL DEFAULT '',
+          tax_code VARCHAR(32) NOT NULL DEFAULT '',
+          legal_address VARCHAR(255) NOT NULL DEFAULT '',
+          legal_city VARCHAR(120) NOT NULL DEFAULT '',
+          legal_postal VARCHAR(16) NOT NULL DEFAULT '',
+          legal_country CHAR(2) NOT NULL DEFAULT 'IT',
+          pec_email VARCHAR(190) NOT NULL DEFAULT '',
+          sdi_code VARCHAR(7) NOT NULL DEFAULT '',
+          deployment_mode ENUM('cloud','onprem') NOT NULL DEFAULT 'cloud',
           max_users INT UNSIGNED NOT NULL DEFAULT 10,
           notes TEXT NULL,
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -106,6 +116,91 @@ function migrateHostIqTenantSchema(PDO $pdo): void
             );
             // Tenant già presenti: non bloccare la console
             $pdo->exec('UPDATE companies SET onboarding_completed = 1');
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+
+    // Anagrafica fiscale / legale cliente (fatturazione + future bozze ToS/DPA)
+    $fiscalCols = [
+        'legal_name' => "ALTER TABLE companies ADD COLUMN legal_name VARCHAR(190) NOT NULL DEFAULT '' AFTER billing_email",
+        'vat_number' => "ALTER TABLE companies ADD COLUMN vat_number VARCHAR(32) NOT NULL DEFAULT '' AFTER legal_name",
+        'tax_code' => "ALTER TABLE companies ADD COLUMN tax_code VARCHAR(32) NOT NULL DEFAULT '' AFTER vat_number",
+        'legal_address' => "ALTER TABLE companies ADD COLUMN legal_address VARCHAR(255) NOT NULL DEFAULT '' AFTER tax_code",
+        'legal_city' => "ALTER TABLE companies ADD COLUMN legal_city VARCHAR(120) NOT NULL DEFAULT '' AFTER legal_address",
+        'legal_postal' => "ALTER TABLE companies ADD COLUMN legal_postal VARCHAR(16) NOT NULL DEFAULT '' AFTER legal_city",
+        'legal_country' => "ALTER TABLE companies ADD COLUMN legal_country CHAR(2) NOT NULL DEFAULT 'IT' AFTER legal_postal",
+        'pec_email' => "ALTER TABLE companies ADD COLUMN pec_email VARCHAR(190) NOT NULL DEFAULT '' AFTER legal_country",
+        'sdi_code' => "ALTER TABLE companies ADD COLUMN sdi_code VARCHAR(7) NOT NULL DEFAULT '' AFTER pec_email",
+        'deployment_mode' => "ALTER TABLE companies ADD COLUMN deployment_mode ENUM('cloud','onprem') NOT NULL DEFAULT 'cloud' AFTER sdi_code",
+    ];
+    foreach ($fiscalCols as $col => $sql) {
+        try {
+            $exists = $pdo->query('SHOW COLUMNS FROM companies LIKE ' . $pdo->quote($col))->fetch();
+            if (!$exists) {
+                $pdo->exec($sql);
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
+
+    // Soft alert + grace 7gg: data primo superamento utenti fatturati
+    try {
+        $ovCol = $pdo->query("SHOW COLUMNS FROM companies LIKE 'users_overage_notified'")->fetch();
+        if (!$ovCol) {
+            $pdo->exec(
+                "ALTER TABLE companies
+                 ADD COLUMN users_overage_notified TINYINT(1) NOT NULL DEFAULT 0
+                 AFTER onboarding_completed"
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+    try {
+        $ovSince = $pdo->query("SHOW COLUMNS FROM companies LIKE 'users_overage_since'")->fetch();
+        if (!$ovSince) {
+            $pdo->exec(
+                "ALTER TABLE companies
+                 ADD COLUMN users_overage_since DATETIME NULL
+                 AFTER users_overage_notified"
+            );
+            // Tenant già in overage (flag): avvia grace da ora
+            try {
+                $pdo->exec(
+                    'UPDATE companies SET users_overage_since = NOW()
+                     WHERE users_overage_notified = 1 AND users_overage_since IS NULL'
+                );
+            } catch (Throwable $e) {
+                // ignore
+            }
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+    try {
+        $ovEnf = $pdo->query("SHOW COLUMNS FROM companies LIKE 'users_overage_enforced_notified'")->fetch();
+        if (!$ovEnf) {
+            $pdo->exec(
+                "ALTER TABLE companies
+                 ADD COLUMN users_overage_enforced_notified TINYINT(1) NOT NULL DEFAULT 0
+                 AFTER users_overage_since"
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+
+    // Blocco anagrafiche oltre piano
+    try {
+        $stCol = $pdo->query("SHOW COLUMNS FROM people LIKE 'status'")->fetch();
+        if (!$stCol) {
+            $pdo->exec(
+                "ALTER TABLE people
+                 ADD COLUMN status ENUM('active','blocked') NOT NULL DEFAULT 'active' AFTER category"
+            );
+            $pdo->exec('ALTER TABLE people ADD INDEX idx_people_status (status)');
         }
     } catch (Throwable $e) {
         // ignore

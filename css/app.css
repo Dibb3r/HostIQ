@@ -1497,6 +1497,15 @@ body:has([name=area][value=warehouse]:checked) .when-office { display: none; }
     margin: 8px 0 0;
 }
 .hq-priv legend { padding: 0 6px; font-weight: 700; }
+.hq-fiscal {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin: 12px 0 0;
+    background: transparent;
+}
+.hq-fiscal legend { padding: 0 6px; font-weight: 700; }
+.hq-fiscal > .hq-muted { margin: 0 0 12px; }
 .hq-edit-row td { background: #f7f9f8; }
 @media (max-width: 900px) {
     .hq-stat-grid, .hq-grid, .hq-form-grid { grid-template-columns: 1fr; }

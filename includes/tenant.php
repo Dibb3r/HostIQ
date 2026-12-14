@@ -42,6 +42,51 @@ function hqCompanyBySlug(PDO $pdo, string $slug): ?array
     return $row ?: null;
 }
 
+/**
+ * Anagrafica fiscale/legale del tenant (per fatture e future bozze ToS/DPA).
+ * Campi vuoti = non ancora compilati; legal_name cade sul name commerciale se assente.
+ *
+ * @param array<string,mixed> $co
+ * @return array{
+ *   legal_name:string,vat_number:string,tax_code:string,legal_address:string,
+ *   legal_city:string,legal_postal:string,legal_country:string,pec_email:string,
+ *   sdi_code:string,billing_email:string,deployment_mode:string,complete:bool
+ * }
+ */
+function hqCompanyFiscalParty(array $co): array
+{
+    $legalName = trim((string) ($co['legal_name'] ?? ''));
+    if ($legalName === '') {
+        $legalName = trim((string) ($co['name'] ?? ''));
+    }
+    $vat = strtoupper(preg_replace('/\s+/', '', (string) ($co['vat_number'] ?? '')) ?: '');
+    $address = trim((string) ($co['legal_address'] ?? ''));
+    $city = trim((string) ($co['legal_city'] ?? ''));
+    $mode = (string) ($co['deployment_mode'] ?? 'cloud');
+    if (!in_array($mode, ['cloud', 'onprem'], true)) {
+        $mode = 'cloud';
+    }
+    $party = [
+        'legal_name' => $legalName,
+        'vat_number' => $vat,
+        'tax_code' => strtoupper(preg_replace('/\s+/', '', (string) ($co['tax_code'] ?? '')) ?: ''),
+        'legal_address' => $address,
+        'legal_city' => $city,
+        'legal_postal' => trim((string) ($co['legal_postal'] ?? '')),
+        'legal_country' => strtoupper(substr(trim((string) ($co['legal_country'] ?? 'IT')) ?: 'IT', 0, 2)),
+        'pec_email' => strtolower(trim((string) ($co['pec_email'] ?? ''))),
+        'sdi_code' => strtoupper(trim((string) ($co['sdi_code'] ?? ''))),
+        'billing_email' => strtolower(trim((string) ($co['billing_email'] ?? ''))),
+        'deployment_mode' => $mode,
+        'complete' => false,
+    ];
+    $party['complete'] = $party['legal_name'] !== ''
+        && $party['vat_number'] !== ''
+        && $party['legal_address'] !== ''
+        && $party['legal_city'] !== '';
+    return $party;
+}
+
 function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
 {
     hqEnsureTenantSchema($pdo);
@@ -52,6 +97,16 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
     $status = (string) ($in['status'] ?? 'active');
     $billing = (string) ($in['billing_status'] ?? 'trialing');
     $email = strtolower(trim((string) ($in['billing_email'] ?? '')));
+    $legalName = trim((string) ($in['legal_name'] ?? ''));
+    $vatNumber = strtoupper(preg_replace('/\s+/', '', (string) ($in['vat_number'] ?? '')) ?: '');
+    $taxCode = strtoupper(preg_replace('/\s+/', '', (string) ($in['tax_code'] ?? '')) ?: '');
+    $legalAddress = trim((string) ($in['legal_address'] ?? ''));
+    $legalCity = trim((string) ($in['legal_city'] ?? ''));
+    $legalPostal = trim((string) ($in['legal_postal'] ?? ''));
+    $legalCountry = strtoupper(substr(trim((string) ($in['legal_country'] ?? 'IT')) ?: 'IT', 0, 2));
+    $pecEmail = strtolower(trim((string) ($in['pec_email'] ?? '')));
+    $sdiCode = strtoupper(trim((string) ($in['sdi_code'] ?? '')));
+    $deployment = (string) ($in['deployment_mode'] ?? 'cloud');
     $maxUsers = max(1, (int) ($in['max_users'] ?? 10));
     $billedUsers = max(1, (int) ($in['billed_users'] ?? $maxUsers));
     $notes = trim((string) ($in['notes'] ?? ''));
@@ -64,6 +119,12 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
     }
     if (!preg_match('/^[a-z0-9\-]+$/', $slug)) {
         throw new InvalidArgumentException('Slug non valido (solo a-z, 0-9, -).');
+    }
+    if ($pecEmail !== '' && !filter_var($pecEmail, FILTER_VALIDATE_EMAIL)) {
+        throw new InvalidArgumentException('PEC non valida.');
+    }
+    if ($sdiCode !== '' && !preg_match('/^[A-Z0-9]{6,7}$/', $sdiCode)) {
+        throw new InvalidArgumentException('Codice SDI non valido (6–7 caratteri alfanumerici).');
     }
     if ($planId > 0 && function_exists('hqBillingPlanById')) {
         $bp = hqBillingPlanById($pdo, $planId);
@@ -91,23 +152,41 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
     if (!in_array($billing, ['trialing', 'ok', 'past_due', 'canceled'], true)) {
         $billing = 'trialing';
     }
+    if (!in_array($deployment, ['cloud', 'onprem'], true)) {
+        $deployment = 'cloud';
+    }
+    if (!preg_match('/^[A-Z]{2}$/', $legalCountry)) {
+        $legalCountry = 'IT';
+    }
+    $fiscal = [
+        $legalName, $vatNumber, $taxCode, $legalAddress, $legalCity, $legalPostal,
+        $legalCountry, $pecEmail, $sdiCode, $deployment,
+    ];
     if ($id) {
         $pdo->prepare(
             'UPDATE companies SET slug=?, name=?, plan=?, plan_id=?, status=?, billing_status=?, billing_email=?,
+                legal_name=?, vat_number=?, tax_code=?, legal_address=?, legal_city=?, legal_postal=?,
+                legal_country=?, pec_email=?, sdi_code=?, deployment_mode=?,
                 max_users=?, billed_users=?, notes=? WHERE id=?'
-        )->execute([
-            $slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email,
-            $maxUsers, $billedUsers, $notes !== '' ? $notes : null, $id,
-        ]);
+        )->execute(array_merge(
+            [$slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email],
+            $fiscal,
+            [$maxUsers, $billedUsers, $notes !== '' ? $notes : null, $id]
+        ));
         return $id;
     }
     $pdo->prepare(
-        'INSERT INTO companies (slug, name, plan, plan_id, status, billing_status, billing_email, max_users, billed_users, notes, onboarding_completed)
-         VALUES (?,?,?,?,?,?,?,?,?,?,0)'
-    )->execute([
-        $slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email,
-        $maxUsers, $billedUsers, $notes !== '' ? $notes : null,
-    ]);
+        'INSERT INTO companies (
+            slug, name, plan, plan_id, status, billing_status, billing_email,
+            legal_name, vat_number, tax_code, legal_address, legal_city, legal_postal,
+            legal_country, pec_email, sdi_code, deployment_mode,
+            max_users, billed_users, notes, onboarding_completed
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)'
+    )->execute(array_merge(
+        [$slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email],
+        $fiscal,
+        [$maxUsers, $billedUsers, $notes !== '' ? $notes : null]
+    ));
     return (int) $pdo->lastInsertId();
 }
 
@@ -310,12 +389,21 @@ function hqSavePerson(PDO $pdo, array $in, ?int $id = null): int
         $pdo->prepare(
             'UPDATE people SET company_id=?, full_name=?, company=?, email=?, phone=?, category=? WHERE id=?'
         )->execute([$companyId ?: null, $name, $company, $email, $phone, $cat, $id]);
-        return $id;
+        $savedId = $id;
+    } else {
+        $pdo->prepare(
+            'INSERT INTO people (company_id, full_name, company, email, phone, category) VALUES (?,?,?,?,?,?)'
+        )->execute([$companyId ?: null, $name, $company, $email, $phone, $cat]);
+        $savedId = (int) $pdo->lastInsertId();
     }
-    $pdo->prepare(
-        'INSERT INTO people (company_id, full_name, company, email, phone, category) VALUES (?,?,?,?,?,?)'
-    )->execute([$companyId ?: null, $name, $company, $email, $phone, $cat]);
-    return (int) $pdo->lastInsertId();
+    if ($companyId > 0 && function_exists('hqNotifyUsersOverageIfNeeded')) {
+        try {
+            hqNotifyUsersOverageIfNeeded($pdo, $companyId);
+        } catch (Throwable $e) {
+            // soft alert: non fallire il salvataggio
+        }
+    }
+    return $savedId;
 }
 
 function hqPersonCategoryLabel(string $cat): string

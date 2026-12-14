@@ -6,13 +6,15 @@ require_once dirname(__DIR__) . '/db_connect.php';
 require_once __DIR__ . '/_common.php';
 
 $p = legalPlaceholders();
+$c = legalCustomerParty();
 legalPageStart('Termini di servizio SaaS (bozza)', 'termini.php');
 ?>
 <p class="lead">
     Bozza di condizioni generali per l’uso del servizio cloud
     <strong><?php echo e($p['product']); ?></strong>
     offerto da <strong><?php echo e($p['licensor_brand']); ?></strong>
-    (<?php echo e($p['legal_name']); ?>).
+    (<?php echo e($p['legal_name']); ?>)
+    <?php if ($c): ?> a <strong><?php echo e($c['label']); ?></strong><?php endif; ?>.
     Testo modello: non firmare né pubblicare come definitivo senza validazione legale.
 </p>
 
@@ -24,7 +26,7 @@ legalPageStart('Termini di servizio SaaS (bozza)', 'termini.php');
 </p>
 <ul>
     <li><strong>Fornitore:</strong> <?php echo e($p['legal_name']); ?> (marchio <?php echo e($p['licensor_brand']); ?>), <?php echo e($p['vat']); ?>, <?php echo e($p['address']); ?>.</li>
-    <li><strong>Cliente:</strong> l’entità giuridica titolare dell’account tenant HostIQ.</li>
+    <li><strong>Cliente:</strong> <?php echo e(legalCustomerLabel($c)); ?>.</li>
     <li><strong>Utenti:</strong> persone autorizzate dal Cliente ad accedere al tenant.</li>
 </ul>
 
@@ -122,8 +124,10 @@ legalPageStart('Termini di servizio SaaS (bozza)', 'termini.php');
 
 <h2>13. Contatti</h2>
 <p>
-    Per questioni contrattuali e privacy: <?php echo e($p['privacy_email']); ?><br>
-    Sede: <?php echo e($p['address']); ?>
+    Fornitore: <?php echo e($p['legal_name']); ?> (<?php echo e($p['legal_rep']); ?>)<br>
+    Per questioni contrattuali e privacy: <?php echo e($p['privacy_email']); ?> · tel. <?php echo e($p['phone']); ?><br>
+    PEC: <?php echo e($p['pec_email']); ?><br>
+    Sede: <?php echo e($p['address']); ?> · P.IVA/C.F. <?php echo e($p['vat']); ?> · REA <?php echo e($p['rea']); ?>
 </p>
 
 <p class="legal-note">

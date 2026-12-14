@@ -6,10 +6,16 @@ require_once dirname(__DIR__) . '/db_connect.php';
 require_once __DIR__ . '/_common.php';
 
 $p = legalPlaceholders();
+$c = legalCustomerParty();
 legalPageStart('Data Processing Agreement — GDPR art. 28 (bozza)', 'dpa.php');
 ?>
 <p class="lead">
-    Bozza di accordo sul trattamento dei dati personali tra il Cliente (Titolare)
+    Bozza di accordo sul trattamento dei dati personali tra
+    <?php if ($c): ?>
+        <strong><?php echo e($c['label']); ?></strong> (Titolare)
+    <?php else: ?>
+        il Cliente (Titolare)
+    <?php endif; ?>
     e <?php echo e($p['legal_name']); ?> / <?php echo e($p['licensor_brand']); ?> (Responsabile)
     per il servizio <strong><?php echo e($p['product']); ?></strong>,
     ai sensi dell’articolo 28 del Regolamento (UE) 2016/679 (GDPR).
@@ -18,7 +24,7 @@ legalPageStart('Data Processing Agreement — GDPR art. 28 (bozza)', 'dpa.php');
 
 <h2>1. Ruoli</h2>
 <ul>
-    <li><strong>Titolare del trattamento:</strong> il Cliente (azienda tenant HostIQ), che determina finalità e mezzi del trattamento dei dati caricati nel proprio ambiente.</li>
+    <li><strong>Titolare del trattamento:</strong> <?php echo e(legalCustomerLabel($c)); ?>, che determina finalità e mezzi del trattamento dei dati caricati nel proprio ambiente.</li>
     <li><strong>Responsabile del trattamento:</strong> <?php echo e($p['legal_name']); ?> (<?php echo e($p['vat']); ?>), con sede in <?php echo e($p['address']); ?>, che tratta tali dati solo per erogare HostIQ secondo le istruzioni documentate del Titolare.</li>
 </ul>
 <p>
@@ -125,9 +131,11 @@ legalPageStart('Data Processing Agreement — GDPR art. 28 (bozza)', 'dpa.php');
 
 <h2>10. Contatti</h2>
 <p>
-    Privacy / richieste art. 28: <?php echo e($p['privacy_email']); ?><br>
+    Responsabile: <?php echo e($p['legal_name']); ?> (<?php echo e($p['legal_rep']); ?>)<br>
+    Privacy / richieste art. 28: <?php echo e($p['privacy_email']); ?> · tel. <?php echo e($p['phone']); ?><br>
+    PEC: <?php echo e($p['pec_email']); ?><br>
     DPO / referente: <?php echo e($p['dpo_contact']); ?><br>
-    Sede: <?php echo e($p['address']); ?>
+    Sede: <?php echo e($p['address']); ?> · P.IVA/C.F. <?php echo e($p['vat']); ?>
 </p>
 
 <h2>11. Legge e rinvio</h2>

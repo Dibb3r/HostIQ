@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 /**
- * Placeholder societari / hosting UE — da sostituire prima della validazione legale.
- * Non sono dati verificati: restano marcati come bozza.
+ * Anagrafica Fornitore (Core-One Srl) + campi ancora aperti (hosting, foro, DPO formale).
+ * I documenti restano bozza non vincolante finché validati da un avvocato.
  *
  * @return array{
  *   product:string,
@@ -12,7 +12,12 @@ declare(strict_types=1);
  *   legal_name:string,
  *   vat:string,
  *   address:string,
+ *   legal_rep:string,
+ *   phone:string,
  *   privacy_email:string,
+ *   pec_email:string,
+ *   rea:string,
+ *   share_capital:string,
  *   dpo_contact:string,
  *   hosting_provider:string,
  *   hosting_region:string,
@@ -27,23 +32,97 @@ function legalPlaceholders(): array
     return [
         'product' => 'HostIQ',
         'licensor_brand' => 'Core-One',
-        'legal_name' => '[RAGIONE SOCIALE — DA COMPILARE]',
-        'vat' => '[P.IVA / CF — DA COMPILARE]',
-        'address' => '[SEDE LEGALE NELL’UE — DA COMPILARE]',
-        'privacy_email' => '[EMAIL PRIVACY — DA COMPILARE]',
-        'dpo_contact' => '[CONTATTO DPO / REFERENTE PRIVACY — DA COMPILARE, SE NOMINATO]',
-        'hosting_provider' => '[FORNITORE HOSTING UE — DA COMPILARE]',
-        'hosting_region' => '[REGIONE / PAESE UE DI TRATTAMENTO — DA COMPILARE]',
+        'legal_name' => 'Core-One Srl',
+        'vat' => '18443011004',
+        'address' => 'Via Umberto Calosso, 18 – 00155 Roma (RM)',
+        'legal_rep' => 'Giuseppe Di Berardino — Amministratore Unico',
+        'phone' => '+39 345 2320563',
+        'privacy_email' => 'giuseppe.db@core-one.eu',
+        'pec_email' => 'coreone@legalmail.it',
+        'rea' => 'RM - 1784845',
+        'share_capital' => '€ 10.000,00 i.v.',
+        'dpo_contact' => '[DPO formale — DA COMPILARE SE NOMINATO; referente attuale: Giuseppe Di Berardino]',
+        'hosting_provider' => 'Hetzner',
+        'hosting_region' => 'Germania (UE)',
         'governing_law' => 'Italia',
-        'court' => '[FORO COMPETENTE — DA COMPILARE]',
+        'court' => 'Roma',
         'draft_version' => '0.1-bozza',
         'draft_date' => '2026-12-14',
     ];
 }
 
+/**
+ * Anagrafica Cliente (tenant) se c’è un contesto azienda:
+ * working company in sessione, oppure ?company_id= per preview platform.
+ *
+ * @return array{
+ *   commercial_name:string,legal_name:string,vat_number:string,tax_code:string,
+ *   legal_address:string,legal_city:string,legal_postal:string,legal_country:string,
+ *   pec_email:string,sdi_code:string,billing_email:string,deployment_mode:string,
+ *   complete:bool,address_line:string,label:string
+ * }|null
+ */
+function legalCustomerParty(): ?array
+{
+    global $pdo;
+    if (!$pdo instanceof PDO || !function_exists('hqCompanyFiscalParty')) {
+        return null;
+    }
+
+    $co = null;
+    $qid = (int) ($_GET['company_id'] ?? 0);
+    $user = function_exists('accUser') ? accUser() : null;
+    if ($qid > 0 && function_exists('accIsPlatform') && $user && accIsPlatform($user) && function_exists('hqCompanyById')) {
+        $co = hqCompanyById($pdo, $qid);
+    }
+    if (!$co && function_exists('accWorkingCompany')) {
+        $co = accWorkingCompany($pdo);
+    }
+    if (!$co || !is_array($co)) {
+        return null;
+    }
+
+    $f = hqCompanyFiscalParty($co);
+    $parts = array_filter([
+        $f['legal_address'],
+        trim($f['legal_postal'] . ' ' . $f['legal_city']),
+        $f['legal_country'] !== '' ? $f['legal_country'] : null,
+    ], static fn($x) => is_string($x) && trim($x) !== '');
+    $addressLine = implode(', ', $parts);
+    $label = $f['legal_name'] !== ''
+        ? $f['legal_name']
+        : trim((string) ($co['name'] ?? 'Cliente'));
+
+    return array_merge($f, [
+        'commercial_name' => trim((string) ($co['name'] ?? '')),
+        'slug' => trim((string) ($co['slug'] ?? '')),
+        'address_line' => $addressLine,
+        'label' => $label,
+    ]);
+}
+
+function legalCustomerLabel(?array $c): string
+{
+    if (!$c) {
+        return 'l’entità giuridica titolare dell’account tenant HostIQ';
+    }
+    $bits = [$c['label']];
+    if ($c['vat_number'] !== '') {
+        $bits[] = 'P.IVA ' . $c['vat_number'];
+    }
+    if ($c['tax_code'] !== '' && $c['tax_code'] !== $c['vat_number']) {
+        $bits[] = 'CF ' . $c['tax_code'];
+    }
+    if ($c['address_line'] !== '') {
+        $bits[] = $c['address_line'];
+    }
+    return implode(', ', $bits);
+}
+
 function legalDraftBanner(): void
 {
     $p = legalPlaceholders();
+    $c = legalCustomerParty();
     ?>
     <aside class="legal-draft-banner" role="note">
         <strong>Bozza non vincolante</strong>
@@ -52,6 +131,12 @@ function legalDraftBanner(): void
             <?php echo e($p['draft_date']); ?>).
             Non costituisce consulenza legale né testo contrattuale definitivo.
             Va revisionato e validato da un avvocato prima di qualsiasi uso commerciale o accettazione da parte dei clienti.
+            <?php if ($c): ?>
+                <br>Cliente in contesto: <strong><?php echo e($c['label']); ?></strong>
+                <?php if ($c['deployment_mode'] === 'onprem'): ?>
+                    · modalità <strong>on-premises</strong> (queste bozze SaaS potrebbero non applicare così com’è).
+                <?php endif; ?>
+            <?php endif; ?>
         </p>
     </aside>
     <?php
@@ -68,6 +153,11 @@ function legalPageStart(string $title, string $active): void
         'termini.php' => 'Termini di servizio',
         'dpa.php' => 'DPA (GDPR art. 28)',
     ];
+    $qs = '';
+    $qid = (int) ($_GET['company_id'] ?? 0);
+    if ($qid > 0) {
+        $qs = '?company_id=' . $qid;
+    }
     ?>
 <!DOCTYPE html>
 <html lang="it">
@@ -85,7 +175,7 @@ function legalPageStart(string $title, string $active): void
 <a class="skip" href="#contenuto">Vai al contenuto</a>
 <header class="legal-top">
     <div class="legal-top-inner">
-        <a class="brand" href="<?php echo e(accAppUrl('legal/index.php')); ?>">
+        <a class="brand" href="<?php echo e(accAppUrl('legal/index.php' . $qs)); ?>">
             <?php echo accBrandMarkHtml($pdo); ?>
             <span>
                 <strong><?php echo e($product); ?></strong>
@@ -94,7 +184,7 @@ function legalPageStart(string $title, string $active): void
         </a>
         <nav class="legal-nav" aria-label="Documenti legali">
             <?php foreach ($nav as $href => $label): ?>
-                <a class="<?php echo $active === $href ? 'is-on' : ''; ?>" href="<?php echo e(accAppUrl('legal/' . $href)); ?>"><?php echo e($label); ?></a>
+                <a class="<?php echo $active === $href ? 'is-on' : ''; ?>" href="<?php echo e(accAppUrl('legal/' . $href . $qs)); ?>"><?php echo e($label); ?></a>
             <?php endforeach; ?>
         </nav>
     </div>
@@ -109,18 +199,33 @@ function legalPageStart(string $title, string $active): void
 function legalPageEnd(): void
 {
     $p = legalPlaceholders();
+    $c = legalCustomerParty();
     $user = accUser();
     ?>
         <footer class="legal-doc-foot">
             <p>
-                Titolare / Fornitore (bozza):
+                Fornitore / Responsabile (bozza):
                 <strong><?php echo e($p['legal_name']); ?></strong>
-                (marchio commerciale <?php echo e($p['licensor_brand']); ?>).
-                Prodotto: <?php echo e($p['product']); ?>.
+                — P.IVA/C.F. <?php echo e($p['vat']); ?>,
+                <?php echo e($p['address']); ?>
+                (marchio <?php echo e($p['licensor_brand']); ?> · prodotto <?php echo e($p['product']); ?>).
             </p>
+            <?php if ($c): ?>
+                <p>
+                    Cliente / Titolare (dal tenant):
+                    <strong><?php echo e($c['label']); ?></strong>
+                    <?php if ($c['vat_number'] !== ''): ?> · P.IVA <?php echo e($c['vat_number']); ?><?php endif; ?>
+                    <?php if ($c['address_line'] !== ''): ?> · <?php echo e($c['address_line']); ?><?php endif; ?>
+                </p>
+            <?php else: ?>
+                <p class="muted">
+                    Nessun tenant in contesto: apri l’ambiente cliente oppure usa
+                    <code>?company_id=…</code> da account platform per anteprima compilata.
+                </p>
+            <?php endif; ?>
             <p class="muted">
-                Placeholder aperti: sede, P.IVA, email privacy, DPO, hosting UE, foro.
-                Nessun timestamp di accettazione su <code>companies</code> (schema non presente).
+                Anagrafica Fornitore: Core-One Srl (bozza). Ancora aperti: DPO formale.
+                Nessun timestamp di accettazione su <code>companies</code>.
             </p>
         </footer>
     </article>
@@ -131,7 +236,7 @@ function legalPageEnd(): void
             <a href="<?php echo e(accAppUrl('login.php')); ?>">Torna al login</a>
         <?php endif; ?>
         ·
-        <a href="<?php echo e(accAppUrl('legal/index.php')); ?>">Indice legale</a>
+        <a href="<?php echo e(accAppUrl('legal/index.php' . (((int) ($_GET['company_id'] ?? 0)) > 0 ? '?company_id=' . (int) $_GET['company_id'] : ''))); ?>">Indice legale</a>
     </p>
 </main>
 </body>

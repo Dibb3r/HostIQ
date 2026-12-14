@@ -93,12 +93,52 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                 </select>
             </label>
             <label>Email billing
-                <input name="billing_email" type="email" maxlength="190" value="<?php echo e((string) ($edit['billing_email'] ?? '')); ?>">
+                <input name="billing_email" type="email" maxlength="190" value="<?php echo e((string) ($edit['billing_email'] ?? '')); ?>" placeholder="Opzionale">
             </label>
             <label>Max utenti
                 <input name="max_users" type="number" min="1" max="500" value="<?php echo e((string) ($edit['max_users'] ?? 10)); ?>">
             </label>
+            <label>Modalità
+                <select name="deployment_mode">
+                    <?php foreach (['cloud' => 'Cloud (SaaS)', 'onprem' => 'On-premises'] as $dm => $dl): ?>
+                        <option value="<?php echo e($dm); ?>" <?php echo (($edit['deployment_mode'] ?? 'cloud') === $dm) ? 'selected' : ''; ?>><?php echo e($dl); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
         </div>
+        <fieldset class="hq-fiscal">
+            <legend>Anagrafica fiscale / legale</legend>
+            <p class="hq-muted">Per fatturazione e (in seguito) documenti ToS/DPA intestati al cliente. Campi obbligatori solo in sede di fattura/contratto, non alla sola creazione trial.</p>
+            <div class="hq-form-grid">
+                <label>Ragione sociale
+                    <input name="legal_name" maxlength="190" value="<?php echo e((string) ($edit['legal_name'] ?? '')); ?>" placeholder="Se vuoto usa il nome commerciale">
+                </label>
+                <label>P.IVA
+                    <input name="vat_number" maxlength="32" value="<?php echo e((string) ($edit['vat_number'] ?? '')); ?>" placeholder="Opzionale" spellcheck="false" autocomplete="off">
+                </label>
+                <label>Codice fiscale
+                    <input name="tax_code" maxlength="32" value="<?php echo e((string) ($edit['tax_code'] ?? '')); ?>" placeholder="Opzionale" spellcheck="false" autocomplete="off">
+                </label>
+                <label>Sede legale
+                    <input name="legal_address" maxlength="255" value="<?php echo e((string) ($edit['legal_address'] ?? '')); ?>" placeholder="Via e numero">
+                </label>
+                <label>Città
+                    <input name="legal_city" maxlength="120" value="<?php echo e((string) ($edit['legal_city'] ?? '')); ?>" placeholder="Opzionale">
+                </label>
+                <label>CAP
+                    <input name="legal_postal" maxlength="16" value="<?php echo e((string) ($edit['legal_postal'] ?? '')); ?>" placeholder="Opzionale">
+                </label>
+                <label>Paese (ISO)
+                    <input name="legal_country" maxlength="2" value="<?php echo e((string) ($edit['legal_country'] ?? 'IT')); ?>" placeholder="IT" spellcheck="false">
+                </label>
+                <label>PEC
+                    <input name="pec_email" type="email" maxlength="190" value="<?php echo e((string) ($edit['pec_email'] ?? '')); ?>" placeholder="Opzionale">
+                </label>
+                <label>Codice SDI
+                    <input name="sdi_code" maxlength="7" value="<?php echo e((string) ($edit['sdi_code'] ?? '')); ?>" placeholder="Opzionale" spellcheck="false" autocomplete="off">
+                </label>
+            </div>
+        </fieldset>
         <label>Note interne
             <textarea name="notes" rows="2"><?php echo e((string) ($edit['notes'] ?? '')); ?></textarea>
         </label>
@@ -113,19 +153,24 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
     <header class="hq-panel-head"><div><h2>Aziende</h2></div></header>
     <div class="hq-table-wrap">
         <table class="hq-table">
-            <thead><tr><th>Nome</th><th>Piano</th><th>Stato</th><th>Billing</th><th></th></tr></thead>
+            <thead><tr><th>Nome</th><th>Piano</th><th>Modo</th><th>Stato</th><th>Billing</th><th>Fiscale</th><th></th></tr></thead>
             <tbody>
-            <?php foreach ($companies as $c): ?>
+            <?php foreach ($companies as $c):
+                $fiscal = hqCompanyFiscalParty($c);
+                ?>
                 <tr>
                     <td>
                         <strong><?php echo e((string) $c['name']); ?></strong>
                         <div class="hq-muted"><?php echo e((string) $c['slug']); ?><?php echo (int) $c['id'] === $activeId ? ' · attiva in sessione' : ''; ?></div>
                     </td>
                     <td><?php echo e((string) $c['plan']); ?></td>
+                    <td><?php echo e($fiscal['deployment_mode'] === 'onprem' ? 'on-prem' : 'cloud'); ?></td>
                     <td><?php echo e((string) $c['status']); ?></td>
                     <td><?php echo e((string) $c['billing_status']); ?></td>
+                    <td><?php echo $fiscal['complete'] ? e($fiscal['vat_number']) : 'incompleta'; ?></td>
                     <td class="btn-row">
                         <a class="btn" href="<?php echo e(accAppUrl('platform/tenants.php?edit=' . (int) $c['id'])); ?>">Modifica</a>
+                        <a class="btn" href="<?php echo e(accAppUrl('legal/index.php?company_id=' . (int) $c['id'])); ?>">Anteprima legale</a>
                         <form method="post">
                             <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                             <input type="hidden" name="action" value="switch">
