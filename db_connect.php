@@ -21,6 +21,7 @@ require_once __DIR__ . '/includes/tenant_schema.php';
 require_once __DIR__ . '/includes/billing.php';
 require_once __DIR__ . '/includes/tenant.php';
 require_once __DIR__ . '/includes/partners.php';
+require_once __DIR__ . '/includes/platform_mail.php';
 require_once __DIR__ . '/includes/password_policy.php';
 require_once __DIR__ . '/includes/usage_alerts.php';
 require_once __DIR__ . '/includes/onboarding.php';

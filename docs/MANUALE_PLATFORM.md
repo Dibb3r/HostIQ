@@ -25,6 +25,19 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 | Utenti | `platform/users.php` | Account platform e responsabili; password policy / reinvio credenziali |
 | Piani e listino | `platform/plans.php` | €/utente, antenna, badge, minimi |
 | Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti |
+| **Posta Core-One** | `platform/mail.php` | **Tua** email notifiche (`support@…`) + SMTP invio (Aruba). Non è la posta del cliente. |
+
+---
+
+## 2b. Posta Core-One (parti da qui)
+
+1. Apri **Posta Core-One** (`platform/mail.php`) — **senza** entrare in un tenant.  
+2. Sezione **Dove ricevo le notifiche**: `support@core-one.eu` → Salva.  
+3. Sezione **SMTP**: Aruba (`smtps.aruba.it` / 465 / ssl) con la stessa casella → Verifica → Attiva.  
+4. **Salva e invia prova a me** → leggi la mail in Webmail Aruba.  
+
+Da lì HostIQ ti avvisa su preventivi HW, alert piano, ecc.  
+La **ricezione** resta su Aruba/Outlook: HostIQ non ha inbox.
 
 ---
 

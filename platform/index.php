@@ -50,6 +50,10 @@ accLayoutStart('Platform Core-One', 'platform/index.php');
         <h3>Vendite indirette</h3>
         <p>Partner/rivenditori: anagrafica, margine, clienti collegati e brand nelle informative.</p>
     </a>
+    <a class="hq-card" href="<?php echo e(accAppUrl('platform/mail.php')); ?>">
+        <h3>Posta Core-One</h3>
+        <p>La tua casella notifiche (es. support@) e SMTP per scadenze, rinnovi, alert tenant.</p>
+    </a>
 </section>
 <p class="hint">Questa area è solo SaaS. Per totem, sale e chiavi Entra: Tenant → «Apri ambiente cliente».</p>
 

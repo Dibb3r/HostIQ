@@ -29,6 +29,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 throw new InvalidArgumentException((string) ($result['error'] ?? 'Richiesta non inviata.'));
             }
             $q = $result['quote'] ?? [];
+            if (function_exists('hqPlatformNotify')) {
+                $cname = (string) ($company['name'] ?? 'Tenant');
+                $bits = [];
+                if ($antennas > 0) {
+                    $bits[] = $antennas . ' antenne';
+                }
+                if ($badges > 0) {
+                    $bits[] = $badges . ' badge';
+                }
+                $detail = $bits ? implode(', ', $bits) : 'hardware';
+                $stima = hqBillingFormatEur((int) ($q['total_cents'] ?? 0));
+                hqPlatformNotify(
+                    $pdo,
+                    'HostIQ · richiesta preventivo HW — ' . $cname,
+                    "Il cliente {$cname} ha richiesto un preventivo hardware ({$detail}).\nStima listino: {$stima}.\nNota: {$note}\nApri Platform → Pagamenti e rinnovi.",
+                    '<p>Il cliente <strong>' . e($cname) . '</strong> ha richiesto un preventivo hardware.</p>'
+                    . '<p><strong>' . e($detail) . '</strong> · stima listino ' . e($stima) . '</p>'
+                    . ($note !== '' ? '<p>Nota: ' . e($note) . '</p>' : '')
+                    . '<p>Apri <em>Platform → Pagamenti e rinnovi</em> per emettere il preventivo.</p>',
+                    'Richiesta preventivo hardware'
+                );
+            }
             accFlash(
                 'Richiesta inviata a Core-One. Stima listino '
                 . hqBillingFormatEur((int) ($q['total_cents'] ?? 0))

@@ -398,6 +398,15 @@ function hqNotifyUsersOverageIfNeeded(PDO $pdo, int $companyId): array
             'Superamento utenti piano',
             $htmlBody
         );
+        if (function_exists('hqPlatformNotify')) {
+            hqPlatformNotify(
+                $pdo,
+                'HostIQ · alert piano — ' . $companyName,
+                $text,
+                $htmlBody . '<p><em>Copia operativa Core-One (oltre alle mail al cliente).</em></p>',
+                'Alert superamento piano'
+            );
+        }
         $base['notified'] = true;
 
         if (function_exists('accAudit')) {

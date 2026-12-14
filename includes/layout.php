@@ -43,6 +43,7 @@ function accLayoutStart(string $title, string $active): void
             'platform/users.php' => ['Utenti', 'users'],
             'platform/plans.php' => ['Piani e listino', 'settings'],
             'platform/billing.php' => ['Pagamenti e rinnovi', 'clock'],
+            'platform/mail.php' => ['Posta Core-One', 'settings'],
         ];
     } elseif ($partnerHome) {
         $nav = [

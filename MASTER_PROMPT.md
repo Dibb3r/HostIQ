@@ -153,6 +153,7 @@ Cliente: `admin/quotes.php` → `requested` / `quoted` / `paid`.
 | Privacy / audit / export | Ack, retention, anonymize, audit_log, CSV |
 | Onboarding | Wizard company_admin |
 | Partner | Vendite indirette + brand legale canale |
+| Posta Platform | `platform/mail.php` — email notifiche Core-One + SMTP; `hqPlatformNotify()` |
 | On-prem doc | `docs/ONPREM.md` |
 | Manuali | Platform, company_admin, partner |
 | Security doc | `docs/SECURITY.md` (hardening + ambito pentest) |
