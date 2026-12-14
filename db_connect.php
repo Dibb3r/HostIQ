@@ -20,6 +20,7 @@ require_once __DIR__ . '/includes/rooms.php';
 require_once __DIR__ . '/includes/tenant_schema.php';
 require_once __DIR__ . '/includes/billing.php';
 require_once __DIR__ . '/includes/tenant.php';
+require_once __DIR__ . '/includes/usage_alerts.php';
 require_once __DIR__ . '/includes/onboarding.php';
 require_once __DIR__ . '/includes/qr.php';
 require_once __DIR__ . '/includes/mailer.php';

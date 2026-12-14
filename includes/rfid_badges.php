@@ -282,6 +282,12 @@ function accRfidSyncDigitalBadge(PDO $pdo, int $rfidId): void
         default => 'consultant',
     };
     $personId = accSavePerson($pdo, $name !== '' ? $name : $code, $company, $email, '', $personCategory);
+    if (function_exists('hqRefuseIfPersonBlocked')) {
+        $blockedMsg = hqRefuseIfPersonBlocked($pdo, $personId);
+        if ($blockedMsg !== null) {
+            return;
+        }
+    }
     $token = accToken();
     $pdo->prepare(
         "INSERT INTO badges (code, token, category, person_id, status, host_name, host_email, host_phone)

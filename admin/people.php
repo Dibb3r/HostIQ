@@ -36,11 +36,43 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             'full_name' => trim((string) ($_POST['full_name'] ?? '')),
             'category' => (string) ($_POST['category'] ?? ''),
         ]);
-        accFlash($id ? 'Persona aggiornata.' : 'Persona creata.');
+        $msg = $id ? 'Persona aggiornata.' : 'Persona creata.';
+        $cid = (int) ($_POST['company_id'] ?? 0);
+        if ($cid > 0 && function_exists('hqNotifyUsersOverageIfNeeded')) {
+            // Re-legge esito (già eseguito in hqSavePerson; qui solo messaggio UI).
+            $ov = [
+                'count' => function_exists('hqPeopleBillableCount') ? hqPeopleBillableCount($pdo, $cid) : 0,
+                'active' => function_exists('hqPeopleBillableCount') ? hqPeopleBillableCount($pdo, $cid, true) : 0,
+                'limit' => function_exists('hqCompanyBilledUserLimit') ? hqCompanyBilledUserLimit($pdo, $cid) : 0,
+            ];
+            $lim = (int) $ov['limit'];
+            $n = (int) $ov['count'];
+            $grace = function_exists('hqUsersOverageGraceDays') ? hqUsersOverageGraceDays() : 7;
+            if ($lim > 0 && $n > $lim) {
+                $msg .= ' Attenzione: ' . $n . ' anagrafiche billabili oltre i ' . $lim
+                    . ' utenti del piano. Senza regolarizzazione, dopo ' . $grace
+                    . ' giorni le utenze più recenti in eccesso vengono bloccate.';
+            }
+            if (function_exists('hqRefuseIfPersonBlocked')) {
+                $blockedMsg = hqRefuseIfPersonBlocked($pdo, $savedId);
+                if ($blockedMsg !== null) {
+                    $msg .= ' Questa anagrafica risulta bloccata per superamento piano.';
+                }
+            }
+        }
+        accFlash($msg);
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
     }
     accRedirect('admin/people.php');
+}
+
+if ($companyId > 0 && function_exists('hqNotifyUsersOverageIfNeeded')) {
+    try {
+        hqNotifyUsersOverageIfNeeded($pdo, $companyId);
+    } catch (Throwable $e) {
+        // ignore
+    }
 }
 
 $filter = (string) ($_GET['cat'] ?? '');
@@ -48,6 +80,35 @@ if (!in_array($filter, ['', 'employee', 'supplier', 'client', 'consultant', 'vis
     $filter = '';
 }
 $people = hqPeople($pdo, $companyId, $filter);
+$overageBanner = null;
+if ($companyId > 0 && function_exists('hqPeopleBillableCount') && function_exists('hqCompanyBilledUserLimit')) {
+    $ovCount = hqPeopleBillableCount($pdo, $companyId);
+    $ovActive = hqPeopleBillableCount($pdo, $companyId, true);
+    $ovLimit = hqCompanyBilledUserLimit($pdo, $companyId);
+    if ($ovLimit > 0 && $ovCount > $ovLimit) {
+        $co = hqCompanyById($pdo, $companyId);
+        $since = (string) ($co['users_overage_since'] ?? '');
+        $daysOver = 0;
+        if ($since !== '') {
+            try {
+                $sinceDt = new DateTimeImmutable($since, accTimezone());
+                $daysOver = (int) $sinceDt->diff(new DateTimeImmutable(accNow(), accTimezone()))->days;
+            } catch (Throwable $e) {
+                $daysOver = 0;
+            }
+        }
+        $grace = hqUsersOverageGraceDays();
+        $blockedN = max(0, $ovCount - $ovActive);
+        if ($daysOver >= $grace) {
+            $overageBanner = 'Piano superato: ' . $ovCount . ' anagrafiche su ' . $ovLimit
+                . ' utenti. Bloccate ' . $blockedN . ' utenze più recenti. Regolarizzare per sbloccare.';
+        } else {
+            $left = max(0, $grace - $daysOver);
+            $overageBanner = 'Piano superato: ' . $ovCount . ' anagrafiche su ' . $ovLimit
+                . ' utenti. Tra ' . $left . ' giorni le utenze più recenti in eccesso verranno bloccate.';
+        }
+    }
+}
 $editId = (int) ($_GET['edit'] ?? 0);
 $edit = null;
 foreach ($people as $p) {
@@ -65,11 +126,17 @@ if ($editId > 0 && !$edit) {
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Anagrafiche', 'admin/people.php');
 ?>
+<?php if ($overageBanner): ?>
+    <p class="note" role="status"><?php echo e($overageBanner); ?></p>
+<?php endif; ?>
 <section class="hq-panel">
     <header class="hq-panel-head">
         <div>
             <h2><?php echo $edit ? 'Modifica persona' : 'Nuova persona'; ?></h2>
             <p>Dipendenti, fornitori, clienti e ospiti dell’azienda attiva.</p>
+            <?php if ($edit && (($edit['status'] ?? 'active') === 'blocked')): ?>
+                <p class="note">Questa anagrafica è bloccata per superamento piano: non può fare check-in/badge finché non si regolarizza.</p>
+            <?php endif; ?>
         </div>
     </header>
     <form class="stack" method="post">
@@ -137,12 +204,20 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
     <?php else: ?>
         <div class="hq-table-wrap">
             <table class="hq-table">
-                <thead><tr><th>Nome</th><th>Tipo</th><th>Ente</th><th>Contatti</th><th></th></tr></thead>
+                <thead><tr><th>Nome</th><th>Tipo</th><th>Stato</th><th>Ente</th><th>Contatti</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($people as $p): ?>
+                    <?php $isBlocked = (($p['status'] ?? 'active') === 'blocked'); ?>
                     <tr>
                         <td><strong><?php echo e((string) $p['full_name']); ?></strong></td>
                         <td><span class="hq-chip"><?php echo e(hqPersonCategoryLabel((string) $p['category'])); ?></span></td>
+                        <td>
+                            <?php if ($isBlocked): ?>
+                                <span class="hq-chip">Bloccata (piano)</span>
+                            <?php else: ?>
+                                <span class="hq-muted">Attiva</span>
+                            <?php endif; ?>
+                        </td>
                         <td><?php echo e((string) ($p['company'] ?: '—')); ?></td>
                         <td>
                             <?php echo e((string) ($p['email'] ?: '—')); ?>

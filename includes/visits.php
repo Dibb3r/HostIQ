@@ -351,12 +351,29 @@ function accSavePerson(PDO $pdo, string $name, string $company, string $email, s
         $pdo->prepare(
             'UPDATE people SET company_id = COALESCE(company_id, ?), full_name = ?, company = ?, email = ?, phone = ?, category = ? WHERE id = ?'
         )->execute([$companyId > 0 ? $companyId : null, $name, $company, $email, $phone, $category, (int) $existing['id']]);
-        return (int) $existing['id'];
+        $savedId = (int) $existing['id'];
+        $cid = (int) ($existing['company_id'] ?? 0) ?: $companyId;
+    } else {
+        $pdo->prepare(
+            'INSERT INTO people (company_id, full_name, company, email, phone, category) VALUES (?, ?, ?, ?, ?, ?)'
+        )->execute([$companyId > 0 ? $companyId : null, $name, $company, $email, $phone, $category]);
+        $savedId = (int) $pdo->lastInsertId();
+        $cid = $companyId;
     }
-    $pdo->prepare(
-        'INSERT INTO people (company_id, full_name, company, email, phone, category) VALUES (?, ?, ?, ?, ?, ?)'
-    )->execute([$companyId > 0 ? $companyId : null, $name, $company, $email, $phone, $category]);
-    return (int) $pdo->lastInsertId();
+    // Soft alert solo per categorie billabili (non visitatori kiosk).
+    if (
+        $cid > 0
+        && function_exists('hqPeopleBillableCategories')
+        && in_array($category, hqPeopleBillableCategories(), true)
+        && function_exists('hqNotifyUsersOverageIfNeeded')
+    ) {
+        try {
+            hqNotifyUsersOverageIfNeeded($pdo, $cid);
+        } catch (Throwable $e) {
+            // soft alert: non fallire il salvataggio
+        }
+    }
+    return $savedId;
 }
 
 function accNextBadgeCode(PDO $pdo, string $category): string
@@ -644,6 +661,12 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
     }
 
     $personId = accSavePerson($pdo, $name, $company, $email, $phone, $category);
+    if (function_exists('hqRefuseIfPersonBlocked')) {
+        $blockedMsg = hqRefuseIfPersonBlocked($pdo, $personId);
+        if ($blockedMsg !== null) {
+            return ['ok' => false, 'error' => $blockedMsg];
+        }
+    }
     $open = accOpenVisitForPerson($pdo, $personId);
     if ($open && !$isRelocate) {
         return ['ok' => false, 'error' => 'Questa persona risulta già in sede.', 'visit' => $open];
@@ -814,6 +837,12 @@ function accCheckInInvite(PDO $pdo, array $visit, ?array $gate, array $in): arra
         $category = 'consultant';
     }
     $personId = accSavePerson($pdo, $name, $company, $email, $phone !== '' ? $phone : (string) ($visit['visitor_phone'] ?? ''), $category);
+    if (function_exists('hqRefuseIfPersonBlocked')) {
+        $blockedMsg = hqRefuseIfPersonBlocked($pdo, $personId);
+        if ($blockedMsg !== null) {
+            return ['ok' => false, 'error' => $blockedMsg];
+        }
+    }
     if (!accRfidNextAvailable($pdo)) {
         return ['ok' => false, 'error' => 'Nessun badge fisico disponibile. Aggiungine in Impostazioni → Badge RFID.'];
     }
@@ -1211,6 +1240,12 @@ function accCreateConsultantBadge(
     }
 
     $personId = accSavePerson($pdo, $name, trim($company), $email, trim($phone), 'consultant');
+    if (function_exists('hqRefuseIfPersonBlocked')) {
+        $blockedMsg = hqRefuseIfPersonBlocked($pdo, $personId);
+        if ($blockedMsg !== null) {
+            return ['ok' => false, 'error' => $blockedMsg];
+        }
+    }
     $open = $pdo->prepare(
         "SELECT id FROM badges WHERE person_id = ? AND category = 'consultant' AND status = 'issued' LIMIT 1"
     );
@@ -1308,6 +1343,12 @@ function accUpdateConsultantBadge(
     } else {
         $personId = accSavePerson($pdo, $name, trim($company), $email, trim($phone), 'consultant');
         $pdo->prepare('UPDATE badges SET person_id = ? WHERE id = ?')->execute([$personId, $id]);
+    }
+    if (function_exists('hqRefuseIfPersonBlocked')) {
+        $blockedMsg = hqRefuseIfPersonBlocked($pdo, $personId);
+        if ($blockedMsg !== null) {
+            return ['ok' => false, 'error' => $blockedMsg];
+        }
     }
 
     $pdo->prepare(

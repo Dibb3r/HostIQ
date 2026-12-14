@@ -10,6 +10,15 @@ if (!accIsAdmin()) {
 hqRequireTenantOps();
 hqOnboardingRedirectIfNeeded($pdo);
 
+$workingCid = accWorkingCompanyId();
+if ($workingCid > 0 && function_exists('hqNotifyUsersOverageIfNeeded')) {
+    try {
+        hqNotifyUsersOverageIfNeeded($pdo, $workingCid);
+    } catch (Throwable $e) {
+        // ignore
+    }
+}
+
 $privDefs = accPrivilegeList();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
