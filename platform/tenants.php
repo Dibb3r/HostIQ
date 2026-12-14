@@ -37,6 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 
 $companies = hqCompanies($pdo);
 $plans = hqBillingPlans($pdo, true);
+$partners = hqPartners($pdo, true);
 $editId = (int) ($_GET['edit'] ?? 0);
 $edit = $editId > 0 ? hqCompanyById($pdo, $editId) : null;
 $activeId = accWorkingCompanyId();
@@ -94,6 +95,16 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
             </label>
             <label>Email billing
                 <input name="billing_email" type="email" maxlength="190" value="<?php echo e((string) ($edit['billing_email'] ?? '')); ?>" placeholder="Opzionale">
+            </label>
+            <label>Partner di canale
+                <select name="partner_id">
+                    <option value="0">— Vendita diretta Core-One —</option>
+                    <?php foreach ($partners as $pp): ?>
+                        <option value="<?php echo (int) $pp['id']; ?>" <?php echo (int) ($edit['partner_id'] ?? 0) === (int) $pp['id'] ? 'selected' : ''; ?>>
+                            <?php echo e((string) $pp['firm_name']); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
             </label>
             <label>Max utenti
                 <input name="max_users" type="number" min="1" max="500" value="<?php echo e((string) ($edit['max_users'] ?? 10)); ?>">
@@ -153,16 +164,18 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
     <header class="hq-panel-head"><div><h2>Aziende</h2></div></header>
     <div class="hq-table-wrap">
         <table class="hq-table">
-            <thead><tr><th>Nome</th><th>Piano</th><th>Modo</th><th>Stato</th><th>Billing</th><th>Fiscale</th><th></th></tr></thead>
+            <thead><tr><th>Nome</th><th>Canale</th><th>Piano</th><th>Modo</th><th>Stato</th><th>Billing</th><th>Fiscale</th><th></th></tr></thead>
             <tbody>
             <?php foreach ($companies as $c):
                 $fiscal = hqCompanyFiscalParty($c);
+                $pRow = hqPartnerForCompany($pdo, $c);
                 ?>
                 <tr>
                     <td>
                         <strong><?php echo e((string) $c['name']); ?></strong>
                         <div class="hq-muted"><?php echo e((string) $c['slug']); ?><?php echo (int) $c['id'] === $activeId ? ' · attiva in sessione' : ''; ?></div>
                     </td>
+                    <td><?php echo $pRow ? e((string) $pRow['firm_name']) : 'Diretto'; ?></td>
                     <td><?php echo e((string) $c['plan']); ?></td>
                     <td><?php echo e($fiscal['deployment_mode'] === 'onprem' ? 'on-prem' : 'cloud'); ?></td>
                     <td><?php echo e((string) $c['status']); ?></td>

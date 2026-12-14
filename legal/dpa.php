@@ -5,8 +5,9 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/db_connect.php';
 require_once __DIR__ . '/_common.php';
 
-$p = legalPlaceholders();
+$p = legalProviderParty();
 $c = legalCustomerParty();
+$infra = is_array($p['infra'] ?? null) ? $p['infra'] : null;
 legalPageStart('Data Processing Agreement — GDPR art. 28 (bozza)', 'dpa.php');
 ?>
 <p class="lead">
@@ -17,6 +18,9 @@ legalPageStart('Data Processing Agreement — GDPR art. 28 (bozza)', 'dpa.php');
         il Cliente (Titolare)
     <?php endif; ?>
     e <?php echo e($p['legal_name']); ?> / <?php echo e($p['licensor_brand']); ?> (Responsabile)
+    <?php if ($infra): ?>
+        , con sub-responsabile infrastruttura <strong><?php echo e((string) $infra['legal_name']); ?></strong>
+    <?php endif; ?>
     per il servizio <strong><?php echo e($p['product']); ?></strong>,
     ai sensi dell’articolo 28 del Regolamento (UE) 2016/679 (GDPR).
     Non è un DPA firmato: richiede validazione legale e personalizzazione.
@@ -25,7 +29,11 @@ legalPageStart('Data Processing Agreement — GDPR art. 28 (bozza)', 'dpa.php');
 <h2>1. Ruoli</h2>
 <ul>
     <li><strong>Titolare del trattamento:</strong> <?php echo e(legalCustomerLabel($c)); ?>, che determina finalità e mezzi del trattamento dei dati caricati nel proprio ambiente.</li>
-    <li><strong>Responsabile del trattamento:</strong> <?php echo e($p['legal_name']); ?> (<?php echo e($p['vat']); ?>), con sede in <?php echo e($p['address']); ?>, che tratta tali dati solo per erogare HostIQ secondo le istruzioni documentate del Titolare.</li>
+    <li><strong>Responsabile del trattamento:</strong> <?php echo e($p['legal_name']); ?> (<?php echo e($p['vat']); ?>), con sede in <?php echo e($p['address']); ?>, che tratta tali dati solo per erogare HostIQ secondo le istruzioni documentate del Titolare
+        <?php if (($p['channel'] ?? '') === 'partner'): ?> (partner di canale / rivenditore)<?php endif; ?>.</li>
+    <?php if ($infra): ?>
+        <li><strong>Sub-responsabile (art. 28.4):</strong> <?php echo e((string) $infra['legal_name']); ?> (<?php echo e((string) $infra['brand']); ?>), P.IVA <?php echo e((string) $infra['vat']); ?>, che fornisce l’infrastruttura SaaS HostIQ (hosting, storage, backup, manutenzione) per conto del Responsabile.</li>
+    <?php endif; ?>
 </ul>
 <p>
     Restano salvi i trattamenti in cui il Fornitore agisce come Titolare autonomo
@@ -92,7 +100,11 @@ legalPageStart('Data Processing Agreement — GDPR art. 28 (bozza)', 'dpa.php');
     nei termini <strong>[GIORNI PER OPPOSIZIONE — DA COMPILARE]</strong>.
 </p>
 <ul>
-    <li>Hosting infrastrutturale UE: <?php echo e($p['hosting_provider']); ?> (<?php echo e($p['hosting_region']); ?>).</li>
+    <?php if ($infra): ?>
+        <li>Sub-responsabile prodotto/infrastruttura: <?php echo e((string) $infra['legal_name']); ?> (HostIQ), hosting <?php echo e((string) $infra['hosting_provider']); ?> (<?php echo e((string) $infra['hosting_region']); ?>).</li>
+    <?php else: ?>
+        <li>Hosting infrastrutturale UE: <?php echo e($p['hosting_provider']); ?> (<?php echo e($p['hosting_region']); ?>).</li>
+    <?php endif; ?>
     <li>Altri sub-fornitori (email, monitoring, backup): <strong>[ELENCO SUB-RESPONSABILI — DA COMPILARE]</strong>.</li>
 </ul>
 <p>

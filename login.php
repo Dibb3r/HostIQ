@@ -32,10 +32,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'role' => (string) $row['role'],
                 'privileges' => (string) ($row['privileges'] ?? ''),
                 'company_id' => isset($row['company_id']) ? (int) $row['company_id'] : 0,
+                'partner_id' => isset($row['partner_id']) ? (int) $row['partner_id'] : 0,
             ];
             unset($_SESSION['acc_tenant_console']);
             if (!empty($row['company_id'])) {
                 $_SESSION['acc_company_id'] = (int) $row['company_id'];
+            }
+            if (!empty($row['partner_id'])) {
+                $_SESSION['acc_partner_id'] = (int) $row['partner_id'];
             }
             $next = (string) ($_SESSION['acc_next'] ?? '');
             unset($_SESSION['acc_next']);
@@ -52,6 +56,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ]);
             if (accIsPlatform($_SESSION['acc_user'])) {
                 accRedirect('platform/index.php');
+            }
+            if (function_exists('accIsPartner') && accIsPartner($_SESSION['acc_user'])) {
+                accRedirect('partner/index.php');
             }
             if (function_exists('hqOnboardingShouldForce') && hqOnboardingShouldForce($pdo)) {
                 accRedirect('admin/onboarding.php');

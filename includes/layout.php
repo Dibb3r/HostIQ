@@ -10,18 +10,24 @@ function accLayoutStart(string $title, string $active): void
     $theme = accBrandTheme($pdo);
     $flash = accFlash();
     $isPlatform = accIsPlatform($user);
+    $isPartner = function_exists('accIsPartner') && accIsPartner($user);
     $inTenant = accInTenantConsole();
     $platformHome = $isPlatform && !$inTenant;
+    $partnerHome = $isPartner && !$inTenant;
 
     $workingCo = function_exists('accWorkingCompany') ? accWorkingCompany($pdo) : null;
     $company = $platformHome
         ? 'Core-One'
-        : (($workingCo['name'] ?? null) ?: accCompany($pdo));
+        : ($partnerHome
+            ? (string) ((hqPartnerById($pdo, accUserPartnerId($user))['firm_name'] ?? null) ?: 'Partner')
+            : (($workingCo['name'] ?? null) ?: accCompany($pdo)));
 
-    $brandHref = $platformHome ? 'platform/index.php' : 'index.php';
+    $brandHref = $platformHome ? 'platform/index.php' : ($partnerHome ? 'partner/index.php' : 'index.php');
     $brandSmall = $platformHome
         ? ($product . ' · Platform')
-        : ($isPlatform && $inTenant ? ($product . ' · Ambiente cliente') : $product);
+        : ($partnerHome
+            ? ($product . ' · Partner')
+            : (($isPlatform || $isPartner) && $inTenant ? ($product . ' · Ambiente cliente') : $product));
 
     // --- Nav primaria ---
     $nav = [];
@@ -33,9 +39,15 @@ function accLayoutStart(string $title, string $active): void
         $nav = [
             'platform/index.php' => ['Dashboard', 'settings'],
             'platform/tenants.php' => ['Tenant', 'building'],
+            'platform/partners.php' => ['Vendite indirette', 'users'],
             'platform/users.php' => ['Utenti', 'users'],
             'platform/plans.php' => ['Piani e listino', 'settings'],
             'platform/billing.php' => ['Pagamenti e rinnovi', 'clock'],
+        ];
+    } elseif ($partnerHome) {
+        $nav = [
+            'partner/index.php' => ['I miei clienti', 'building'],
+            'legal/index.php' => ['Informative', 'settings'],
         ];
     } else {
         // Ambiente operativo (admin cliente, oppure platform dentro un tenant)
@@ -86,7 +98,9 @@ function accLayoutStart(string $title, string $active): void
     $settingsOpen = $settingsNav !== [] && isset($settingsNav[$active]);
     $roleHint = $platformHome
         ? 'Platform Core-One'
-        : (accIsPlatform($user) ? 'Supporto tenant' : accRoleLabel((string) ($user['role'] ?? '')));
+        : ($partnerHome
+            ? 'Partner di canale'
+            : (accIsPlatform($user) ? 'Supporto tenant' : ($isPartner && $inTenant ? 'Partner · cliente' : accRoleLabel((string) ($user['role'] ?? '')))));
     ?>
 <!DOCTYPE html>
 <html lang="it">
@@ -100,7 +114,7 @@ function accLayoutStart(string $title, string $active): void
     <?php echo accBrandThemeStyleHtml($pdo); ?>
     <?php echo accFaviconLinksHtml(); ?>
 </head>
-<body class="<?php echo $platformHome ? 'is-platform' : ($inTenant ? 'is-tenant-console' : ''); ?>">
+<body class="<?php echo $platformHome ? 'is-platform' : ($partnerHome ? 'is-partner' : ($inTenant ? 'is-tenant-console' : '')); ?>">
 <a class="skip" href="#contenuto">Vai al contenuto</a>
 <div class="shell">
     <aside class="side">
@@ -114,6 +128,8 @@ function accLayoutStart(string $title, string $active): void
         <nav aria-label="Sezioni">
             <?php if ($platformHome): ?>
                 <p class="nav-section-label">Amministrazione SaaS</p>
+            <?php elseif ($partnerHome): ?>
+                <p class="nav-section-label">Canale partner</p>
             <?php elseif ($inTenant): ?>
                 <p class="nav-section-label">Ambiente cliente</p>
             <?php endif; ?>
@@ -139,10 +155,15 @@ function accLayoutStart(string $title, string $active): void
                     </div>
                 </details>
             <?php endif; ?>
-            <?php if ($inTenant): ?>
+            <?php if ($inTenant && $isPlatform): ?>
                 <a class="nav-exit-platform" href="<?php echo e(accAppUrl('platform/exit_tenant.php')); ?>">
                     <?php echo accIcon('settings'); ?>
                     <span>Torna alla Platform</span>
+                </a>
+            <?php elseif ($inTenant && $isPartner): ?>
+                <a class="nav-exit-platform" href="<?php echo e(accAppUrl('platform/exit_tenant.php')); ?>">
+                    <?php echo accIcon('settings'); ?>
+                    <span>Torna alla console partner</span>
                 </a>
             <?php endif; ?>
         </nav>
@@ -159,7 +180,11 @@ function accLayoutStart(string $title, string $active): void
         <div class="content" id="contenuto">
             <?php if ($inTenant && $workingCo): ?>
                 <p class="banner hq-tenant-banner" role="status">
-                    Stai configurando <strong><?php echo e((string) $workingCo['name']); ?></strong> come supporto Core-One.
+                    <?php if ($isPartner): ?>
+                        Stai configurando <strong><?php echo e((string) $workingCo['name']); ?></strong> come partner di canale.
+                    <?php else: ?>
+                        Stai configurando <strong><?php echo e((string) $workingCo['name']); ?></strong> come supporto Core-One.
+                    <?php endif; ?>
                     <a href="<?php echo e(accAppUrl('platform/exit_tenant.php')); ?>">Esci dall’ambiente cliente</a>
                 </p>
             <?php endif; ?>

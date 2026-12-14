@@ -157,6 +157,7 @@ Documentare installazione compose sul server cliente; niente hardcode a hostiq.c
 | Privacy | Informativa kiosk + ack; retention CLI/admin; anonymize visita/persona (`includes/privacy.php`) |
 | Legale (bozza) | `legal/` ToS + DPA art. 28 — non vincolante; placeholder in `_common.php` da avvocato |
 | Onboarding | Wizard `admin/onboarding.php` (brand/sede/ingresso/mail); flag `onboarding_completed` |
+| Partner / canale | `partners` + `companies.partner_id`; platform `partners.php`; console `partner/`; legale/privacy brand partner + Core-One sub-processor |
 
 ### Lesson deploy
 
@@ -220,6 +221,7 @@ Una chat = un filone. **Evolutive** = indice/priorità. Prompt pronti nell’age
 | **HQ-Onprem** | Compose + README cliente | P3 |
 | **HQ-Report-Audit** | Export CSV, report emergenza, audit log | P3 |
 | **HQ-Legale** | Bozze ToS/DPA (da validare avvocato) | P3 |
+| **HQ-Partner** | Vendite indirette: partner, margine, brand legale canale | P1 |
 
 **Come aprire:** nuova Agent chat su `C:\Docker\HostIQ` → rinomina → incolla il `.prompt.md` del filone. Non mescolare scope tra chat.
 
@@ -270,6 +272,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 14/12/2026 | HQ-Partner: vendite indirette (partners, ruolo partner, console, tenant.partner_id, ToS/DPA/privacy canale + dpa-canale) |
 | 14/12/2026 | Evolutive: chiusi filoni Preventivi, Privilegi, Privacy, Calendario Graph, Mail-Emergenza, Onboarding, Onprem, Report/Audit, Legale (bozze) |
 | 14/12/2026 | HQ-Preventivi: richiesta antenne/badge da company (`admin/quotes.php`) → preventivo platform; stati requested/quoted; mappa chat §5c |
 | 14/12/2026 | Mappa chat filoni (§5c Evolutive): Preventivi, Privacy, Privilegi, Calendario, Mail-Emergenza, Onboarding, Onprem, Report, Legale + prompt store `hostiq-chats/` |

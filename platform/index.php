@@ -46,6 +46,10 @@ accLayoutStart('Platform Core-One', 'platform/index.php');
         <h3>Pagamenti e rinnovi</h3>
         <p>Acquisto iniziale, add-on e canone mensile (solo utenti) per tenant.</p>
     </a>
+    <a class="hq-card" href="<?php echo e(accAppUrl('platform/partners.php')); ?>">
+        <h3>Vendite indirette</h3>
+        <p>Partner/rivenditori: anagrafica, margine, clienti collegati e brand nelle informative.</p>
+    </a>
 </section>
 <p class="hint">Questa area è solo SaaS. Per totem, sale e chiavi Entra: Tenant → «Apri ambiente cliente».</p>
 

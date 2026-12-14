@@ -2,18 +2,33 @@
 
 declare(strict_types=1);
 
-function accPrivacyDefaultNotice(): string
+function accPrivacyDefaultNotice(?PDO $pdo = null): string
 {
-    return 'I dati raccolti al check-in (nome, contatti, referente e luogo della visita) sono trattati '
+    $base = 'I dati raccolti al check-in (nome, contatti, referente e luogo della visita) sono trattati '
         . 'dal titolare del trattamento per la gestione degli accessi in sede e la sicurezza delle persone. '
         . 'I dati sono conservati per il periodo indicato nelle impostazioni aziendali e poi anonimizzati o cancellati. '
         . 'Puoi esercitare i diritti previsti dal Regolamento UE 2016/679 rivolgendoti alla reception o al titolare.';
+    if (!$pdo instanceof PDO || !function_exists('hqLegalCommercialParty')) {
+        return $base;
+    }
+    $co = function_exists('accWorkingCompany') ? accWorkingCompany($pdo) : null;
+    $comm = hqLegalCommercialParty($pdo, $co);
+    if (($comm['mode'] ?? '') !== 'partner') {
+        return $base . ' Il servizio HostIQ è erogato con infrastruttura Core-One.';
+    }
+    $partner = (string) ($comm['legal_name'] ?: $comm['brand']);
+    $priv = trim((string) ($comm['privacy_email'] ?? ''));
+    $extra = ' Per l’erogazione del servizio HostIQ i dati possono essere trattati anche da '
+        . $partner . ' (responsabile / fornitore commerciale)'
+        . ($priv !== '' ? ' — ' . $priv : '')
+        . ' e da Core-One Srl quale sub-responsabile dell’infrastruttura cloud.';
+    return $base . $extra;
 }
 
 function accPrivacyNoticeText(PDO $pdo): string
 {
     $text = trim(accSetting($pdo, 'privacy_notice', ''));
-    return $text !== '' ? $text : accPrivacyDefaultNotice();
+    return $text !== '' ? $text : accPrivacyDefaultNotice($pdo);
 }
 
 function accPrivacyRetentionDays(PDO $pdo): int
@@ -224,12 +239,21 @@ function accRenderPrivacyAck(PDO $pdo, bool $checked = false): void
 {
     $notice = accPrivacyNoticeText($pdo);
     $company = accCompany($pdo);
+    $comm = function_exists('hqLegalCommercialParty')
+        ? hqLegalCommercialParty($pdo, function_exists('accWorkingCompany') ? accWorkingCompany($pdo) : null)
+        : null;
     ?>
     <fieldset class="privacy-ack">
         <legend>Informativa privacy</legend>
         <p class="privacy-ack-text"><?php echo e($notice); ?></p>
         <?php if ($company !== ''): ?>
             <p class="hint">Titolare del trattamento: <strong><?php echo e($company); ?></strong></p>
+        <?php endif; ?>
+        <?php if (is_array($comm) && ($comm['mode'] ?? '') === 'partner'): ?>
+            <p class="hint">
+                Fornitore commerciale: <strong><?php echo e((string) $comm['legal_name']); ?></strong>
+                · Infrastruttura: <strong>Core-One</strong> (sub-responsabile)
+            </p>
         <?php endif; ?>
         <label class="choice">
             <input type="checkbox" name="privacy_ack" value="1" required <?php echo $checked ? 'checked' : ''; ?>>

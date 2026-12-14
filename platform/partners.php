@@ -1,0 +1,194 @@
+<?php
+
+declare(strict_types=1);
+
+require_once dirname(__DIR__) . '/db_connect.php';
+hqRequirePlatform();
+hqPartnersEnsureSchema($pdo);
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
+    $action = (string) ($_POST['action'] ?? 'save');
+    try {
+        if ($action === 'save') {
+            $id = (int) ($_POST['id'] ?? 0);
+            $result = hqPartnerSave($pdo, $_POST, $id);
+            if (empty($result['ok'])) {
+                throw new InvalidArgumentException((string) ($result['error'] ?? 'Salvataggio fallito.'));
+            }
+            $pid = (int) ($result['id'] ?? 0);
+            $userRes = hqPartnerEnsureUser(
+                $pdo,
+                $pid,
+                (string) ($_POST['login_username'] ?? ''),
+                (string) ($_POST['login_full_name'] ?? ''),
+                (string) ($_POST['login_email'] ?? ''),
+                (string) ($_POST['login_password'] ?? '')
+            );
+            if (!empty($_POST['login_username']) && empty($userRes['ok'])) {
+                accFlash('Partner salvato, ma utente login: ' . (string) ($userRes['error'] ?? 'errore'), 'err');
+            } else {
+                accFlash($id > 0 ? 'Partner aggiornato.' : 'Partner creato.');
+            }
+            accRedirect('platform/partners.php?edit=' . $pid);
+        }
+    } catch (Throwable $e) {
+        accFlash($e->getMessage(), 'err');
+    }
+    accRedirect('platform/partners.php');
+}
+
+$partners = hqPartners($pdo);
+$editId = (int) ($_GET['edit'] ?? 0);
+$edit = $editId > 0 ? hqPartnerById($pdo, $editId) : null;
+$loginUser = null;
+if ($edit) {
+    $st = $pdo->prepare("SELECT id, username, full_name, email FROM users WHERE partner_id = ? AND role = 'partner' LIMIT 1");
+    $st->execute([(int) $edit['id']]);
+    $loginUser = $st->fetch() ?: null;
+}
+
+require dirname(__DIR__) . '/includes/layout.php';
+accLayoutStart('Vendite indirette', 'platform/partners.php');
+?>
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2><?php echo $edit ? 'Modifica partner' : 'Nuovo partner di canale'; ?></h2>
+            <p>
+                Rivenditori che gestiscono i propri clienti HostIQ. Tu fatturi al partner (listino canale);
+                il partner fattura i suoi clienti. Nelle informative appare il partner, con Core-One come sub-responsabile.
+            </p>
+        </div>
+        <div class="btn-row">
+            <a class="btn" href="<?php echo e(accAppUrl('platform/index.php')); ?>">Dashboard</a>
+            <?php if ($edit): ?><a class="btn" href="<?php echo e(accAppUrl('platform/partners.php')); ?>">Nuovo</a><?php endif; ?>
+        </div>
+    </header>
+    <form class="stack" method="post">
+        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+        <input type="hidden" name="action" value="save">
+        <input type="hidden" name="id" value="<?php echo (int) ($edit['id'] ?? 0); ?>">
+        <div class="hq-form-grid">
+            <label>Nome commerciale / studio
+                <input name="firm_name" required maxlength="160" value="<?php echo e((string) ($edit['firm_name'] ?? '')); ?>">
+            </label>
+            <label>Ragione sociale (legale)
+                <input name="legal_name" maxlength="190" value="<?php echo e((string) ($edit['legal_name'] ?? '')); ?>" placeholder="Se vuoto = nome commerciale">
+            </label>
+            <label>Brand in informative
+                <input name="brand_label" maxlength="120" value="<?php echo e((string) ($edit['brand_label'] ?? '')); ?>" placeholder="Es. Studio Rossi Hosting">
+            </label>
+            <label>Codice partner
+                <input name="referral_code" maxlength="32" value="<?php echo e((string) ($edit['referral_code'] ?? '')); ?>" spellcheck="false" placeholder="auto">
+            </label>
+            <label>P.IVA
+                <input name="vat_number" maxlength="32" value="<?php echo e((string) ($edit['vat_number'] ?? '')); ?>" spellcheck="false">
+            </label>
+            <label>Codice fiscale
+                <input name="tax_code" maxlength="32" value="<?php echo e((string) ($edit['tax_code'] ?? '')); ?>" spellcheck="false">
+            </label>
+            <label>Sede legale
+                <input name="legal_address" maxlength="255" value="<?php echo e((string) ($edit['legal_address'] ?? '')); ?>">
+            </label>
+            <label>Città
+                <input name="legal_city" maxlength="120" value="<?php echo e((string) ($edit['legal_city'] ?? '')); ?>">
+            </label>
+            <label>CAP
+                <input name="legal_postal" maxlength="16" value="<?php echo e((string) ($edit['legal_postal'] ?? '')); ?>">
+            </label>
+            <label>Paese
+                <input name="legal_country" maxlength="2" value="<?php echo e((string) ($edit['legal_country'] ?? 'IT')); ?>">
+            </label>
+            <label>Email fatturazione
+                <input name="invoice_email" type="email" maxlength="190" value="<?php echo e((string) ($edit['invoice_email'] ?? '')); ?>">
+            </label>
+            <label>Email privacy
+                <input name="privacy_email" type="email" maxlength="190" value="<?php echo e((string) ($edit['privacy_email'] ?? '')); ?>">
+            </label>
+            <label>PEC
+                <input name="pec_email" type="email" maxlength="190" value="<?php echo e((string) ($edit['pec_email'] ?? '')); ?>">
+            </label>
+            <label>Telefono
+                <input name="phone" maxlength="64" value="<?php echo e((string) ($edit['phone'] ?? '')); ?>">
+            </label>
+            <label>IBAN
+                <input name="iban" maxlength="64" value="<?php echo e((string) ($edit['iban'] ?? '')); ?>" spellcheck="false">
+            </label>
+            <label>Banca
+                <input name="bank_name" maxlength="120" value="<?php echo e((string) ($edit['bank_name'] ?? '')); ?>">
+            </label>
+            <label>Margine Core-One %
+                <input name="commission_rate" type="number" min="0" max="100" step="0.01"
+                       value="<?php echo e((string) ($edit['commission_rate'] ?? '0')); ?>">
+                <span class="hint">Quota che resta a Core-One sul listino canale (informativa commerciale).</span>
+            </label>
+            <label>Stato
+                <select name="status">
+                    <?php foreach (['active', 'pending', 'inactive'] as $s): ?>
+                        <option value="<?php echo $s; ?>" <?php echo (($edit['status'] ?? 'active') === $s) ? 'selected' : ''; ?>><?php echo $s; ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+        </div>
+        <label>Note interne
+            <textarea name="notes" rows="2" maxlength="500"><?php echo e((string) ($edit['notes'] ?? '')); ?></textarea>
+        </label>
+
+        <fieldset class="hq-fiscal">
+            <legend>Login console partner</legend>
+            <p class="hq-muted">Account con ruolo <code>partner</code>: vede solo i tenant collegati.</p>
+            <div class="hq-form-grid">
+                <label>Username
+                    <input name="login_username" maxlength="80" value="<?php echo e((string) ($loginUser['username'] ?? '')); ?>" autocomplete="off">
+                </label>
+                <label>Nome completo
+                    <input name="login_full_name" maxlength="160" value="<?php echo e((string) ($loginUser['full_name'] ?? '')); ?>">
+                </label>
+                <label>Email
+                    <input name="login_email" type="email" maxlength="190" value="<?php echo e((string) ($loginUser['email'] ?? '')); ?>">
+                </label>
+                <label>Password <?php echo $loginUser ? '(lascia vuoto per non cambiare)' : ''; ?>
+                    <input name="login_password" type="password" minlength="8" autocomplete="new-password">
+                </label>
+            </div>
+        </fieldset>
+
+        <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva partner' : 'Crea partner'; ?></button>
+    </form>
+</section>
+
+<section class="hq-panel">
+    <header class="hq-panel-head"><div><h2>Partner</h2></div></header>
+    <?php if (!$partners): ?>
+        <p class="note">Nessun partner ancora.</p>
+    <?php else: ?>
+        <div class="hq-table-wrap">
+            <table class="hq-table">
+                <thead>
+                <tr><th>Partner</th><th>P.IVA</th><th>Codice</th><th>Margine %</th><th>Clienti</th><th>Stato</th><th></th></tr>
+                </thead>
+                <tbody>
+                <?php foreach ($partners as $p):
+                    $n = count(hqPartnerCompanies($pdo, (int) $p['id']));
+                    ?>
+                    <tr>
+                        <td>
+                            <strong><?php echo e((string) $p['firm_name']); ?></strong>
+                            <div class="hq-muted"><?php echo e((string) ($p['legal_name'] ?: '—')); ?></div>
+                        </td>
+                        <td><?php echo e((string) ($p['vat_number'] ?: '—')); ?></td>
+                        <td><code><?php echo e((string) $p['referral_code']); ?></code></td>
+                        <td><?php echo e(number_format((float) $p['commission_rate'], 2, ',', '.')); ?></td>
+                        <td><?php echo (int) $n; ?></td>
+                        <td><?php echo e((string) $p['status']); ?></td>
+                        <td class="btn-row">
+                            <a class="btn" href="<?php echo e(accAppUrl('platform/partners.php?edit=' . (int) $p['id'])); ?>">Modifica</a>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</section>
+<?php accLayoutEnd(); ?>

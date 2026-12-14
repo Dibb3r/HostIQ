@@ -10,6 +10,9 @@ function hqEnsureTenantSchema(PDO $pdo): void
     if (function_exists('hqBillingEnsureSchema')) {
         hqBillingEnsureSchema($pdo);
     }
+    if (function_exists('hqPartnersEnsureSchema')) {
+        hqPartnersEnsureSchema($pdo);
+    }
 }
 
 /** @return list<array<string,mixed>> */
@@ -110,6 +113,13 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
     $maxUsers = max(1, (int) ($in['max_users'] ?? 10));
     $billedUsers = max(1, (int) ($in['billed_users'] ?? $maxUsers));
     $notes = trim((string) ($in['notes'] ?? ''));
+    $partnerId = (int) ($in['partner_id'] ?? 0);
+    if ($partnerId > 0 && function_exists('hqPartnerById') && !hqPartnerById($pdo, $partnerId)) {
+        throw new InvalidArgumentException('Partner di canale non valido.');
+    }
+    if ($partnerId <= 0) {
+        $partnerId = 0;
+    }
     if ($name === '') {
         throw new InvalidArgumentException('Nome azienda obbligatorio.');
     }
@@ -167,23 +177,23 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
             'UPDATE companies SET slug=?, name=?, plan=?, plan_id=?, status=?, billing_status=?, billing_email=?,
                 legal_name=?, vat_number=?, tax_code=?, legal_address=?, legal_city=?, legal_postal=?,
                 legal_country=?, pec_email=?, sdi_code=?, deployment_mode=?,
-                max_users=?, billed_users=?, notes=? WHERE id=?'
+                max_users=?, billed_users=?, notes=?, partner_id=? WHERE id=?'
         )->execute(array_merge(
             [$slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email],
             $fiscal,
-            [$maxUsers, $billedUsers, $notes !== '' ? $notes : null, $id]
+            [$maxUsers, $billedUsers, $notes !== '' ? $notes : null, $partnerId > 0 ? $partnerId : null, $id]
         ));
         return $id;
     }
     $pdo->prepare(
         'INSERT INTO companies (
-            slug, name, plan, plan_id, status, billing_status, billing_email,
+            partner_id, slug, name, plan, plan_id, status, billing_status, billing_email,
             legal_name, vat_number, tax_code, legal_address, legal_city, legal_postal,
             legal_country, pec_email, sdi_code, deployment_mode,
             max_users, billed_users, notes, onboarding_completed
-         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)'
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)'
     )->execute(array_merge(
-        [$slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email],
+        [$partnerId > 0 ? $partnerId : null, $slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email],
         $fiscal,
         [$maxUsers, $billedUsers, $notes !== '' ? $notes : null]
     ));
@@ -209,6 +219,25 @@ function accWorkingCompanyId(?int $requested = null): int
     hqEnsureTenantSchema($pdo);
     $user = accUser();
     if (!$user) {
+        return 0;
+    }
+    if (function_exists('accIsPartner') && accIsPartner($user)) {
+        $pid = accUserPartnerId($user);
+        if ($requested !== null && $requested > 0 && hqPartnerOwnsCompany($pdo, $pid, $requested)) {
+            $_SESSION['acc_company_id'] = $requested;
+            return $requested;
+        }
+        $fromSession = (int) ($_SESSION['acc_company_id'] ?? 0);
+        if ($fromSession > 0 && hqPartnerOwnsCompany($pdo, $pid, $fromSession)) {
+            return $fromSession;
+        }
+        if (!empty($_SESSION['acc_tenant_console'])) {
+            $owned = hqPartnerCompanies($pdo, $pid);
+            if ($owned) {
+                $_SESSION['acc_company_id'] = (int) $owned[0]['id'];
+                return (int) $owned[0]['id'];
+            }
+        }
         return 0;
     }
     if (!accIsPlatform($user)) {
@@ -256,10 +285,10 @@ function hqRequireCompanyAdmin(): void
     }
 }
 
-/** Platform sta lavorando dentro l’ambiente di un cliente (non sulla home tenant). */
+/** Platform o partner sta lavorando dentro l’ambiente di un cliente. */
 function accInTenantConsole(): bool
 {
-    if (!accIsPlatform()) {
+    if (!accIsPlatform() && !(function_exists('accIsPartner') && accIsPartner())) {
         return false;
     }
     return !empty($_SESSION['acc_tenant_console']) && accWorkingCompanyId() > 0;
@@ -267,15 +296,26 @@ function accInTenantConsole(): bool
 
 function accEnterTenantConsole(int $companyId): void
 {
-    if (!accIsPlatform() || $companyId <= 0) {
+    if ($companyId <= 0) {
         return;
     }
     global $pdo;
     if (!$pdo instanceof PDO || !hqCompanyById($pdo, $companyId)) {
         return;
     }
-    $_SESSION['acc_company_id'] = $companyId;
-    $_SESSION['acc_tenant_console'] = 1;
+    if (accIsPlatform()) {
+        $_SESSION['acc_company_id'] = $companyId;
+        $_SESSION['acc_tenant_console'] = 1;
+        return;
+    }
+    if (function_exists('accIsPartner') && accIsPartner()) {
+        $pid = accUserPartnerId();
+        if (!hqPartnerOwnsCompany($pdo, $pid, $companyId)) {
+            return;
+        }
+        $_SESSION['acc_company_id'] = $companyId;
+        $_SESSION['acc_tenant_console'] = 1;
+    }
 }
 
 function accExitTenantConsole(): void
@@ -283,12 +323,16 @@ function accExitTenantConsole(): void
     unset($_SESSION['acc_tenant_console']);
 }
 
-/** Solo configurazione operativa azienda (non la platform Core-One). */
+/** Solo configurazione operativa azienda (non la home platform/partner). */
 function hqRequireTenantOps(): void
 {
     if (accIsPlatform() && !accInTenantConsole()) {
         accFlash('Scegli un tenant e apri il suo ambiente per configurare sedi, sale ed Entra.', 'err');
         accRedirect('platform/tenants.php');
+    }
+    if (function_exists('accIsPartner') && accIsPartner() && !accInTenantConsole()) {
+        accFlash('Apri un cliente dalla console partner per configurarlo.', 'err');
+        accRedirect('partner/index.php');
     }
     if (!accIsCompanyAdmin() && !accCan('meetings') && !accCan('company') && !accCan('gates') && !accCan('badges') && !accCan('media') && !accCan('emergency')) {
         http_response_code(403);

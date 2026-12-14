@@ -96,7 +96,15 @@ function accIsCompanyAdmin(?array $user = null): bool
 {
     $user = $user ?? accUser();
     $role = accNormalizeRole((string) ($user['role'] ?? ''));
-    return $role === 'company_admin' || accIsPlatform($user);
+    if ($role === 'company_admin' || accIsPlatform($user)) {
+        return true;
+    }
+    // Partner in ambiente cliente: operatività come responsabile (scoped ai suoi tenant)
+    if (function_exists('accIsPartner') && function_exists('accInTenantConsole')
+        && accIsPartner($user) && accInTenantConsole()) {
+        return true;
+    }
+    return false;
 }
 
 /** Responsabile azienda o platform (compat: role admin legacy). */
@@ -109,6 +117,7 @@ function accRoleLabel(string $role): string
 {
     return match (accNormalizeRole($role)) {
         'platform' => 'Platform (Core-One)',
+        'partner' => 'Partner di canale',
         'company_admin' => 'Responsabile azienda',
         'reception' => 'Reception',
         default => $role,

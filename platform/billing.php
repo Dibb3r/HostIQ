@@ -178,10 +178,16 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             <tbody>
             <?php foreach ($openRequests as $req): ?>
                 <tr>
-                    <td>
+                        <td>
                         <a href="<?php echo e(accAppUrl('platform/billing.php?company_id=' . (int) $req['company_id'])); ?>">
                             <?php echo e((string) ($req['company_name'] ?? '')); ?>
                         </a>
+                        <?php
+                        $reqCo = hqCompanyById($pdo, (int) $req['company_id']);
+                        $reqPartner = $reqCo ? hqPartnerForCompany($pdo, $reqCo) : null;
+                        if ($reqPartner): ?>
+                            <div class="hq-muted">via <?php echo e((string) $reqPartner['firm_name']); ?></div>
+                        <?php endif; ?>
                     </td>
                     <td class="hq-muted">
                         <?php

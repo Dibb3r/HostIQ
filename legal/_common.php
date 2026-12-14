@@ -46,9 +46,58 @@ function legalPlaceholders(): array
         'hosting_region' => 'Germania (UE)',
         'governing_law' => 'Italia',
         'court' => 'Roma',
-        'draft_version' => '0.1-bozza',
+        'draft_version' => '0.2-bozza',
         'draft_date' => '2026-12-14',
     ];
+}
+
+/**
+ * Fornitore commerciale verso il Cliente (partner di canale oppure Core-One diretto).
+ * In canale, Core-One resta sub-responsabile infrastruttura (hqLegalInfrastructureParty).
+ *
+ * @return array<string,mixed>
+ */
+function legalProviderParty(): array
+{
+    global $pdo;
+    $core = legalPlaceholders();
+    if ($pdo instanceof PDO && function_exists('hqLegalCommercialParty')) {
+        $co = null;
+        $qid = (int) ($_GET['company_id'] ?? 0);
+        $user = function_exists('accUser') ? accUser() : null;
+        if ($qid > 0 && function_exists('hqCompanyById')) {
+            if (($user && function_exists('accIsPlatform') && accIsPlatform($user))
+                || ($user && function_exists('accIsPartner') && accIsPartner($user) && function_exists('hqPartnerOwnsCompany')
+                    && hqPartnerOwnsCompany($pdo, accUserPartnerId($user), $qid))) {
+                $co = hqCompanyById($pdo, $qid);
+            }
+        }
+        if (!$co && function_exists('accWorkingCompany')) {
+            $co = accWorkingCompany($pdo);
+        }
+        $comm = hqLegalCommercialParty($pdo, $co);
+        if (($comm['mode'] ?? '') === 'partner') {
+            return array_merge($core, [
+                'channel' => 'partner',
+                'licensor_brand' => (string) $comm['brand'],
+                'legal_name' => (string) $comm['legal_name'],
+                'vat' => (string) ($comm['vat'] !== '' ? $comm['vat'] : '[P.IVA partner — DA COMPILARE]'),
+                'address' => (string) ($comm['address'] !== '' ? $comm['address'] : '[Sede partner — DA COMPILARE]'),
+                'privacy_email' => (string) ($comm['privacy_email'] !== '' ? $comm['privacy_email'] : $core['privacy_email']),
+                'pec_email' => (string) ($comm['pec_email'] !== '' ? $comm['pec_email'] : ''),
+                'phone' => (string) ($comm['phone'] !== '' ? $comm['phone'] : ''),
+                'legal_rep' => '[Rappresentante legale partner — DA COMPILARE]',
+                'partner_id' => (int) ($comm['partner_id'] ?? 0),
+                'firm_name' => (string) ($comm['firm_name'] ?? ''),
+                'infra' => function_exists('hqLegalInfrastructureParty') ? hqLegalInfrastructureParty() : $core,
+            ]);
+        }
+    }
+    return array_merge($core, [
+        'channel' => 'direct',
+        'partner_id' => 0,
+        'infra' => null,
+    ]);
 }
 
 /**
@@ -72,8 +121,14 @@ function legalCustomerParty(): ?array
     $co = null;
     $qid = (int) ($_GET['company_id'] ?? 0);
     $user = function_exists('accUser') ? accUser() : null;
-    if ($qid > 0 && function_exists('accIsPlatform') && $user && accIsPlatform($user) && function_exists('hqCompanyById')) {
-        $co = hqCompanyById($pdo, $qid);
+    if ($qid > 0 && function_exists('hqCompanyById') && $user) {
+        $allow = (function_exists('accIsPlatform') && accIsPlatform($user))
+            || (function_exists('accIsPartner') && accIsPartner($user)
+                && function_exists('hqPartnerOwnsCompany')
+                && hqPartnerOwnsCompany($pdo, accUserPartnerId($user), $qid));
+        if ($allow) {
+            $co = hqCompanyById($pdo, $qid);
+        }
     }
     if (!$co && function_exists('accWorkingCompany')) {
         $co = accWorkingCompany($pdo);
@@ -121,7 +176,7 @@ function legalCustomerLabel(?array $c): string
 
 function legalDraftBanner(): void
 {
-    $p = legalPlaceholders();
+    $p = legalProviderParty();
     $c = legalCustomerParty();
     ?>
     <aside class="legal-draft-banner" role="note">
@@ -131,6 +186,11 @@ function legalDraftBanner(): void
             <?php echo e($p['draft_date']); ?>).
             Non costituisce consulenza legale né testo contrattuale definitivo.
             Va revisionato e validato da un avvocato prima di qualsiasi uso commerciale o accettazione da parte dei clienti.
+            <?php if (($p['channel'] ?? '') === 'partner'): ?>
+                <br>Canale <strong>vendite indirette</strong>: fornitore commerciale
+                <strong><?php echo e((string) $p['legal_name']); ?></strong>;
+                infrastruttura HostIQ = <strong>Core-One</strong> (sub-responsabile).
+            <?php endif; ?>
             <?php if ($c): ?>
                 <br>Cliente in contesto: <strong><?php echo e($c['label']); ?></strong>
                 <?php if ($c['deployment_mode'] === 'onprem'): ?>
@@ -147,11 +207,12 @@ function legalPageStart(string $title, string $active): void
     global $pdo;
     $product = accProductName();
     $theme = accBrandTheme($pdo);
-    $p = legalPlaceholders();
+    $p = legalProviderParty();
     $nav = [
         'index.php' => 'Documenti legali',
         'termini.php' => 'Termini di servizio',
         'dpa.php' => 'DPA (GDPR art. 28)',
+        'dpa-canale.php' => 'DPA canale (partner)',
     ];
     $qs = '';
     $qid = (int) ($_GET['company_id'] ?? 0);
@@ -179,7 +240,7 @@ function legalPageStart(string $title, string $active): void
             <?php echo accBrandMarkHtml($pdo); ?>
             <span>
                 <strong><?php echo e($product); ?></strong>
-                <small><?php echo e($p['licensor_brand']); ?> · Documenti legali (bozza)</small>
+                <small><?php echo e((string) $p['licensor_brand']); ?> · Documenti legali (bozza)</small>
             </span>
         </a>
         <nav class="legal-nav" aria-label="Documenti legali">
@@ -198,18 +259,30 @@ function legalPageStart(string $title, string $active): void
 
 function legalPageEnd(): void
 {
-    $p = legalPlaceholders();
+    $p = legalProviderParty();
     $c = legalCustomerParty();
     $user = accUser();
+    $infra = $p['infra'] ?? null;
     ?>
         <footer class="legal-doc-foot">
             <p>
-                Fornitore / Responsabile (bozza):
-                <strong><?php echo e($p['legal_name']); ?></strong>
-                — P.IVA/C.F. <?php echo e($p['vat']); ?>,
-                <?php echo e($p['address']); ?>
-                (marchio <?php echo e($p['licensor_brand']); ?> · prodotto <?php echo e($p['product']); ?>).
+                Fornitore commerciale / Responsabile verso il Cliente (bozza):
+                <strong><?php echo e((string) $p['legal_name']); ?></strong>
+                — P.IVA/C.F. <?php echo e((string) $p['vat']); ?>,
+                <?php echo e((string) $p['address']); ?>
+                (marchio <?php echo e((string) $p['licensor_brand']); ?> · prodotto <?php echo e((string) $p['product']); ?>).
             </p>
+            <?php if (($p['channel'] ?? '') === 'partner' && is_array($infra)): ?>
+                <p>
+                    Sub-responsabile infrastruttura HostIQ:
+                    <strong><?php echo e((string) $infra['legal_name']); ?></strong>
+                    (<?php echo e((string) $infra['brand']); ?>)
+                    — P.IVA <?php echo e((string) $infra['vat']); ?>,
+                    <?php echo e((string) $infra['address']); ?>.
+                    Hosting: <?php echo e((string) $infra['hosting_provider']); ?>
+                    (<?php echo e((string) $infra['hosting_region']); ?>).
+                </p>
+            <?php endif; ?>
             <?php if ($c): ?>
                 <p>
                     Cliente / Titolare (dal tenant):
@@ -220,18 +293,26 @@ function legalPageEnd(): void
             <?php else: ?>
                 <p class="muted">
                     Nessun tenant in contesto: apri l’ambiente cliente oppure usa
-                    <code>?company_id=…</code> da account platform per anteprima compilata.
+                    <code>?company_id=…</code> da account platform/partner per anteprima compilata.
                 </p>
             <?php endif; ?>
             <p class="muted">
-                Anagrafica Fornitore: Core-One Srl (bozza). Ancora aperti: DPO formale.
-                Nessun timestamp di accettazione su <code>companies</code>.
+                Bozza canale: vendita diretta = Core-One; vendita indiretta = partner + Core-One sub-processor.
+                Validare con un avvocato. Nessun timestamp di accettazione su <code>companies</code>.
             </p>
         </footer>
     </article>
     <p class="legal-back">
         <?php if ($user): ?>
-            <a href="<?php echo e(accAppUrl(accIsPlatform($user) ? 'platform/index.php' : 'index.php')); ?>">Torna alla piattaforma</a>
+            <?php
+            $back = 'index.php';
+            if (function_exists('accIsPlatform') && accIsPlatform($user)) {
+                $back = 'platform/index.php';
+            } elseif (function_exists('accIsPartner') && accIsPartner($user)) {
+                $back = 'partner/index.php';
+            }
+            ?>
+            <a href="<?php echo e(accAppUrl($back)); ?>">Torna alla piattaforma</a>
         <?php else: ?>
             <a href="<?php echo e(accAppUrl('login.php')); ?>">Torna al login</a>
         <?php endif; ?>

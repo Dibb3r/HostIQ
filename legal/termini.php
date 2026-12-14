@@ -5,8 +5,9 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/db_connect.php';
 require_once __DIR__ . '/_common.php';
 
-$p = legalPlaceholders();
+$p = legalProviderParty();
 $c = legalCustomerParty();
+$infra = is_array($p['infra'] ?? null) ? $p['infra'] : null;
 legalPageStart('Termini di servizio SaaS (bozza)', 'termini.php');
 ?>
 <p class="lead">
@@ -15,6 +16,9 @@ legalPageStart('Termini di servizio SaaS (bozza)', 'termini.php');
     offerto da <strong><?php echo e($p['licensor_brand']); ?></strong>
     (<?php echo e($p['legal_name']); ?>)
     <?php if ($c): ?> a <strong><?php echo e($c['label']); ?></strong><?php endif; ?>.
+    <?php if (($p['channel'] ?? '') === 'partner'): ?>
+        Canale indiretto: il rapporto commerciale è con il partner; l’infrastruttura è erogata da Core-One.
+    <?php endif; ?>
     Testo modello: non firmare né pubblicare come definitivo senza validazione legale.
 </p>
 
@@ -22,10 +26,13 @@ legalPageStart('Termini di servizio SaaS (bozza)', 'termini.php');
 <p>
     I presenti Termini regolano l’accesso e l’uso della piattaforma SaaS HostIQ
     (registro ospiti, badge, reception, emergenza, sale e relative funzioni amministrative)
-    fornita in modalità cloud dal Fornitore al Cliente (azienda tenant).
+    fornita in modalità cloud dal Fornitore commerciale al Cliente (azienda tenant).
 </p>
 <ul>
-    <li><strong>Fornitore:</strong> <?php echo e($p['legal_name']); ?> (marchio <?php echo e($p['licensor_brand']); ?>), <?php echo e($p['vat']); ?>, <?php echo e($p['address']); ?>.</li>
+    <li><strong>Fornitore commerciale:</strong> <?php echo e($p['legal_name']); ?> (marchio <?php echo e($p['licensor_brand']); ?>), <?php echo e($p['vat']); ?>, <?php echo e($p['address']); ?>.</li>
+    <?php if ($infra): ?>
+        <li><strong>Fornitore infrastruttura (sub-fornitore):</strong> <?php echo e((string) $infra['legal_name']); ?> (<?php echo e((string) $infra['brand']); ?>), prodotto HostIQ, hosting <?php echo e((string) $infra['hosting_provider']); ?> (<?php echo e((string) $infra['hosting_region']); ?>).</li>
+    <?php endif; ?>
     <li><strong>Cliente:</strong> <?php echo e(legalCustomerLabel($c)); ?>.</li>
     <li><strong>Utenti:</strong> persone autorizzate dal Cliente ad accedere al tenant.</li>
 </ul>
@@ -71,8 +78,11 @@ legalPageStart('Termini di servizio SaaS (bozza)', 'termini.php');
 
 <h2>6. Proprietà intellettuale</h2>
 <p>
-    HostIQ, marchi, software, documentazione e materiali del Fornitore restano di proprietà di
-    <?php echo e($p['licensor_brand']); ?> / <?php echo e($p['legal_name']); ?> o dei rispettivi licenzianti.
+    HostIQ, marchi software, codice e documentazione del prodotto restano di proprietà di
+    <strong>Core-One</strong> / Core-One Srl o dei rispettivi licenzianti
+    <?php if (($p['channel'] ?? '') === 'partner'): ?>
+        (il Partner può usare marchi propri solo per la propria offerta commerciale, non sul codice HostIQ)
+    <?php endif; ?>.
     Al Cliente è concessa una licenza limitata, non esclusiva, non trasferibile, di usare il servizio
     per la durata del rapporto, nei limiti del piano. I contenuti e i dati del Cliente restano del Cliente.
 </p>
