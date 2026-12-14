@@ -21,6 +21,7 @@ require_once __DIR__ . '/includes/tenant_schema.php';
 require_once __DIR__ . '/includes/billing.php';
 require_once __DIR__ . '/includes/tenant.php';
 require_once __DIR__ . '/includes/partners.php';
+require_once __DIR__ . '/includes/password_policy.php';
 require_once __DIR__ . '/includes/usage_alerts.php';
 require_once __DIR__ . '/includes/onboarding.php';
 require_once __DIR__ . '/includes/qr.php';
@@ -77,9 +78,41 @@ $public = in_array($script, ['login.php', 'qr.php', 'pass.php', 'badge.php', 'me
     || $dir === 'api'
     || $dir === 'legal';
 
+if (PHP_SAPI !== 'cli' && isset($pdo) && $pdo instanceof PDO && function_exists('hqEnsurePasswordPolicySchema')) {
+    try {
+        hqEnsurePasswordPolicySchema($pdo);
+    } catch (Throwable $e) {
+        // ignore
+    }
+}
+
 if (PHP_SAPI !== 'cli' && !$public && !accUser()) {
     $next = $_SERVER['REQUEST_URI'] ?? '';
     $_SESSION['acc_next'] = $next;
     header('Location: ' . accAppUrl('login.php'));
     exit;
+}
+
+// Stile PrascoSD: ricarica utente e forza cambio password se richiesto.
+if (
+    PHP_SAPI !== 'cli'
+    && !$public
+    && isset($pdo)
+    && $pdo instanceof PDO
+    && accUser()
+    && function_exists('accRefreshSessionUser')
+) {
+    $fresh = accRefreshSessionUser($pdo);
+    if (!$fresh) {
+        header('Location: ' . accAppUrl('login.php'));
+        exit;
+    }
+    if (
+        function_exists('accMustForcePasswordChange')
+        && accMustForcePasswordChange($fresh)
+        && !in_array($script, ['profile.php', 'logout.php'], true)
+    ) {
+        header('Location: ' . accPasswordChangeRequiredUrl());
+        exit;
+    }
 }

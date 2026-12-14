@@ -360,7 +360,10 @@ function hqPartnerEnsureUser(
         return ['ok' => false, 'error' => 'Utente e nome obbligatori.'];
     }
     if ($password !== '' && strlen($password) < 8) {
-        return ['ok' => false, 'error' => 'Password minimo 8 caratteri.'];
+        return ['ok' => false, 'error' => 'Password minimo 8 caratteri (oppure lascia vuota per quella iniziale).'];
+    }
+    if (function_exists('hqEnsurePasswordPolicySchema')) {
+        hqEnsurePasswordPolicySchema($pdo);
     }
     $st = $pdo->prepare('SELECT id FROM users WHERE partner_id = ? AND role = \'partner\' LIMIT 1');
     $st->execute([$partnerId]);
@@ -369,7 +372,8 @@ function hqPartnerEnsureUser(
         if ($uid > 0) {
             if ($password !== '') {
                 $pdo->prepare(
-                    'UPDATE users SET username=?, full_name=?, email=?, password=?, role=\'partner\', partner_id=?, company_id=NULL, status=\'active\' WHERE id=?'
+                    'UPDATE users SET username=?, full_name=?, email=?, password=?, must_change_password=1,
+                        password_changed_at=NULL, role=\'partner\', partner_id=?, company_id=NULL, status=\'active\' WHERE id=?'
                 )->execute([
                     $username,
                     $fullName,
@@ -391,20 +395,29 @@ function hqPartnerEnsureUser(
             }
             return ['ok' => true, 'user_id' => $uid];
         }
-        if ($password === '') {
-            return ['ok' => false, 'error' => 'Password obbligatoria per il primo utente partner.'];
-        }
+        $creds = function_exists('accCredentialsForNewLocalUser')
+            ? accCredentialsForNewLocalUser($username, $password)
+            : [
+                'hash' => password_hash($password !== '' ? $password : ('Pwd.' . $username . '1!'), PASSWORD_DEFAULT),
+                'must_change' => 1,
+                'password' => $password !== '' ? $password : ('Pwd.' . $username . '1!'),
+            ];
         $pdo->prepare(
-            'INSERT INTO users (username, password, full_name, email, role, privileges, company_id, partner_id, status)
-             VALUES (?, ?, ?, ?, \'partner\', \'\', NULL, ?, \'active\')'
+            'INSERT INTO users (username, password, must_change_password, full_name, email, role, privileges, company_id, partner_id, status)
+             VALUES (?, ?, ?, ?, ?, \'partner\', \'\', NULL, ?, \'active\')'
         )->execute([
             $username,
-            password_hash($password, PASSWORD_DEFAULT),
+            $creds['hash'],
+            $creds['must_change'],
             $fullName,
             $email !== '' ? $email : null,
             $partnerId,
         ]);
-        return ['ok' => true, 'user_id' => (int) $pdo->lastInsertId()];
+        $newId = (int) $pdo->lastInsertId();
+        if (function_exists('hqNotifyNewAccountCredentials')) {
+            hqNotifyNewAccountCredentials($pdo, $email, $fullName, $username, (string) $creds['password'], 'welcome');
+        }
+        return ['ok' => true, 'user_id' => $newId, 'temp_password' => (string) $creds['password']];
     } catch (Throwable $e) {
         return ['ok' => false, 'error' => 'Utente partner non creato (username già in uso?).'];
     }

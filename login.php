@@ -25,14 +25,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($row && password_verify($password, (string) $row['password'])) {
             $pdo->prepare('DELETE FROM login_attempts WHERE ip_address = ?')->execute([$ip]);
             session_regenerate_id(true);
+            if (function_exists('hqEnsurePasswordPolicySchema')) {
+                hqEnsurePasswordPolicySchema($pdo);
+            }
             $_SESSION['acc_user'] = [
                 'id' => (int) $row['id'],
                 'username' => (string) $row['username'],
                 'full_name' => (string) $row['full_name'],
+                'email' => (string) ($row['email'] ?? ''),
                 'role' => (string) $row['role'],
                 'privileges' => (string) ($row['privileges'] ?? ''),
                 'company_id' => isset($row['company_id']) ? (int) $row['company_id'] : 0,
                 'partner_id' => isset($row['partner_id']) ? (int) $row['partner_id'] : 0,
+                'must_change_password' => (int) ($row['must_change_password'] ?? 0),
+                'password_changed_at' => $row['password_changed_at'] ?? null,
             ];
             unset($_SESSION['acc_tenant_console']);
             if (!empty($row['company_id'])) {
@@ -40,6 +46,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             if (!empty($row['partner_id'])) {
                 $_SESSION['acc_partner_id'] = (int) $row['partner_id'];
+            }
+            accAudit($pdo, 'auth.login', 'user', (int) $row['id'], [
+                'username' => (string) $row['username'],
+            ]);
+            // Stile PrascoSD: prima il cambio password obbligatorio
+            if (function_exists('accMustForcePasswordChange') && accMustForcePasswordChange($_SESSION['acc_user'])) {
+                accRedirect('profile.php?required=1');
             }
             $next = (string) ($_SESSION['acc_next'] ?? '');
             unset($_SESSION['acc_next']);
@@ -51,9 +64,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     exit;
                 }
             }
-            accAudit($pdo, 'auth.login', 'user', (int) $row['id'], [
-                'username' => (string) $row['username'],
-            ]);
             if (accIsPlatform($_SESSION['acc_user'])) {
                 accRedirect('platform/index.php');
             }

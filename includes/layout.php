@@ -170,6 +170,7 @@ function accLayoutStart(string $title, string $active): void
         <div class="side-user">
             <strong><?php echo e((string) ($user['full_name'] ?? '')); ?></strong>
             <span class="side-role"><?php echo e($roleHint); ?></span>
+            <a href="<?php echo e(accAppUrl('profile.php')); ?>">Profilo</a>
             <a href="<?php echo e(accAppUrl('logout.php')); ?>">Esci</a>
         </div>
     </aside>
@@ -209,6 +210,7 @@ function accLayoutEnd(): void
             </footer>
         </div>
     </div>
+<script src="<?php echo e(accAppUrl('js/hq-dialog.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/hq-dialog.js')); ?>" defer></script>
 </body>
 </html>
     <?php

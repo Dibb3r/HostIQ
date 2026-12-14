@@ -33,32 +33,76 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         $selected = array_keys(array_filter((array) ($_POST['priv'] ?? [])));
         $privCsv = implode(',', accParsePrivileges(implode(',', $selected)));
         $companyId = accWorkingCompanyId();
-        if ($username === '' || $name === '' || strlen($password) < 8) {
-            accFlash('Nome, utente e password (min 8) obbligatori.', 'err');
+        if ($username === '' || $name === '') {
+            accFlash('Nome e utente obbligatori.', 'err');
+        } elseif ($password !== '' && strlen($password) < 8) {
+            accFlash('Password minimo 8 caratteri (oppure lascia vuota per quella iniziale automatica).', 'err');
         } elseif ($companyId <= 0 && !accIsPlatform()) {
             accFlash('Nessuna azienda attiva.', 'err');
         } else {
             try {
+                hqEnsurePasswordPolicySchema($pdo);
+                $creds = accCredentialsForNewLocalUser($username, $password);
                 $pdo->prepare(
-                    'INSERT INTO users (username, password, full_name, email, role, privileges, company_id, status)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, \'active\')'
+                    'INSERT INTO users (username, password, must_change_password, full_name, email, role, privileges, company_id, status)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'active\')'
                 )->execute([
                     $username,
-                    password_hash($password, PASSWORD_DEFAULT),
+                    $creds['hash'],
+                    $creds['must_change'],
                     $name,
                     $email !== '' ? $email : null,
                     $role,
                     $role === 'company_admin' ? implode(',', array_keys($privDefs)) : $privCsv,
                     $companyId > 0 ? $companyId : null,
                 ]);
-                accAudit($pdo, 'user.create', 'user', (int) $pdo->lastInsertId(), [
+                $newId = (int) $pdo->lastInsertId();
+                accAudit($pdo, 'user.create', 'user', $newId, [
                     'username' => $username,
                     'role' => $role,
                     'source' => 'console',
+                    'must_change' => 1,
                 ]);
-                accFlash('Utente creato.');
+                $msg = 'Utente creato. Password temporanea: ' . $creds['password'];
+                $mail = hqNotifyNewAccountCredentials($pdo, $email, $name, $username, $creds['password'], 'welcome');
+                accFlash(hqAppendCredentialEmailNotice($msg, $mail, 'welcome'));
             } catch (Throwable $e) {
                 accFlash('Utente già presente o non valido.', 'err');
+            }
+        }
+    } elseif ($action === 'user_reset_initial') {
+        $id = (int) ($_POST['user_id'] ?? 0);
+        $me = (int) (accUser()['id'] ?? 0);
+        if ($id <= 0 || $id === $me) {
+            accFlash('Ripristino non valido (non puoi ripristinare te stesso).', 'err');
+        } else {
+            $st = $pdo->prepare('SELECT id, username, full_name, email, role, company_id FROM users WHERE id = ? LIMIT 1');
+            $st->execute([$id]);
+            $target = $st->fetch() ?: null;
+            if (!$target) {
+                accFlash('Utente non trovato.', 'err');
+            } elseif (accNormalizeRole((string) ($target['role'] ?? '')) === 'platform' && !accIsPlatform()) {
+                accFlash('Non puoi ripristinare un account platform.', 'err');
+            } else {
+                hqEnsurePasswordPolicySchema($pdo);
+                $creds = accCredentialsForInitialReset((string) $target['username']);
+                $pdo->prepare(
+                    'UPDATE users SET password = ?, must_change_password = 1, password_changed_at = NULL WHERE id = ?'
+                )->execute([$creds['hash'], $id]);
+                accAudit($pdo, 'user.reset_initial', 'user', $id, [
+                    'username' => (string) $target['username'],
+                    'source' => 'console',
+                ]);
+                $msg = 'Credenziali reinviate. Password temporanea: ' . $creds['password'];
+                $mail = hqNotifyNewAccountCredentials(
+                    $pdo,
+                    (string) ($target['email'] ?? ''),
+                    (string) ($target['full_name'] ?? ''),
+                    (string) $target['username'],
+                    $creds['password'],
+                    'reset'
+                );
+                accFlash(hqAppendCredentialEmailNotice($msg, $mail, 'reset'));
             }
         }
     } elseif ($action === 'user_update') {
@@ -84,13 +128,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 accFlash('Non puoi modificare un account platform.', 'err');
                 accRedirect('admin/console.php');
             }
+            hqEnsurePasswordPolicySchema($pdo);
             if ($password !== '') {
                 if (strlen($password) < 8) {
                     accFlash('Password minimo 8 caratteri.', 'err');
                     accRedirect('admin/console.php');
                 }
                 $pdo->prepare(
-                    'UPDATE users SET full_name = ?, email = ?, role = ?, privileges = ?, status = ?, password = ? WHERE id = ?'
+                    'UPDATE users SET full_name = ?, email = ?, role = ?, privileges = ?, status = ?,
+                        password = ?, must_change_password = 1, password_changed_at = NULL WHERE id = ?'
                 )->execute([
                     $name,
                     $email !== '' ? $email : null,
@@ -120,7 +166,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 $companyId = accWorkingCompanyId();
 if ($companyId > 0) {
     $st = $pdo->prepare(
-        "SELECT id, username, full_name, email, role, privileges, status, created_at
+        "SELECT id, username, full_name, email, role, privileges, status, created_at, must_change_password
          FROM users
          WHERE company_id = ? OR (role IN ('admin','company_admin','reception') AND company_id IS NULL)
          ORDER BY role ASC, full_name ASC"
@@ -129,7 +175,7 @@ if ($companyId > 0) {
     $users = $st->fetchAll() ?: [];
 } else {
     $users = $pdo->query(
-        "SELECT id, username, full_name, email, role, privileges, status, created_at
+        "SELECT id, username, full_name, email, role, privileges, status, created_at, must_change_password
          FROM users WHERE role <> 'platform' ORDER BY role ASC, full_name ASC"
     )->fetchAll() ?: [];
 }
@@ -245,8 +291,25 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                             <?php endforeach; ?>
                         <?php endif; ?>
                     </td>
-                    <td><?php echo e((string) $u['status']); ?></td>
-                    <td><button type="button" class="btn" data-hq-edit="<?php echo e((string) $uid); ?>">Modifica</button></td>
+                    <td>
+                        <?php echo e((string) $u['status']); ?>
+                        <?php if (!empty($u['must_change_password'])): ?>
+                            <div><span class="hq-chip">cambio password obbligatorio</span></div>
+                        <?php endif; ?>
+                    </td>
+                    <td>
+                        <div class="btn-row">
+                            <button type="button" class="btn" data-hq-edit="<?php echo e((string) $uid); ?>">Modifica</button>
+                            <?php if ($uid !== (int) (accUser()['id'] ?? 0)): ?>
+                                <form method="post" style="display:inline" onsubmit="return confirm('Reinviare le credenziali? Verrà impostata la password temporanea Pwd.<?php echo e((string) $u['username']); ?>1!, obbligato il cambio al login e inviata l’email (se presente).');">
+                                    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                    <input type="hidden" name="action" value="user_reset_initial">
+                                    <input type="hidden" name="user_id" value="<?php echo e((string) $uid); ?>">
+                                    <button class="btn" type="submit">Reinvia credenziali</button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
+                    </td>
                 </tr>
                 <tr class="hq-edit-row" id="edit-<?php echo e((string) $uid); ?>" hidden>
                     <td colspan="5">
@@ -273,6 +336,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                                     <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Lascia vuoto per non cambiare">
                                 </label>
                             </div>
+                            <p class="hint">Se imposti una nuova password, al prossimo login l’utente dovrà cambiarla. Per reinviare subito le credenziali usa «Reinvia credenziali».</p>
                             <fieldset class="hq-priv">
                                 <legend>Privilegi</legend>
                                 <?php foreach ($privDefs as $key => $label): ?>
@@ -282,7 +346,9 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                                     </label>
                                 <?php endforeach; ?>
                             </fieldset>
-                            <button class="btn btn-primary" type="submit">Salva utente</button>
+                            <div class="btn-row">
+                                <button class="btn btn-primary" type="submit">Salva utente</button>
+                            </div>
                         </form>
                     </td>
                 </tr>
@@ -306,7 +372,9 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
             <label>Nome <input name="full_name" required maxlength="160"></label>
             <label>Utente <input name="username" required maxlength="80" autocomplete="off"></label>
             <label>Email <input name="email" type="email" maxlength="190"></label>
-            <label>Password <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+            <label>Password (opzionale)
+                <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Vuoto = Pwd.{utente}1!">
+            </label>
             <label>Ruolo
                 <select name="role">
                     <option value="reception">reception</option>
@@ -314,6 +382,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                 </select>
             </label>
         </div>
+        <p class="hint">Se lasci la password vuota viene generata <code>Pwd.{utente}1!</code>. In ogni caso al primo accesso l’utente dovrà cambiarla; con email valorizzata parte anche la mail con le credenziali.</p>
         <fieldset class="hq-priv">
             <legend>Privilegi</legend>
             <?php foreach ($privDefs as $key => $label): ?>

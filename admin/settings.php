@@ -71,33 +71,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             . (int) ($result['days'] ?? 0) . ' giorni).'
         );
     } elseif ($action === 'password') {
-        $user = accUser();
-        $next = (string) ($_POST['password'] ?? '');
-        if (strlen($next) < 8) {
-            accFlash('La password deve avere almeno 8 caratteri.', 'err');
-        } else {
-            $pdo->prepare('UPDATE users SET password = ? WHERE id = ?')
-                ->execute([password_hash($next, PASSWORD_DEFAULT), (int) $user['id']]);
-            accAudit($pdo, 'user.password', 'user', (int) ($user['id'] ?? 0));
-            accFlash('Password aggiornata.');
-        }
+        accFlash('Per cambiare la password usa Profilo.', 'err');
+        accRedirect('profile.php');
     } elseif ($action === 'user') {
         $username = trim((string) ($_POST['username'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
         $name = trim((string) ($_POST['full_name'] ?? ''));
-        if ($username === '' || strlen($password) < 8 || $name === '') {
-            accFlash('Nome, utente e password di almeno 8 caratteri.', 'err');
+        $email = trim((string) ($_POST['email'] ?? ''));
+        if ($username === '' || $name === '') {
+            accFlash('Nome e utente obbligatori.', 'err');
+        } elseif ($password !== '' && strlen($password) < 8) {
+            accFlash('Password minimo 8 caratteri (oppure lascia vuota).', 'err');
         } else {
             try {
+                hqEnsurePasswordPolicySchema($pdo);
+                $creds = accCredentialsForNewLocalUser($username, $password);
+                $companyId = accWorkingCompanyId();
                 $pdo->prepare(
-                    'INSERT INTO users (username, password, full_name, role) VALUES (?, ?, ?, \'reception\')'
-                )->execute([$username, password_hash($password, PASSWORD_DEFAULT), $name]);
+                    'INSERT INTO users (username, password, must_change_password, full_name, email, role, company_id, status)
+                     VALUES (?, ?, ?, ?, ?, \'reception\', ?, \'active\')'
+                )->execute([
+                    $username,
+                    $creds['hash'],
+                    $creds['must_change'],
+                    $name,
+                    $email !== '' ? $email : null,
+                    $companyId > 0 ? $companyId : null,
+                ]);
                 accAudit($pdo, 'user.create', 'user', (int) $pdo->lastInsertId(), [
                     'username' => $username,
                     'role' => 'reception',
                     'source' => 'settings',
                 ]);
-                accFlash('Utente reception creato.');
+                $msg = 'Utente reception creato. Password temporanea: ' . $creds['password'];
+                $mail = hqNotifyNewAccountCredentials($pdo, $email, $name, $username, $creds['password'], 'welcome');
+                accFlash(hqAppendCredentialEmailNotice($msg, $mail, 'welcome'));
             } catch (Throwable $e) {
                 accFlash('Utente già presente.', 'err');
             }
@@ -227,15 +235,9 @@ accLayoutStart('Identità cliente', 'admin/settings.php');
 })();
 </script>
 
-<h2>Nuova password</h2>
-<form class="stack" method="post">
-    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-    <input type="hidden" name="action" value="password">
-    <label>Password
-        <input name="password" type="password" required minlength="8" autocomplete="new-password">
-    </label>
-    <button class="btn" type="submit">Aggiorna password</button>
-</form>
+<h2>Password account</h2>
+<p class="hint">Gestione password (cambio obbligatorio al primo accesso / dopo reset) come in PrascoSD.</p>
+<p><a class="btn" href="<?php echo e(accAppUrl('profile.php')); ?>">Apri Profilo</a></p>
 
 <h2>Utente reception</h2>
 <form class="stack" method="post">
@@ -243,7 +245,10 @@ accLayoutStart('Identità cliente', 'admin/settings.php');
     <input type="hidden" name="action" value="user">
     <label>Nome <input name="full_name" required maxlength="160"></label>
     <label>Utente <input name="username" required maxlength="80"></label>
-    <label>Password <input name="password" type="password" required minlength="8" autocomplete="new-password"></label>
+    <label>Email <input name="email" type="email" maxlength="190" placeholder="Opzionale — per invio credenziali"></label>
+    <label>Password (opzionale)
+        <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Vuoto = Pwd.{utente}1!">
+    </label>
     <button class="btn" type="submit">Crea utente</button>
 </form>
 <?php accLayoutEnd(); ?>

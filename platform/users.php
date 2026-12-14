@@ -35,16 +35,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             if ($username === '' || $name === '') {
                 throw new InvalidArgumentException('Nome e utente obbligatori.');
             }
+            hqEnsurePasswordPolicySchema($pdo);
             if ($id <= 0) {
-                if (strlen($password) < 8) {
-                    throw new InvalidArgumentException('Password minimo 8 caratteri.');
+                if ($password !== '' && strlen($password) < 8) {
+                    throw new InvalidArgumentException('Password minimo 8 caratteri (oppure lascia vuota).');
                 }
+                $creds = accCredentialsForNewLocalUser($username, $password);
                 $pdo->prepare(
-                    'INSERT INTO users (username, password, full_name, email, role, privileges, company_id, status)
-                     VALUES (?,?,?,?,?,?,?,?)'
+                    'INSERT INTO users (username, password, must_change_password, full_name, email, role, privileges, company_id, status)
+                     VALUES (?,?,?,?,?,?,?,?,?)'
                 )->execute([
                     $username,
-                    password_hash($password, PASSWORD_DEFAULT),
+                    $creds['hash'],
+                    $creds['must_change'],
                     $name,
                     $email !== '' ? $email : null,
                     $role === 'company_admin' ? 'company_admin' : $role,
@@ -52,19 +55,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     $companyId > 0 ? $companyId : null,
                     $status,
                 ]);
-                accFlash('Utente creato.');
+                $msg = 'Utente creato. Password temporanea: ' . $creds['password'];
+                $mail = hqNotifyNewAccountCredentials($pdo, $email, $name, $username, $creds['password'], 'welcome');
+                accFlash(hqAppendCredentialEmailNotice($msg, $mail, 'welcome'));
             } else {
-                if ($password !== '') {
+                $resetInitial = !empty($_POST['reset_initial_access']);
+                if ($resetInitial) {
+                    if ($id === (int) (accUser()['id'] ?? 0)) {
+                        throw new InvalidArgumentException('Non puoi ripristinare te stesso.');
+                    }
+                    $creds = accCredentialsForInitialReset($username);
+                    $pdo->prepare(
+                        'UPDATE users SET username=?, full_name=?, email=?, role=?, privileges=?, company_id=?, status=?,
+                            password=?, must_change_password=1, password_changed_at=NULL WHERE id=?'
+                    )->execute([
+                        $username, $name, $email !== '' ? $email : null, $role, $privCsv,
+                        $companyId > 0 ? $companyId : null, $status,
+                        $creds['hash'], $id,
+                    ]);
+                    $msg = 'Credenziali reinviate. Password temporanea: ' . $creds['password'];
+                    $mail = hqNotifyNewAccountCredentials($pdo, $email, $name, $username, $creds['password'], 'reset');
+                    accFlash(hqAppendCredentialEmailNotice($msg, $mail, 'reset'));
+                } elseif ($password !== '') {
                     if (strlen($password) < 8) {
                         throw new InvalidArgumentException('Password minimo 8 caratteri.');
                     }
                     $pdo->prepare(
-                        'UPDATE users SET username=?, full_name=?, email=?, role=?, privileges=?, company_id=?, status=?, password=? WHERE id=?'
+                        'UPDATE users SET username=?, full_name=?, email=?, role=?, privileges=?, company_id=?, status=?,
+                            password=?, must_change_password=1, password_changed_at=NULL WHERE id=?'
                     )->execute([
                         $username, $name, $email !== '' ? $email : null, $role, $privCsv,
                         $companyId > 0 ? $companyId : null, $status,
                         password_hash($password, PASSWORD_DEFAULT), $id,
                     ]);
+                    accFlash('Utente aggiornato (cambio password obbligatorio al prossimo login).');
                 } else {
                     $pdo->prepare(
                         'UPDATE users SET username=?, full_name=?, email=?, role=?, privileges=?, company_id=?, status=? WHERE id=?'
@@ -72,8 +96,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                         $username, $name, $email !== '' ? $email : null, $role, $privCsv,
                         $companyId > 0 ? $companyId : null, $status, $id,
                     ]);
+                    accFlash('Utente aggiornato.');
                 }
-                accFlash('Utente aggiornato.');
             }
         }
     } catch (Throwable $e) {
@@ -100,59 +124,13 @@ require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Utenti platform', 'platform/users.php');
 ?>
 <section class="hq-panel">
-    <header class="hq-panel-head">
+    <header class="hq-panel-head hq-toolbar">
         <div>
-            <h2><?php echo $edit ? 'Modifica utente' : 'Nuovo utente'; ?></h2>
+            <h2>Elenco</h2>
             <p><strong>Platform</strong> = tu (Core-One). <strong>Responsabile azienda</strong> = chi gestisce dati, O365, sedi e reception del cliente.</p>
         </div>
+        <a class="btn btn-primary" href="<?php echo e(accAppUrl('platform/users.php?new=1')); ?>">Nuovo</a>
     </header>
-    <form class="stack" method="post">
-        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-        <input type="hidden" name="action" value="save">
-        <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
-        <div class="hq-form-grid">
-            <label>Nome <input name="full_name" required value="<?php echo e((string) ($edit['full_name'] ?? '')); ?>"></label>
-            <label>Utente <input name="username" required value="<?php echo e((string) ($edit['username'] ?? '')); ?>" autocomplete="off"></label>
-            <label>Email <input name="email" type="email" value="<?php echo e((string) ($edit['email'] ?? '')); ?>"></label>
-            <label>Password <?php echo $edit ? '(opzionale)' : ''; ?>
-                <input name="password" type="password" minlength="8" autocomplete="new-password" <?php echo $edit ? '' : 'required'; ?>>
-            </label>
-            <label>Ruolo
-                <select name="role" id="hq-role">
-                    <?php
-                    $cur = accNormalizeRole((string) ($edit['role'] ?? 'company_admin'));
-                    foreach (['platform' => 'Platform Core-One', 'company_admin' => 'Responsabile azienda', 'reception' => 'Reception'] as $k => $lab):
-                    ?>
-                        <option value="<?php echo $k; ?>" <?php echo $cur === $k ? 'selected' : ''; ?>><?php echo e($lab); ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <label>Azienda
-                <select name="company_id" id="hq-company">
-                    <option value="0">— (solo platform) —</option>
-                    <?php foreach ($companies as $c): ?>
-                        <option value="<?php echo (int) $c['id']; ?>" <?php echo (int) ($edit['company_id'] ?? 0) === (int) $c['id'] ? 'selected' : ''; ?>>
-                            <?php echo e((string) $c['name']); ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <label>Stato
-                <select name="status">
-                    <option value="active" <?php echo (($edit['status'] ?? 'active') === 'active') ? 'selected' : ''; ?>>active</option>
-                    <option value="inactive" <?php echo (($edit['status'] ?? '') === 'inactive') ? 'selected' : ''; ?>>inactive</option>
-                </select>
-            </label>
-        </div>
-        <div class="btn-row">
-            <button class="btn btn-primary" type="submit">Salva</button>
-            <?php if ($edit): ?><a class="btn" href="<?php echo e(accAppUrl('platform/users.php')); ?>">Annulla</a><?php endif; ?>
-        </div>
-    </form>
-</section>
-
-<section class="hq-panel">
-    <header class="hq-panel-head"><div><h2>Elenco</h2></div></header>
     <div class="hq-table-wrap">
         <table class="hq-table">
             <thead><tr><th>Persona</th><th>Ruolo</th><th>Azienda</th><th>Stato</th><th></th></tr></thead>
@@ -165,12 +143,102 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                     </td>
                     <td><?php echo e(accRoleLabel((string) $u['role'])); ?></td>
                     <td><?php echo e((string) ($u['company_name'] ?? '—')); ?></td>
-                    <td><?php echo e((string) $u['status']); ?></td>
-                    <td><a class="btn" href="<?php echo e(accAppUrl('platform/users.php?edit=' . (int) $u['id'])); ?>">Modifica</a></td>
+                    <td>
+                        <?php echo e((string) $u['status']); ?>
+                        <?php if (!empty($u['must_change_password'])): ?>
+                            <div><span class="hq-chip">cambio password</span></div>
+                        <?php endif; ?>
+                    </td>
+                    <td>
+                        <div class="btn-row">
+                            <a class="btn" href="<?php echo e(accAppUrl('platform/users.php?edit=' . (int) $u['id'])); ?>">Modifica</a>
+                            <?php if ((int) $u['id'] !== (int) (accUser()['id'] ?? 0)): ?>
+                                <form method="post" style="display:inline" onsubmit="return confirm('Reinviare le credenziali? Password temporanea Pwd.<?php echo e((string) $u['username']); ?>1!, cambio obbligatorio al login e email (se presente).');">
+                                    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                    <input type="hidden" name="action" value="save">
+                                    <input type="hidden" name="id" value="<?php echo (int) $u['id']; ?>">
+                                    <input type="hidden" name="username" value="<?php echo e((string) $u['username']); ?>">
+                                    <input type="hidden" name="full_name" value="<?php echo e((string) $u['full_name']); ?>">
+                                    <input type="hidden" name="email" value="<?php echo e((string) ($u['email'] ?? '')); ?>">
+                                    <input type="hidden" name="role" value="<?php echo e(accNormalizeRole((string) $u['role'])); ?>">
+                                    <input type="hidden" name="company_id" value="<?php echo (int) ($u['company_id'] ?? 0); ?>">
+                                    <input type="hidden" name="status" value="<?php echo e((string) ($u['status'] ?? 'active')); ?>">
+                                    <input type="hidden" name="reset_initial_access" value="1">
+                                    <button class="btn" type="submit">Reinvia credenziali</button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
+                    </td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
         </table>
     </div>
 </section>
+
+<div class="hq-glass-overlay" id="user-form" hidden data-hq-dialog<?php echo $edit ? ' data-hq-dialog-open-on-load' : ''; ?>>
+    <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="user-form-title">
+        <header class="hq-glass-head" data-hq-dialog-drag>
+            <div>
+                <h2 id="user-form-title"><?php echo $edit ? 'Modifica utente' : 'Nuovo utente'; ?></h2>
+            </div>
+            <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
+        </header>
+        <div class="hq-glass-body">
+            <form class="stack" method="post">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="action" value="save">
+                <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
+                <div class="hq-form-grid">
+                    <label>Nome <input name="full_name" required value="<?php echo e((string) ($edit['full_name'] ?? '')); ?>"></label>
+                    <label>Utente <input name="username" required value="<?php echo e((string) ($edit['username'] ?? '')); ?>" autocomplete="off"></label>
+                    <label>Email <input name="email" type="email" value="<?php echo e((string) ($edit['email'] ?? '')); ?>"></label>
+                    <label>Password <?php echo $edit ? '(opzionale)' : '(opzionale)'; ?>
+                        <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="<?php echo $edit ? 'Lascia vuoto' : 'Vuoto = Pwd.{utente}1!'; ?>">
+                    </label>
+                    <?php if ($edit && (int) ($edit['id'] ?? 0) !== (int) (accUser()['id'] ?? 0)): ?>
+                        <label class="choice">
+                            <input type="checkbox" name="reset_initial_access" value="1">
+                            <span>Reinvia credenziali (Pwd.{utente}1! + cambio obbligatorio + email)</span>
+                        </label>
+                    <?php endif; ?>
+                    <label>Ruolo
+                        <select name="role" id="hq-role">
+                            <?php
+                            $cur = accNormalizeRole((string) ($edit['role'] ?? 'company_admin'));
+                            foreach (['platform' => 'Platform Core-One', 'company_admin' => 'Responsabile azienda', 'reception' => 'Reception'] as $k => $lab):
+                            ?>
+                                <option value="<?php echo $k; ?>" <?php echo $cur === $k ? 'selected' : ''; ?>><?php echo e($lab); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label>Azienda
+                        <select name="company_id" id="hq-company">
+                            <option value="0">— (solo platform) —</option>
+                            <?php foreach ($companies as $c): ?>
+                                <option value="<?php echo (int) $c['id']; ?>" <?php echo (int) ($edit['company_id'] ?? 0) === (int) $c['id'] ? 'selected' : ''; ?>>
+                                    <?php echo e((string) $c['name']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label>Stato
+                        <select name="status">
+                            <option value="active" <?php echo (($edit['status'] ?? 'active') === 'active') ? 'selected' : ''; ?>>active</option>
+                            <option value="inactive" <?php echo (($edit['status'] ?? '') === 'inactive') ? 'selected' : ''; ?>>inactive</option>
+                        </select>
+                    </label>
+                </div>
+                <div class="btn-row">
+                    <button class="btn btn-primary" type="submit">Salva</button>
+                    <?php if ($edit): ?>
+                        <a class="btn" href="<?php echo e(accAppUrl('platform/users.php')); ?>">Annulla</a>
+                    <?php else: ?>
+                        <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
+                    <?php endif; ?>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 <?php accLayoutEnd(); ?>
