@@ -57,6 +57,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             }
             // Allinea anche il nome tenant se diverso
             $pdo->prepare('UPDATE companies SET name = ? WHERE id = ?')->execute([$name, $companyId]);
+            if (isset($_POST['remove_logo']) && $_POST['remove_logo'] === '1') {
+                accClearCompanyLogo($pdo, $companyId);
+            } elseif (!empty($_FILES['company_logo']) && (int) ($_FILES['company_logo']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
+                $up = accUploadCompanyLogo($pdo, $_FILES['company_logo'], $companyId);
+                if (empty($up['ok'])) {
+                    throw new InvalidArgumentException((string) ($up['error'] ?? 'Upload logo non riuscito.'));
+                }
+            }
             accFlash('Identità salvata.');
             accRedirect('admin/onboarding.php?step=branch');
         }
@@ -106,6 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 
 $status = hqOnboardingStatus($pdo);
 $theme = accBrandTheme($pdo);
+$logoUrl = accCompanyLogoUrl($pdo, $companyId > 0 ? $companyId : null);
 $branches = hqLocalBranches($pdo, false);
 $mailProvider = function_exists('hqMailProvider') ? hqMailProvider($pdo) : '';
 $mailLabel = $mailProvider !== '' && function_exists('hqMailProviderLabel')
@@ -165,16 +174,37 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
     <header class="hq-panel-head">
         <div>
             <h2>Identità cliente</h2>
-            <p>Nome e colori usati su totem, console e mail. Per logo e dettagli apri le impostazioni complete.</p>
+            <p>Nome, logo e colori usati su totem, console e mail destinate all’azienda.</p>
         </div>
         <a class="btn" href="<?php echo e(accAppUrl('admin/settings.php')); ?>">Identità completa</a>
     </header>
-    <form class="stack" method="post">
+    <form class="stack" method="post" enctype="multipart/form-data">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="action" value="save_brand">
         <label>Nome cliente
             <input name="company_name" required maxlength="120" value="<?php echo e(accCompany($pdo)); ?>">
         </label>
+        <div class="brand-logo-row">
+            <div class="brand-logo-preview">
+                <?php if ($logoUrl !== ''): ?>
+                    <img src="<?php echo e($logoUrl); ?>" alt="Logo cliente">
+                <?php else: ?>
+                    <span class="muted">Nessun logo caricato</span>
+                <?php endif; ?>
+            </div>
+            <div class="stack" style="flex:1">
+                <label>Logo aziendale (PNG / JPG / WEBP, max 4 MB)
+                    <input type="file" name="company_logo" accept="image/png,image/jpeg,image/webp">
+                </label>
+                <p class="hint">Compare in console, totem e in tutte le email all’azienda.</p>
+                <?php if ($logoUrl !== ''): ?>
+                    <label class="choice">
+                        <input type="checkbox" name="remove_logo" value="1">
+                        <span>Rimuovi logo caricato</span>
+                    </label>
+                <?php endif; ?>
+            </div>
+        </div>
         <div class="hq-form-grid">
             <label>Hex primario
                 <input name="brand_primary_hex" maxlength="7" required value="<?php echo e($theme['primary']); ?>">

@@ -145,6 +145,36 @@ function migrateHostIqTenantSchema(PDO $pdo): void
         }
     }
 
+    // Logo cliente per tenant (file in uploads/brand)
+    try {
+        $logoCol = $pdo->query("SHOW COLUMNS FROM companies LIKE 'logo_file'")->fetch();
+        if (!$logoCol) {
+            $pdo->exec(
+                "ALTER TABLE companies
+                 ADD COLUMN logo_file VARCHAR(64) NOT NULL DEFAULT '' AFTER name"
+            );
+            // Migrazione da settings.company_logo (legacy globale) sul primo tenant
+            try {
+                $legacy = '';
+                $st = $pdo->prepare('SELECT svalue FROM settings WHERE skey = ? LIMIT 1');
+                $st->execute(['company_logo']);
+                $legacy = trim((string) ($st->fetchColumn() ?: ''));
+                if ($legacy !== '' && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $legacy)) {
+                    $firstId = (int) $pdo->query('SELECT id FROM companies ORDER BY id ASC LIMIT 1')->fetchColumn();
+                    if ($firstId > 0) {
+                        $pdo->prepare(
+                            "UPDATE companies SET logo_file = ? WHERE id = ? AND logo_file = ''"
+                        )->execute([$legacy, $firstId]);
+                    }
+                }
+            } catch (Throwable $e) {
+                // ignore
+            }
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+
     // Soft alert + grace 7gg: data primo superamento utenti fatturati
     try {
         $ovCol = $pdo->query("SHOW COLUMNS FROM companies LIKE 'users_overage_notified'")->fetch();

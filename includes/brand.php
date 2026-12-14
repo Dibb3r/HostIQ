@@ -30,36 +30,87 @@ function accProductMarkPath(): string
     return is_file($path) ? $path : '';
 }
 
-/**
- * Path filesystem del logo cliente (upload), o fallback Prasco legacy se presente.
- */
-function accCompanyLogoPath(?PDO $pdo = null): string
+/** Nome file logo salvato per il tenant (companies.logo_file), con fallback settings legacy. */
+function accCompanyLogoStoredName(?PDO $pdo = null, ?int $companyId = null): string
 {
     $pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
-    if ($pdo instanceof PDO) {
-        $stored = trim(accSetting($pdo, 'company_logo', ''));
-        if ($stored !== '' && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $stored)) {
-            $path = accBrandDir() . DIRECTORY_SEPARATOR . $stored;
-            if (is_file($path)) {
-                return $path;
-            }
+    if (!$pdo instanceof PDO) {
+        return '';
+    }
+    if (function_exists('hqEnsureTenantSchema')) {
+        try {
+            hqEnsureTenantSchema($pdo);
+        } catch (Throwable $e) {
+            // ignore
         }
+    }
+    $cid = $companyId;
+    if ($cid === null || $cid <= 0) {
+        $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    }
+    if ($cid > 0) {
+        try {
+            $st = $pdo->prepare('SELECT logo_file FROM companies WHERE id = ? LIMIT 1');
+            $st->execute([$cid]);
+            $stored = trim((string) ($st->fetchColumn() ?: ''));
+            if ($stored !== '' && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $stored)) {
+                return $stored;
+            }
+        } catch (Throwable $e) {
+            // colonna assente / ignore
+        }
+    }
+    $legacy = trim(accSetting($pdo, 'company_logo', ''));
+    if ($legacy !== '' && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $legacy)) {
+        return $legacy;
     }
     return '';
 }
 
-function accCompanyLogoUrl(?PDO $pdo = null): string
+/**
+ * Path filesystem del logo cliente (upload per tenant).
+ */
+function accCompanyLogoPath(?PDO $pdo = null, ?int $companyId = null): string
 {
-    $path = accCompanyLogoPath($pdo);
+    $stored = accCompanyLogoStoredName($pdo, $companyId);
+    if ($stored === '') {
+        return '';
+    }
+    $path = accBrandDir() . DIRECTORY_SEPARATOR . $stored;
+    return is_file($path) ? $path : '';
+}
+
+function accCompanyLogoUrl(?PDO $pdo = null, ?int $companyId = null): string
+{
+    $path = accCompanyLogoPath($pdo, $companyId);
     if ($path === '') {
         return '';
     }
-    $stored = basename($path);
-    if (str_starts_with($path, accBrandDir())) {
-        return accAppUrl('logo.php?v=' . rawurlencode(substr(hash_file('sha256', $path) ?: '1', 0, 12)));
+    $cid = $companyId;
+    if ($cid === null || $cid <= 0) {
+        $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
     }
-    // Legacy pubblico in /img
-    return accAppUrl('img/' . $stored . '?v=' . rawurlencode((string) (@filemtime($path) ?: 1)));
+    $v = rawurlencode(substr(hash_file('sha256', $path) ?: '1', 0, 12));
+    if ($cid > 0) {
+        return accAppUrl('logo.php?c=' . (int) $cid . '&v=' . $v);
+    }
+    return accAppUrl('logo.php?v=' . $v);
+}
+
+/** URL pubblico del logo da usare nelle email (Graph/Gmail/SMTP non supportano CID come Mailgun). */
+function accMailLogoPublicUrl(?PDO $pdo = null, ?int $companyId = null): string
+{
+    $company = accCompanyLogoUrl($pdo, $companyId);
+    if ($company !== '') {
+        return $company;
+    }
+    if (accProductLogoPath() !== '') {
+        return accAppUrl('img/hostiq-logo.png');
+    }
+    if (accProductMarkPath() !== '') {
+        return accAppUrl('img/hostiq-mark.png');
+    }
+    return '';
 }
 
 function accCompanyLogoMime(string $path): string
@@ -77,7 +128,7 @@ function accCompanyLogoMime(string $path): string
  * @param array<string,mixed> $file $_FILES['company_logo']
  * @return array{ok:bool,error?:string}
  */
-function accUploadCompanyLogo(PDO $pdo, array $file): array
+function accUploadCompanyLogo(PDO $pdo, array $file, ?int $companyId = null): array
 {
     $code = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
     if ($code === UPLOAD_ERR_NO_FILE) {
@@ -108,14 +159,30 @@ function accUploadCompanyLogo(PDO $pdo, array $file): array
     if ($info === false) {
         return ['ok' => false, 'error' => 'Immagine non valida.'];
     }
-    $prev = trim(accSetting($pdo, 'company_logo', ''));
+    if (function_exists('hqEnsureTenantSchema')) {
+        hqEnsureTenantSchema($pdo);
+    }
+    $cid = $companyId;
+    if ($cid === null || $cid <= 0) {
+        $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    }
+    $prev = accCompanyLogoStoredName($pdo, $cid > 0 ? $cid : null);
     $stored = bin2hex(random_bytes(16)) . '.' . $map[$mime];
     $dest = accBrandDir() . DIRECTORY_SEPARATOR . $stored;
     if (!move_uploaded_file($tmp, $dest)) {
         return ['ok' => false, 'error' => 'Salvataggio logo non riuscito.'];
     }
+    if ($cid > 0) {
+        try {
+            $pdo->prepare('UPDATE companies SET logo_file = ? WHERE id = ?')->execute([$stored, $cid]);
+        } catch (Throwable $e) {
+            @unlink($dest);
+            return ['ok' => false, 'error' => 'Salvataggio logo sul tenant non riuscito.'];
+        }
+    }
+    // Compat legacy: tieni anche settings.company_logo allineato
     accSetSetting($pdo, 'company_logo', $stored);
-    if ($prev !== '' && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $prev)) {
+    if ($prev !== '' && $prev !== $stored && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $prev)) {
         $old = accBrandDir() . DIRECTORY_SEPARATOR . $prev;
         if (is_file($old)) {
             @unlink($old);
@@ -124,9 +191,23 @@ function accUploadCompanyLogo(PDO $pdo, array $file): array
     return ['ok' => true];
 }
 
-function accClearCompanyLogo(PDO $pdo): void
+function accClearCompanyLogo(PDO $pdo, ?int $companyId = null): void
 {
-    $prev = trim(accSetting($pdo, 'company_logo', ''));
+    if (function_exists('hqEnsureTenantSchema')) {
+        hqEnsureTenantSchema($pdo);
+    }
+    $cid = $companyId;
+    if ($cid === null || $cid <= 0) {
+        $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    }
+    $prev = accCompanyLogoStoredName($pdo, $cid > 0 ? $cid : null);
+    if ($cid > 0) {
+        try {
+            $pdo->prepare('UPDATE companies SET logo_file = \'\' WHERE id = ?')->execute([$cid]);
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
     accSetSetting($pdo, 'company_logo', '');
     if ($prev !== '' && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $prev)) {
         $old = accBrandDir() . DIRECTORY_SEPARATOR . $prev;
@@ -137,9 +218,9 @@ function accClearCompanyLogo(PDO $pdo): void
 }
 
 /** Markup marca (logo cliente o mark HostIQ). */
-function accBrandMarkHtml(?PDO $pdo = null, string $class = 'brand-mark'): string
+function accBrandMarkHtml(?PDO $pdo = null, string $class = 'brand-mark', ?int $companyId = null): string
 {
-    $url = accCompanyLogoUrl($pdo);
+    $url = accCompanyLogoUrl($pdo, $companyId);
     if ($url !== '') {
         $company = $pdo instanceof PDO ? accCompany($pdo) : 'Logo';
         return '<span class="' . e($class) . ' is-logo"><img src="' . e($url) . '" alt="' . e($company) . '"></span>';

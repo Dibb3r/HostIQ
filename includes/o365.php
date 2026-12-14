@@ -239,12 +239,21 @@ function hqO365SendMail(PDO $pdo, string $to, string $subject, string $text, str
             if ($bytes === false) {
                 continue;
             }
-            $fileAtt[] = [
+            $entry = [
                 '@odata.type' => '#microsoft.graph.fileAttachment',
                 'name' => (string) $att['name'],
                 'contentType' => (string) ($att['mime'] ?: 'application/octet-stream'),
                 'contentBytes' => base64_encode($bytes),
             ];
+            // Inline CID (es. logo mail) se richiesto dal chiamante
+            if (!empty($att['inline']) || !empty($att['contentId'])) {
+                $cid = trim((string) ($att['contentId'] ?? $att['name'] ?? ''));
+                if ($cid !== '') {
+                    $entry['contentId'] = $cid;
+                    $entry['isInline'] = true;
+                }
+            }
+            $fileAtt[] = $entry;
         }
         if ($fileAtt) {
             $message['message']['attachments'] = $fileAtt;

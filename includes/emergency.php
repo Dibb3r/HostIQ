@@ -468,10 +468,13 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
     $inline = [];
     $logo = function_exists('accMailLogoPath') ? accMailLogoPath() : '';
     if ($logo !== '' && function_exists('accMailLogoCidName')) {
+        $cidName = accMailLogoCidName($logo);
         $inline[] = [
             'path' => $logo,
-            'name' => accMailLogoCidName($logo),
+            'name' => $cidName,
             'mime' => function_exists('accCompanyLogoMime') ? accCompanyLogoMime($logo) : 'image/png',
+            'inline' => true,
+            'contentId' => $cidName,
         ];
     }
 

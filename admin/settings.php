@@ -20,10 +20,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             accFlash((string) ($colors['error'] ?? 'Colori non validi.'), 'err');
             accRedirect('admin/settings.php');
         }
+        $logoCompanyId = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
         if (isset($_POST['remove_logo']) && $_POST['remove_logo'] === '1') {
-            accClearCompanyLogo($pdo);
+            accClearCompanyLogo($pdo, $logoCompanyId > 0 ? $logoCompanyId : null);
         } elseif (!empty($_FILES['company_logo']) && (int) ($_FILES['company_logo']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) {
-            $up = accUploadCompanyLogo($pdo, $_FILES['company_logo']);
+            $up = accUploadCompanyLogo($pdo, $_FILES['company_logo'], $logoCompanyId > 0 ? $logoCompanyId : null);
             if (!$up['ok']) {
                 accFlash((string) ($up['error'] ?? 'Upload logo non riuscito.'), 'err');
                 accRedirect('admin/settings.php');
@@ -129,13 +130,14 @@ accLayoutStart('Identità cliente', 'admin/settings.php');
             <?php endif; ?>
         </div>
         <div class="stack" style="flex:1">
-            <label>Logo cliente (PNG / JPG / WEBP, max 4 MB)
+            <label>Logo aziendale (PNG / JPG / WEBP, max 4 MB)
                 <input type="file" name="company_logo" accept="image/png,image/jpeg,image/webp">
             </label>
+            <p class="hint">Usato in console, totem e in tutte le email destinate a questa azienda.</p>
             <?php if ($logoUrl !== ''): ?>
                 <label class="choice">
                     <input type="checkbox" name="remove_logo" value="1">
-                    <span>Rimuovi logo caricato (torna al fallback)</span>
+                    <span>Rimuovi logo caricato (torna al mark HostIQ)</span>
                 </label>
             <?php endif; ?>
         </div>

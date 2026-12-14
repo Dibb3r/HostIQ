@@ -532,10 +532,13 @@ function accNotifyHost(PDO $pdo, array $visit): void
     $inline = [];
     $logo = accMailLogoPath();
     if ($logo !== '') {
+        $cidName = accMailLogoCidName($logo);
         $inline[] = [
             'path' => $logo,
-            'name' => accMailLogoCidName($logo),
+            'name' => $cidName,
             'mime' => accCompanyLogoMime($logo),
+            'inline' => true,
+            'contentId' => $cidName,
         ];
     }
     accSendMailRich($email, $subject, $text, $html, [], $inline);
@@ -1110,16 +1113,15 @@ function accSendInviteMail(PDO $mailPdo, array $visit): bool
         . "- Pass (apri sul telefono e mostra il QR):\n{$url}\n"
         . ($code !== '' ? "- Codice invito (se il QR non si legge, digitalo al totem): {$code}\n" : '')
         . "- In alternativa usa l'allegato ingresso-qr.png\n";
-    $html = '<p>' . e($hello) . ',</p>'
-        . '<p>All\'ingresso puoi:</p><ul>'
+    $intro = '<p style="margin:0 0 10px">' . e($hello) . ',</p>'
+        . '<p style="margin:0 0 10px">All\'ingresso puoi:</p><ul style="margin:0 0 12px;padding-left:18px">'
         . '<li>aprire il <a href="' . e($url) . '">pass sul telefono</a> e mostrare il QR al totem;</li>'
         . ($code !== ''
             ? '<li>digitare al totem il <strong>codice invito</strong>: '
-              . '<span style="font-size:1.35em;letter-spacing:.12em;font-weight:700">' . e($code) . '</span>;</li>'
+              . '<span style="font-size:1.2em;letter-spacing:.12em;font-weight:700">' . e($code) . '</span>;</li>'
             : '')
         . '<li>oppure usare l\'allegato <em>ingresso-qr.png</em>.</li></ul>'
-        . '<p style="margin:14px 0 6px"><strong>Link pass</strong><br>'
-        . '<a href="' . e($url) . '">' . e($url) . '</a></p>';
+        . '<p style="margin:0 0 6px"><a href="' . e($url) . '">' . e($url) . '</a></p>';
     $pngPath = null;
     $png = accQrPng(accQrVisitPayload((string) $visit['token']));
     $attachments = [];
@@ -1129,7 +1131,7 @@ function accSendInviteMail(PDO $mailPdo, array $visit): bool
             $file = $pngPath . '.png';
             file_put_contents($file, $png);
             $attachments[] = ['path' => $file, 'name' => 'ingresso-qr.png', 'mime' => 'image/png'];
-            $html .= '<p style="text-align:center;margin:18px 0">'
+            $intro .= '<p style="text-align:center;margin:18px 0">'
                 . '<img src="data:image/png;base64,' . base64_encode($png) . '" alt="QR ingresso" width="280" height="280" '
                 . 'style="width:280px;height:280px;max-width:92%;border:8px solid #fff;background:#fff;display:inline-block"/></p>';
         }
@@ -1144,19 +1146,11 @@ function accSendInviteMail(PDO $mailPdo, array $visit): bool
         $details[] = ['label' => 'Codice invito', 'value' => $code];
     }
     $details[] = ['label' => 'Link pass', 'value' => $url];
-    $ok = false;
-    if (function_exists('sendEmail')) {
-        $result = sendEmail($mailPdo, (string) $visit['visitor_email'], $subject, $text, null, $attachments, [], [
-            'heading' => 'QR e codice per l\'ingresso',
-            'cta_url' => $url,
-            'ticket_card' => false,
-            'html_body' => $html,
-            'details' => $details,
-        ]);
-        $ok = !empty($result['ok']);
-    } else {
-        $ok = accSendMail((string) $visit['visitor_email'], $subject, $text, $html, $attachments)['ok'] ?? false;
-    }
+    $companyId = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    $html = function_exists('accMailBrandedHtml')
+        ? accMailBrandedHtml('QR e codice per l\'ingresso', $intro, $details, 'Pass di ingresso automatico.', true, $companyId > 0 ? $companyId : null)
+        : $intro;
+    $ok = accSendMail((string) $visit['visitor_email'], $subject, $text, $html, $attachments)['ok'] ?? false;
     if ($pngPath) {
         @unlink($pngPath);
         @unlink($pngPath . '.png');

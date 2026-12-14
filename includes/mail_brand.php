@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-function accMailLogoPath(): string
+function accMailLogoPath(?PDO $pdo = null, ?int $companyId = null): string
 {
-    $client = accCompanyLogoPath();
+    $client = accCompanyLogoPath($pdo, $companyId);
     if ($client !== '') {
         return $client;
     }
@@ -12,7 +12,7 @@ function accMailLogoPath(): string
 }
 
 /**
- * HTML email HostIQ — brand #52ae32 / #545857 + logo cliente.
+ * HTML email HostIQ — brand cliente + logo (URL pubblico: Graph/Gmail/SMTP non usano CID Mailgun).
  *
  * @param list<array{label:string,value:string}> $details
  */
@@ -21,17 +21,20 @@ function accMailBrandedHtml(
     string $introHtml,
     array $details = [],
     string $footerNote = '',
-    bool $withLogoCid = true
+    bool $withLogoCid = true,
+    ?int $companyId = null
 ): string {
     $theme = accBrandTheme();
     $green = $theme['primary'];
     $gray = $theme['secondary'];
     $company = 'Cliente';
     $product = accProductName();
+    $pdo = null;
     try {
         if (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) {
-            $company = accCompany($GLOBALS['pdo']);
-            $theme = accBrandTheme($GLOBALS['pdo']);
+            $pdo = $GLOBALS['pdo'];
+            $company = accCompany($pdo);
+            $theme = accBrandTheme($pdo);
             $green = $theme['primary'];
             $gray = $theme['secondary'];
         }
@@ -55,11 +58,23 @@ function accMailBrandedHtml(
     }
 
     $logoBlock = '';
-    $logoPath = accMailLogoPath();
-    if ($withLogoCid && $logoPath !== '') {
-        $cid = accMailLogoCidName($logoPath);
-        $logoBlock = '<img src="cid:' . e($cid) . '" alt="' . e($company) . '" width="160" '
-            . 'style="display:block;max-width:160px;height:auto;border:0;margin:0 0 18px">';
+    if ($withLogoCid) {
+        // Preferisci URL https pubblico (funziona con Microsoft/Google/SMTP).
+        $logoUrl = function_exists('accMailLogoPublicUrl')
+            ? accMailLogoPublicUrl($pdo, $companyId)
+            : '';
+        if ($logoUrl !== '') {
+            $logoBlock = '<img src="' . e($logoUrl) . '" alt="' . e($company) . '" width="160" '
+                . 'style="display:block;max-width:160px;height:auto;border:0;margin:0 0 18px">';
+        } else {
+            // Fallback CID (solo se un day si usa Mailgun con inline).
+            $logoPath = accMailLogoPath($pdo, $companyId);
+            if ($logoPath !== '') {
+                $cid = accMailLogoCidName($logoPath);
+                $logoBlock = '<img src="cid:' . e($cid) . '" alt="' . e($company) . '" width="160" '
+                    . 'style="display:block;max-width:160px;height:auto;border:0;margin:0 0 18px">';
+            }
+        }
     }
 
     $footer = $footerNote !== ''
