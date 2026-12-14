@@ -57,13 +57,21 @@ function hqOnboardingStatus(PDO $pdo): array
     }
     $brandOk = $brandName !== '' && strcasecmp($brandName, 'Azienda') !== 0;
 
-    $branches = function_exists('hqLocalBranches') ? hqLocalBranches($pdo, false) : [];
+    $branches = function_exists('hqLocalBranches') ? hqLocalBranches($pdo, false, $companyId > 0 ? $companyId : null) : [];
     $branchCount = count($branches);
     $branchOk = $branchCount >= 1;
 
     $gateCount = 0;
     try {
-        $gateCount = (int) $pdo->query('SELECT COUNT(*) FROM gates')->fetchColumn();
+        if ($companyId > 0) {
+            $stGates = $pdo->prepare(
+                'SELECT COUNT(*) FROM gates g
+                 INNER JOIN branches b ON b.id = g.sd_branch_id
+                 WHERE b.company_id = ?'
+            );
+            $stGates->execute([$companyId]);
+            $gateCount = (int) $stGates->fetchColumn();
+        }
     } catch (Throwable $e) {
         $gateCount = 0;
     }

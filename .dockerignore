@@ -1,13 +1,36 @@
 .git
+.gitignore
+.gitattributes
 .env
+.env.*
+!.env.example
 config.local.php
-uploads/kiosk/*
+**/config.local.php
+
+# Artefatti / workspace
+graphify-out
+**/__pycache__
+*.pyc
+.cursor
+.vscode
+.idea
+agent-transcripts
+terminals
+
+# Upload runtime (persistono nel volume Docker on-prem)
 uploads/brand/*
+!uploads/brand/.gitkeep
+!uploads/brand/.htaccess
+uploads/kiosk/*
+!uploads/kiosk/.gitkeep
+!uploads/kiosk/.htaccess
 uploads/cache/*
-!uploads/**/.gitkeep
-!uploads/**/.htaccess
+!uploads/cache/.gitkeep
+!uploads/cache/.htaccess
+
+# Dump / backup
+*.sql
 *.sql.gz
 *_dump.sql
 *_backup.sql
-.cursor
-graphify-out
+hostiq-onprem-credentials.txt

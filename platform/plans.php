@@ -27,76 +27,20 @@ require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Piani e listino', 'platform/plans.php');
 ?>
 <section class="hq-panel">
-    <header class="hq-panel-head">
+    <header class="hq-panel-head hq-toolbar">
         <div>
-            <h2><?php echo $edit ? 'Modifica piano' : 'Nuovo piano'; ?></h2>
+            <h2>Listino</h2>
             <p>
                 Canone mensile = <strong>solo utenti</strong> × prezzo/utente.
                 Acquisto iniziale / add-on = <strong>antenne RFID</strong> (punti di raccolta) + <strong>badge</strong>
                 (minimo = dipendenti + extra).
             </p>
         </div>
-        <a class="btn" href="<?php echo e(accAppUrl('platform/billing.php')); ?>">Pagamenti</a>
-    </header>
-    <form class="stack" method="post">
-        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-        <input type="hidden" name="id" value="<?php echo (int) ($edit['id'] ?? 0); ?>">
-        <div class="hq-form-grid">
-            <label>Codice
-                <input name="code" required maxlength="32" spellcheck="false"
-                       value="<?php echo e((string) ($edit['code'] ?? ($edit ? '' : 'base'))); ?>"
-                       placeholder="base">
-            </label>
-            <label>Nome
-                <input name="name" required maxlength="120"
-                       value="<?php echo e((string) ($edit['name'] ?? ($edit ? '' : 'Piano base'))); ?>">
-            </label>
-            <label>Utenti inclusi (base)
-                <input name="included_users" type="number" min="1" max="100000"
-                       value="<?php echo e((string) ($edit['included_users'] ?? 100)); ?>">
-            </label>
-            <label>Prezzo utente / mese (EUR)
-                <input name="user_month_eur" required inputmode="decimal"
-                       value="<?php echo e(number_format(((int) ($edit['user_month_cents'] ?? 50)) / 100, 2, ',', '')); ?>"
-                       placeholder="0,50">
-            </label>
-            <label>Costo antenna RFID (EUR)
-                <input name="antenna_eur" required inputmode="decimal"
-                       value="<?php echo e(number_format(((int) ($edit['antenna_cents'] ?? 0)) / 100, 2, ',', '')); ?>"
-                       placeholder="0,00">
-            </label>
-            <label>Costo badge (EUR)
-                <input name="badge_eur" required inputmode="decimal"
-                       value="<?php echo e(number_format(((int) ($edit['badge_cents'] ?? 0)) / 100, 2, ',', '')); ?>"
-                       placeholder="0,00">
-            </label>
-            <label>Extra badge oltre dipendenti
-                <input name="badge_extra_min" type="number" min="0" max="10000"
-                       value="<?php echo e((string) ($edit['badge_extra_min'] ?? 20)); ?>">
-                <span class="hint">Minimo badge = dipendenti + questo valore (default 20).</span>
-            </label>
-            <label>Ordine
-                <input name="sort_order" type="number" value="<?php echo e((string) ($edit['sort_order'] ?? 10)); ?>">
-            </label>
-        </div>
-        <label class="choice">
-            <input type="checkbox" name="active" value="1" <?php echo (($edit['active'] ?? 1) ? 'checked' : ''); ?>>
-            <span>Piano attivo nel listino</span>
-        </label>
-        <label>Note
-            <textarea name="notes" rows="2" maxlength="500"><?php echo e((string) ($edit['notes'] ?? '')); ?></textarea>
-        </label>
         <div class="btn-row">
-            <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva piano' : 'Crea piano'; ?></button>
-            <?php if ($edit): ?>
-                <a class="btn" href="<?php echo e(accAppUrl('platform/plans.php')); ?>">Nuovo</a>
-            <?php endif; ?>
+            <a class="btn" href="<?php echo e(accAppUrl('platform/billing.php')); ?>">Pagamenti</a>
+            <a class="btn btn-primary" href="<?php echo e(accAppUrl('platform/plans.php?new=1')); ?>">Nuovo</a>
         </div>
-    </form>
-</section>
-
-<section class="hq-panel">
-    <header class="hq-panel-head"><div><h2>Listino</h2></div></header>
+    </header>
     <div class="hq-table-wrap">
         <table class="hq-table">
             <thead>
@@ -131,4 +75,74 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
         </table>
     </div>
 </section>
+
+<div class="hq-glass-overlay" id="plan-form" hidden data-hq-dialog<?php echo $edit ? ' data-hq-dialog-open-on-load' : ''; ?>>
+    <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="plan-form-title">
+        <header class="hq-glass-head" data-hq-dialog-drag>
+            <div>
+                <h2 id="plan-form-title"><?php echo $edit ? 'Modifica piano' : 'Nuovo piano'; ?></h2>
+            </div>
+            <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
+        </header>
+        <div class="hq-glass-body">
+            <form class="stack" method="post">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="id" value="<?php echo (int) ($edit['id'] ?? 0); ?>">
+                <div class="hq-form-grid">
+                    <label>Codice
+                        <input name="code" required maxlength="32" spellcheck="false"
+                               value="<?php echo e((string) ($edit['code'] ?? ($edit ? '' : 'base'))); ?>"
+                               placeholder="base">
+                    </label>
+                    <label>Nome
+                        <input name="name" required maxlength="120"
+                               value="<?php echo e((string) ($edit['name'] ?? ($edit ? '' : 'Piano base'))); ?>">
+                    </label>
+                    <label>Utenti inclusi (base)
+                        <input name="included_users" type="number" min="1" max="100000"
+                               value="<?php echo e((string) ($edit['included_users'] ?? 100)); ?>">
+                    </label>
+                    <label>Prezzo utente / mese (EUR)
+                        <input name="user_month_eur" required inputmode="decimal"
+                               value="<?php echo e(number_format(((int) ($edit['user_month_cents'] ?? 50)) / 100, 2, ',', '')); ?>"
+                               placeholder="0,50">
+                    </label>
+                    <label>Costo antenna RFID (EUR)
+                        <input name="antenna_eur" required inputmode="decimal"
+                               value="<?php echo e(number_format(((int) ($edit['antenna_cents'] ?? 0)) / 100, 2, ',', '')); ?>"
+                               placeholder="0,00">
+                    </label>
+                    <label>Costo badge (EUR)
+                        <input name="badge_eur" required inputmode="decimal"
+                               value="<?php echo e(number_format(((int) ($edit['badge_cents'] ?? 0)) / 100, 2, ',', '')); ?>"
+                               placeholder="0,00">
+                    </label>
+                    <label>Extra badge oltre dipendenti
+                        <input name="badge_extra_min" type="number" min="0" max="10000"
+                               value="<?php echo e((string) ($edit['badge_extra_min'] ?? 20)); ?>">
+                        <span class="hint">Minimo badge = dipendenti + questo valore (default 20).</span>
+                    </label>
+                    <label>Ordine
+                        <input name="sort_order" type="number" value="<?php echo e((string) ($edit['sort_order'] ?? 10)); ?>">
+                    </label>
+                </div>
+                <label class="choice">
+                    <input type="checkbox" name="active" value="1" <?php echo (($edit['active'] ?? 1) ? 'checked' : ''); ?>>
+                    <span>Piano attivo nel listino</span>
+                </label>
+                <label>Note
+                    <textarea name="notes" rows="2" maxlength="500"><?php echo e((string) ($edit['notes'] ?? '')); ?></textarea>
+                </label>
+                <div class="btn-row">
+                    <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva piano' : 'Crea piano'; ?></button>
+                    <?php if ($edit): ?>
+                        <a class="btn" href="<?php echo e(accAppUrl('platform/plans.php')); ?>">Annulla</a>
+                    <?php else: ?>
+                        <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
+                    <?php endif; ?>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 <?php accLayoutEnd(); ?>

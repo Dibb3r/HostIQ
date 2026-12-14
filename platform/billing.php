@@ -126,6 +126,9 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         <div class="btn-row">
             <a class="btn" href="<?php echo e(accAppUrl('platform/plans.php')); ?>">Piani e listino</a>
             <a class="btn" href="<?php echo e(accAppUrl('platform/index.php')); ?>">Dashboard</a>
+            <?php if ($company && $plan): ?>
+                <a class="btn btn-primary" href="<?php echo e(accAppUrl('platform/billing.php?company_id=' . (int) $companyId . '&new=1')); ?>">Nuovo</a>
+            <?php endif; ?>
         </div>
     </header>
     <form method="get" class="hq-form-grid" style="margin-bottom:12px">
@@ -245,85 +248,10 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
 
 <?php if ($company && $plan): ?>
 <section class="hq-panel">
-    <header class="hq-panel-head">
-        <div>
-            <h2>Nuovo movimento</h2>
-            <p>Il totale iniziale si aggiorna in tempo reale (antenne + badge). Il canone mensile resta separato.</p>
-        </div>
+    <header class="hq-panel-head hq-toolbar">
+        <div><h2>Ordini</h2></div>
+        <a class="btn btn-primary" href="<?php echo e(accAppUrl('platform/billing.php?company_id=' . (int) $companyId . '&new=1')); ?>">Nuovo</a>
     </header>
-    <form class="stack" method="post" id="billing-order-form"
-          data-user-cents="<?php echo (int) $plan['user_month_cents']; ?>"
-          data-antenna-cents="<?php echo (int) $plan['antenna_cents']; ?>"
-          data-badge-cents="<?php echo (int) $plan['badge_cents']; ?>"
-          data-badge-extra="<?php echo (int) $plan['badge_extra_min']; ?>">
-        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-        <input type="hidden" name="action" value="order">
-        <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
-        <div class="hq-form-grid">
-            <label>Tipo
-                <select name="kind" id="billing-kind">
-                    <option value="initial">Acquisto iniziale</option>
-                    <option value="addon">Add-on (nuovi utenti / antenne / badge)</option>
-                    <option value="renewal">Rinnovo mensile (solo utenti)</option>
-                </select>
-            </label>
-            <label>Piano listino
-                <select name="plan_id" id="billing-plan">
-                    <?php foreach ($plans as $p): ?>
-                        <option value="<?php echo (int) $p['id']; ?>"
-                            <?php echo (int) $p['id'] === (int) $plan['id'] ? 'selected' : ''; ?>
-                            data-user-cents="<?php echo (int) $p['user_month_cents']; ?>"
-                            data-antenna-cents="<?php echo (int) $p['antenna_cents']; ?>"
-                            data-badge-cents="<?php echo (int) $p['badge_cents']; ?>"
-                            data-badge-extra="<?php echo (int) $p['badge_extra_min']; ?>"
-                            data-included="<?php echo (int) $p['included_users']; ?>">
-                            <?php echo e((string) $p['name']); ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <label class="billing-field-employees">Dipendenti (dichiarati)
-                <input name="employees_declared" id="billing-employees" type="number" min="0"
-                       value="<?php echo (int) $employeesDefault; ?>">
-            </label>
-            <label class="billing-field-users">Utenti
-                <input name="users_qty" id="billing-users" type="number" min="0"
-                       value="<?php echo (int) $usersDefault; ?>">
-                <span class="hint billing-hint-users">In iniziale/rinnovo = utenti fatturati. In add-on = utenti aggiuntivi.</span>
-            </label>
-            <label class="billing-field-antennas">Antenne RFID (punti di raccolta)
-                <input name="antennas_qty" id="billing-antennas" type="number" min="0" value="1">
-            </label>
-            <label class="billing-field-badges">Badge (dipendenti + esterni)
-                <input name="badges_qty" id="billing-badges" type="number" min="0" value="<?php echo (int) $minBadges; ?>">
-                <span class="hint">Minimo iniziale: <span id="billing-min-badges"><?php echo (int) $minBadges; ?></span></span>
-            </label>
-            <label>Periodo
-                <input name="period_label" maxlength="64" value="<?php echo e(date('Y-m')); ?>" placeholder="2026-12">
-            </label>
-            <label>Stato
-                <select name="status">
-                    <option value="paid">paid</option>
-                    <option value="pending">pending</option>
-                    <option value="draft">draft</option>
-                </select>
-            </label>
-        </div>
-        <label>Nota <input name="note" maxlength="255"></label>
-
-        <div class="hq-stat-grid" id="billing-totals">
-            <article class="hq-stat"><span>Antenne</span><strong id="sum-antennas">0,00 EUR</strong></article>
-            <article class="hq-stat"><span>Badge</span><strong id="sum-badges">0,00 EUR</strong></article>
-            <article class="hq-stat"><span>Utenti (mese)</span><strong id="sum-users">0,00 EUR</strong></article>
-            <article class="hq-stat"><span>Totale da registrare</span><strong id="sum-total">0,00 EUR</strong></article>
-        </div>
-        <p class="hint" id="billing-summary"></p>
-        <button class="btn btn-primary" type="submit">Registra ordine</button>
-    </form>
-</section>
-
-<section class="hq-panel">
-    <header class="hq-panel-head"><div><h2>Ordini</h2></div></header>
     <?php if (!$orders): ?>
         <p class="note">Nessun ordine per questo tenant.</p>
     <?php else: ?>
@@ -391,6 +319,92 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         </div>
     <?php endif; ?>
 </section>
+
+<div class="hq-glass-overlay" id="billing-form" hidden data-hq-dialog>
+    <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="billing-form-title">
+        <header class="hq-glass-head" data-hq-dialog-drag>
+            <div>
+                <h2 id="billing-form-title">Nuovo movimento</h2>
+                <p class="hq-muted">Totale iniziale in tempo reale (antenne + badge). Il canone mensile resta separato.</p>
+            </div>
+            <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
+        </header>
+        <div class="hq-glass-body">
+            <form class="stack" method="post" id="billing-order-form"
+                  data-user-cents="<?php echo (int) $plan['user_month_cents']; ?>"
+                  data-antenna-cents="<?php echo (int) $plan['antenna_cents']; ?>"
+                  data-badge-cents="<?php echo (int) $plan['badge_cents']; ?>"
+                  data-badge-extra="<?php echo (int) $plan['badge_extra_min']; ?>">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="action" value="order">
+                <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
+                <div class="hq-form-grid">
+                    <label>Tipo
+                        <select name="kind" id="billing-kind">
+                            <option value="initial">Acquisto iniziale</option>
+                            <option value="addon">Add-on (nuovi utenti / antenne / badge)</option>
+                            <option value="renewal">Rinnovo mensile (solo utenti)</option>
+                        </select>
+                    </label>
+                    <label>Piano listino
+                        <select name="plan_id" id="billing-plan">
+                            <?php foreach ($plans as $p): ?>
+                                <option value="<?php echo (int) $p['id']; ?>"
+                                    <?php echo (int) $p['id'] === (int) $plan['id'] ? 'selected' : ''; ?>
+                                    data-user-cents="<?php echo (int) $p['user_month_cents']; ?>"
+                                    data-antenna-cents="<?php echo (int) $p['antenna_cents']; ?>"
+                                    data-badge-cents="<?php echo (int) $p['badge_cents']; ?>"
+                                    data-badge-extra="<?php echo (int) $p['badge_extra_min']; ?>"
+                                    data-included="<?php echo (int) $p['included_users']; ?>">
+                                    <?php echo e((string) $p['name']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label class="billing-field-employees">Dipendenti (dichiarati)
+                        <input name="employees_declared" id="billing-employees" type="number" min="0"
+                               value="<?php echo (int) $employeesDefault; ?>">
+                    </label>
+                    <label class="billing-field-users">Utenti
+                        <input name="users_qty" id="billing-users" type="number" min="0"
+                               value="<?php echo (int) $usersDefault; ?>">
+                        <span class="hint billing-hint-users">In iniziale/rinnovo = utenti fatturati. In add-on = utenti aggiuntivi.</span>
+                    </label>
+                    <label class="billing-field-antennas">Antenne RFID (punti di raccolta)
+                        <input name="antennas_qty" id="billing-antennas" type="number" min="0" value="1">
+                    </label>
+                    <label class="billing-field-badges">Badge (dipendenti + esterni)
+                        <input name="badges_qty" id="billing-badges" type="number" min="0" value="<?php echo (int) $minBadges; ?>">
+                        <span class="hint">Minimo iniziale: <span id="billing-min-badges"><?php echo (int) $minBadges; ?></span></span>
+                    </label>
+                    <label>Periodo
+                        <input name="period_label" maxlength="64" value="<?php echo e(date('Y-m')); ?>" placeholder="2026-12">
+                    </label>
+                    <label>Stato
+                        <select name="status">
+                            <option value="paid">paid</option>
+                            <option value="pending">pending</option>
+                            <option value="draft">draft</option>
+                        </select>
+                    </label>
+                </div>
+                <label>Nota <input name="note" maxlength="255"></label>
+
+                <div class="hq-stat-grid" id="billing-totals">
+                    <article class="hq-stat"><span>Antenne</span><strong id="sum-antennas">0,00 EUR</strong></article>
+                    <article class="hq-stat"><span>Badge</span><strong id="sum-badges">0,00 EUR</strong></article>
+                    <article class="hq-stat"><span>Utenti (mese)</span><strong id="sum-users">0,00 EUR</strong></article>
+                    <article class="hq-stat"><span>Totale da registrare</span><strong id="sum-total">0,00 EUR</strong></article>
+                </div>
+                <p class="hint" id="billing-summary"></p>
+                <div class="btn-row">
+                    <button class="btn btn-primary" type="submit">Registra ordine</button>
+                    <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <script>
 (function () {

@@ -86,18 +86,22 @@ echo "company_id={$demoId}\n";
 $pdo->prepare("UPDATE companies SET status='churned' WHERE slug <> 'demo' AND name IN ('Azienda')")->execute();
 
 // Branches / room for demo
-$branches = hqLocalBranches($pdo, false);
+$branches = hqLocalBranches($pdo, false, $demoId);
 $branchId = 0;
 foreach ($branches as $b) {
     if ((int) ($b['id'] ?? 0) > 0) {
         $branchId = (int) $b['id'];
-        $pdo->prepare('UPDATE branches SET company_id = ? WHERE id = ?')->execute([$demoId, $branchId]);
         break;
     }
 }
 if ($branchId <= 0) {
-    $branchId = hqSaveBranch($pdo, ['name' => 'Sede Milano', 'code' => 'MI', 'is_hq' => 1, 'address' => 'Via Demo 1, Milano']);
-    $pdo->prepare('UPDATE branches SET company_id = ? WHERE id = ?')->execute([$demoId, $branchId]);
+    $branchId = hqSaveBranch($pdo, [
+        'company_id' => $demoId,
+        'name' => 'Sede Milano',
+        'code' => 'MI',
+        'is_hq' => 1,
+        'address' => 'Via Demo 1, Milano',
+    ]);
 }
 if (!hqRooms($pdo, $branchId, false)) {
     hqSaveRoom($pdo, ['branch_id' => $branchId, 'name' => 'Sala Innovazione', 'location' => 'Piano 3', 'capacity' => 12]);

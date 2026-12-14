@@ -155,20 +155,20 @@ accLayoutStart('Identità cliente', 'admin/settings.php');
     <p class="lead" style="margin-top:0">Inserisci il codice Pantone ricevuto dal cliente e l’hex equivalente. HostIQ applica primario/secondario a bottoni, focus, mail e totem. Per nuove grafiche generate, usa questi stessi hex.</p>
     <div class="brand-color-grid">
         <label>Pantone primario
-            <input name="brand_primary_pantone" maxlength="80" placeholder="es. Pantone 7488 C" value="<?php echo e($theme['primary_pantone']); ?>">
+            <input name="brand_primary_pantone" maxlength="80" placeholder="es. Pantone 7488 C" value="<?php echo e($theme['primary_pantone']); ?>" data-opens-color="set-primary-picker">
         </label>
         <label>Hex primario
             <span class="color-field">
-                <input type="color" name="brand_primary_hex_picker" value="<?php echo e($theme['primary']); ?>" data-sync-hex="brand_primary_hex" aria-label="Selettore primario">
+                <input type="color" id="set-primary-picker" name="brand_primary_hex_picker" value="<?php echo e($theme['primary']); ?>" data-sync-hex="brand_primary_hex" aria-label="Selettore primario">
                 <input name="brand_primary_hex" id="brand_primary_hex" maxlength="7" pattern="#?[0-9A-Fa-f]{3,6}" value="<?php echo e($theme['primary']); ?>" required>
             </span>
         </label>
         <label>Pantone secondario
-            <input name="brand_secondary_pantone" maxlength="80" placeholder="es. Pantone Cool Gray 10 C" value="<?php echo e($theme['secondary_pantone']); ?>">
+            <input name="brand_secondary_pantone" maxlength="80" placeholder="es. Pantone Cool Gray 10 C" value="<?php echo e($theme['secondary_pantone']); ?>" data-opens-color="set-secondary-picker">
         </label>
         <label>Hex secondario
             <span class="color-field">
-                <input type="color" name="brand_secondary_hex_picker" value="<?php echo e($theme['secondary']); ?>" data-sync-hex="brand_secondary_hex" aria-label="Selettore secondario">
+                <input type="color" id="set-secondary-picker" name="brand_secondary_hex_picker" value="<?php echo e($theme['secondary']); ?>" data-sync-hex="brand_secondary_hex" aria-label="Selettore secondario">
                 <input name="brand_secondary_hex" id="brand_secondary_hex" maxlength="7" pattern="#?[0-9A-Fa-f]{3,6}" value="<?php echo e($theme['secondary']); ?>" required>
             </span>
         </label>
@@ -216,24 +216,6 @@ accLayoutStart('Identità cliente', 'admin/settings.php');
     <p class="hint">Equivale a <code>php scripts/privacy_retention.php</code>. Non tocca le presenze ancora aperte.</p>
     <button class="btn" type="submit">Esegui retention ora</button>
 </form>
-
-<script>
-(function () {
-    document.querySelectorAll('[data-sync-hex]').forEach(function (picker) {
-        var id = picker.getAttribute('data-sync-hex');
-        var input = id ? document.getElementById(id) : null;
-        if (!input) return;
-        picker.addEventListener('input', function () {
-            input.value = picker.value;
-        });
-        input.addEventListener('change', function () {
-            var v = (input.value || '').trim();
-            if (v && v.charAt(0) !== '#') v = '#' + v;
-            if (/^#[0-9A-Fa-f]{6}$/.test(v)) picker.value = v.toLowerCase();
-        });
-    });
-})();
-</script>
 
 <h2>Password account</h2>
 <p class="hint">Gestione password (cambio obbligatorio al primo accesso / dopo reset) come in PrascoSD.</p>

@@ -157,6 +157,21 @@ function accGateByToken(PDO $pdo, string $token): ?array
 /** @return list<array<string,mixed>> */
 function accGates(PDO $pdo): array
 {
+    $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    if ($cid > 0) {
+        try {
+            $st = $pdo->prepare(
+                'SELECT g.* FROM gates g
+                 INNER JOIN branches b ON b.id = g.sd_branch_id
+                 WHERE b.company_id = ?
+                 ORDER BY g.active DESC, g.name'
+            );
+            $st->execute([$cid]);
+            return $st->fetchAll() ?: [];
+        } catch (Throwable $e) {
+            return [];
+        }
+    }
     return $pdo->query('SELECT * FROM gates ORDER BY active DESC, name')->fetchAll() ?: [];
 }
 
@@ -164,6 +179,22 @@ function accGetGate(PDO $pdo, int $id): ?array
 {
     if ($id <= 0) {
         return null;
+    }
+    $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    if ($cid > 0) {
+        try {
+            $st = $pdo->prepare(
+                'SELECT g.* FROM gates g
+                 INNER JOIN branches b ON b.id = g.sd_branch_id
+                 WHERE g.id = ? AND b.company_id = ?
+                 LIMIT 1'
+            );
+            $st->execute([$id, $cid]);
+            $row = $st->fetch();
+            return $row ?: null;
+        } catch (Throwable $e) {
+            return null;
+        }
     }
     $st = $pdo->prepare('SELECT * FROM gates WHERE id = ?');
     $st->execute([$id]);

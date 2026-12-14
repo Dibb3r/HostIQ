@@ -12,12 +12,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         if ($action === 'save') {
             $id = (int) ($_POST['id'] ?? 0) ?: null;
             $cid = hqSaveCompany($pdo, $_POST, $id);
+            unset($_SESSION['hq_tenant_form_draft']);
             if (!$id) {
                 // allinea settings brand se è l’unica / attiva
                 accSetSetting($pdo, 'company_name', trim((string) ($_POST['name'] ?? '')));
             }
             accFlash($id ? 'Azienda aggiornata.' : 'Azienda creata.');
-            accRedirect('platform/tenants.php?edit=' . $cid);
+            // Dopo crea: torna alla lista (chiude il dialog). Dopo modifica: resta sul form.
+            accRedirect($id ? ('platform/tenants.php?edit=' . $cid) : 'platform/tenants.php');
         }
         if ($action === 'switch') {
             $cid = (int) ($_POST['company_id'] ?? 0);
@@ -31,137 +33,131 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
+        if ($action === 'save') {
+            $_SESSION['hq_tenant_form_draft'] = $_POST;
+            $keepId = (int) ($_POST['id'] ?? 0);
+            accRedirect($keepId > 0 ? ('platform/tenants.php?edit=' . $keepId) : 'platform/tenants.php?new=1');
+        }
     }
     accRedirect('platform/tenants.php');
 }
 
-$companies = hqCompanies($pdo);
+$allCompanies = hqCompanies($pdo);
 $plans = hqBillingPlans($pdo, true);
 $partners = hqPartners($pdo, true);
+
+$filterQ = trim((string) ($_GET['q'] ?? ''));
+$filterStatus = trim((string) ($_GET['status'] ?? ''));
+if (!in_array($filterStatus, ['', 'active', 'suspended', 'churned'], true)) {
+    $filterStatus = '';
+}
+$filterBilling = trim((string) ($_GET['billing'] ?? ''));
+if (!in_array($filterBilling, ['', 'trialing', 'ok', 'past_due', 'canceled'], true)) {
+    $filterBilling = '';
+}
+$filterPartner = trim((string) ($_GET['partner'] ?? ''));
+$companies = [];
+foreach ($allCompanies as $c) {
+    if ($filterStatus !== '' && (string) ($c['status'] ?? '') !== $filterStatus) {
+        continue;
+    }
+    if ($filterBilling !== '' && (string) ($c['billing_status'] ?? '') !== $filterBilling) {
+        continue;
+    }
+    if ($filterPartner === 'direct') {
+        if ((int) ($c['partner_id'] ?? 0) > 0) {
+            continue;
+        }
+    } elseif ($filterPartner !== '' && ctype_digit($filterPartner)) {
+        if ((int) ($c['partner_id'] ?? 0) !== (int) $filterPartner) {
+            continue;
+        }
+    }
+    if ($filterQ !== '') {
+        $hay = strtolower(
+            (string) ($c['name'] ?? '') . ' ' . (string) ($c['slug'] ?? '') . ' ' .
+            (string) ($c['vat_number'] ?? '') . ' ' . (string) ($c['legal_name'] ?? '') . ' ' .
+            (string) ($c['billing_email'] ?? '')
+        );
+        if (!str_contains($hay, strtolower($filterQ))) {
+            continue;
+        }
+    }
+    $companies[] = $c;
+}
+$partnerFilterOptions = ['direct' => 'Vendita diretta Core-One'];
+foreach ($partners as $pp) {
+    $partnerFilterOptions[(string) (int) $pp['id']] = (string) $pp['firm_name'];
+}
+
 $editId = (int) ($_GET['edit'] ?? 0);
 $edit = $editId > 0 ? hqCompanyById($pdo, $editId) : null;
+$draft = null;
+if (!empty($_SESSION['hq_tenant_form_draft']) && is_array($_SESSION['hq_tenant_form_draft'])) {
+    $draft = $_SESSION['hq_tenant_form_draft'];
+    unset($_SESSION['hq_tenant_form_draft']);
+    $draftId = (int) ($draft['id'] ?? 0);
+    if ($draftId === $editId || ($editId <= 0 && $draftId <= 0 && isset($_GET['new']))) {
+        $edit = array_merge($edit ?: ['id' => $draftId], $draft);
+    }
+}
 $activeId = accWorkingCompanyId();
+$defaultPlan = null;
+if ($edit && (int) ($edit['plan_id'] ?? 0) > 0) {
+    foreach ($plans as $p) {
+        if ((int) $p['id'] === (int) $edit['plan_id']) {
+            $defaultPlan = $p;
+            break;
+        }
+    }
+}
+if (!$defaultPlan && $plans) {
+    $defaultPlan = $plans[0];
+}
+$form = is_array($edit) ? $edit : [];
+$defaultIncluded = max(1, (int) ($defaultPlan['included_users'] ?? 20));
+$defaultPlanId = (int) ($form['plan_id'] ?? 0) ?: (int) ($defaultPlan['id'] ?? 0);
+$defaultBilled = (int) ($form['billed_users'] ?? $defaultIncluded);
+$defaultMax = (int) ($form['max_users'] ?? $defaultIncluded);
+$isExisting = (int) ($form['id'] ?? 0) > 0;
+$billingLabels = [
+    'trialing' => 'trialing — in prova (non ancora a pagamento)',
+    'ok' => 'ok — in regola / pagante',
+    'past_due' => 'past_due — pagamento in ritardo',
+    'canceled' => 'canceled — disdetto / chiuso',
+];
+$openForm = $isExisting || isset($_GET['new']) || $form !== [];
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
 ?>
 <section class="hq-panel">
-    <header class="hq-panel-head">
+    <header class="hq-panel-head hq-toolbar">
         <div>
-            <h2><?php echo $edit ? 'Modifica azienda' : 'Nuova azienda'; ?></h2>
+            <h2>Aziende</h2>
             <p>Ogni tenant è un cliente HostIQ (cloud o on-prem). I responsabili aziendali gestiscono sedi, sale e anagrafiche.</p>
         </div>
-        <a class="btn" href="<?php echo e(accAppUrl('platform/index.php')); ?>">Dashboard platform</a>
-    </header>
-    <form class="stack" method="post">
-        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-        <input type="hidden" name="action" value="save">
-        <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
-        <div class="hq-form-grid">
-            <label>Nome
-                <input name="name" required maxlength="160" value="<?php echo e((string) ($edit['name'] ?? '')); ?>" placeholder="Es. Demo SpA">
-            </label>
-            <label>Slug
-                <input name="slug" maxlength="64" value="<?php echo e((string) ($edit['slug'] ?? '')); ?>" placeholder="demo" spellcheck="false">
-            </label>
-            <label>Piano listino
-                <select name="plan_id">
-                    <option value="0">— legacy —</option>
-                    <?php foreach ($plans as $p): ?>
-                        <option value="<?php echo (int) $p['id']; ?>" <?php echo (int) ($edit['plan_id'] ?? 0) === (int) $p['id'] ? 'selected' : ''; ?>>
-                            <?php echo e((string) $p['name']); ?> (<?php echo (int) $p['included_users']; ?> ut. · <?php echo e(hqBillingFormatEur((int) $p['user_month_cents'])); ?>/mese)
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <input type="hidden" name="plan" value="<?php echo e((string) ($edit['plan'] ?? 'trial')); ?>">
-            <label>Utenti fatturati
-                <input name="billed_users" type="number" min="1" max="100000"
-                       value="<?php echo e((string) ($edit['billed_users'] ?? ($edit['max_users'] ?? 100))); ?>">
-            </label>
-            <label>Stato
-                <select name="status">
-                    <?php foreach (['active','suspended','churned'] as $s): ?>
-                        <option value="<?php echo $s; ?>" <?php echo (($edit['status'] ?? 'active') === $s) ? 'selected' : ''; ?>><?php echo $s; ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <label>Billing
-                <select name="billing_status">
-                    <?php foreach (['trialing','ok','past_due','canceled'] as $b): ?>
-                        <option value="<?php echo $b; ?>" <?php echo (($edit['billing_status'] ?? 'trialing') === $b) ? 'selected' : ''; ?>><?php echo $b; ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <label>Email billing
-                <input name="billing_email" type="email" maxlength="190" value="<?php echo e((string) ($edit['billing_email'] ?? '')); ?>" placeholder="Opzionale">
-            </label>
-            <label>Partner di canale
-                <select name="partner_id">
-                    <option value="0">— Vendita diretta Core-One —</option>
-                    <?php foreach ($partners as $pp): ?>
-                        <option value="<?php echo (int) $pp['id']; ?>" <?php echo (int) ($edit['partner_id'] ?? 0) === (int) $pp['id'] ? 'selected' : ''; ?>>
-                            <?php echo e((string) $pp['firm_name']); ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <label>Max utenti
-                <input name="max_users" type="number" min="1" max="500" value="<?php echo e((string) ($edit['max_users'] ?? 10)); ?>">
-            </label>
-            <label>Modalità
-                <select name="deployment_mode">
-                    <?php foreach (['cloud' => 'Cloud (SaaS)', 'onprem' => 'On-premises'] as $dm => $dl): ?>
-                        <option value="<?php echo e($dm); ?>" <?php echo (($edit['deployment_mode'] ?? 'cloud') === $dm) ? 'selected' : ''; ?>><?php echo e($dl); ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-        </div>
-        <fieldset class="hq-fiscal">
-            <legend>Anagrafica fiscale / legale</legend>
-            <p class="hq-muted">Per fatturazione e (in seguito) documenti ToS/DPA intestati al cliente. Campi obbligatori solo in sede di fattura/contratto, non alla sola creazione trial.</p>
-            <div class="hq-form-grid">
-                <label>Ragione sociale
-                    <input name="legal_name" maxlength="190" value="<?php echo e((string) ($edit['legal_name'] ?? '')); ?>" placeholder="Se vuoto usa il nome commerciale">
-                </label>
-                <label>P.IVA
-                    <input name="vat_number" maxlength="32" value="<?php echo e((string) ($edit['vat_number'] ?? '')); ?>" placeholder="Opzionale" spellcheck="false" autocomplete="off">
-                </label>
-                <label>Codice fiscale
-                    <input name="tax_code" maxlength="32" value="<?php echo e((string) ($edit['tax_code'] ?? '')); ?>" placeholder="Opzionale" spellcheck="false" autocomplete="off">
-                </label>
-                <label>Sede legale
-                    <input name="legal_address" maxlength="255" value="<?php echo e((string) ($edit['legal_address'] ?? '')); ?>" placeholder="Via e numero">
-                </label>
-                <label>Città
-                    <input name="legal_city" maxlength="120" value="<?php echo e((string) ($edit['legal_city'] ?? '')); ?>" placeholder="Opzionale">
-                </label>
-                <label>CAP
-                    <input name="legal_postal" maxlength="16" value="<?php echo e((string) ($edit['legal_postal'] ?? '')); ?>" placeholder="Opzionale">
-                </label>
-                <label>Paese (ISO)
-                    <input name="legal_country" maxlength="2" value="<?php echo e((string) ($edit['legal_country'] ?? 'IT')); ?>" placeholder="IT" spellcheck="false">
-                </label>
-                <label>PEC
-                    <input name="pec_email" type="email" maxlength="190" value="<?php echo e((string) ($edit['pec_email'] ?? '')); ?>" placeholder="Opzionale">
-                </label>
-                <label>Codice SDI
-                    <input name="sdi_code" maxlength="7" value="<?php echo e((string) ($edit['sdi_code'] ?? '')); ?>" placeholder="Opzionale" spellcheck="false" autocomplete="off">
-                </label>
-            </div>
-        </fieldset>
-        <label>Note interne
-            <textarea name="notes" rows="2"><?php echo e((string) ($edit['notes'] ?? '')); ?></textarea>
-        </label>
         <div class="btn-row">
-            <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva' : 'Crea tenant'; ?></button>
-            <?php if ($edit): ?><a class="btn" href="<?php echo e(accAppUrl('platform/tenants.php')); ?>">Annulla</a><?php endif; ?>
+            <a class="btn" href="<?php echo e(accAppUrl('platform/index.php')); ?>">Dashboard platform</a>
+            <a class="btn btn-primary" href="<?php echo e(accAppUrl('platform/tenants.php?new=1')); ?>">Nuovo</a>
         </div>
-    </form>
-</section>
-
-<section class="hq-panel">
-    <header class="hq-panel-head"><div><h2>Aziende</h2></div></header>
+    </header>
+    <?php
+    hqRenderLiveFilterForm('tenants-filter-form', 'platform/tenants.php', [
+        ['name' => 'q', 'label' => 'Cerca', 'value' => $filterQ, 'placeholder' => 'Nome, slug, P.IVA, email…'],
+        ['name' => 'status', 'label' => 'Stato', 'value' => $filterStatus, 'empty' => 'Tutti gli stati', 'options' => [
+            'active' => 'active', 'suspended' => 'suspended', 'churned' => 'churned',
+        ]],
+        ['name' => 'billing', 'label' => 'Billing', 'value' => $filterBilling, 'empty' => 'Tutti i billing', 'options' => [
+            'trialing' => 'trialing', 'ok' => 'ok', 'past_due' => 'past_due', 'canceled' => 'canceled',
+        ]],
+        ['name' => 'partner', 'label' => 'Canale', 'value' => $filterPartner, 'empty' => 'Tutti i canali', 'options' => $partnerFilterOptions],
+    ]);
+    ?>
+    <p class="hq-muted" style="margin:0 0 12px"><?php echo count($companies); ?> aziende in elenco<?php echo count($allCompanies) !== count($companies) ? ' (filtrate su ' . count($allCompanies) . ')' : ''; ?></p>
+    <?php if (!$companies): ?>
+        <p class="note">Nessuna azienda con questi filtri.</p>
+    <?php else: ?>
     <div class="hq-table-wrap">
         <table class="hq-table">
             <thead><tr><th>Nome</th><th>Canale</th><th>Piano</th><th>Modo</th><th>Stato</th><th>Billing</th><th>Fiscale</th><th></th></tr></thead>
@@ -196,5 +192,210 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
             </tbody>
         </table>
     </div>
+    <?php endif; ?>
 </section>
+
+<div class="hq-glass-overlay" id="tenant-form" hidden data-hq-dialog<?php echo $openForm ? ' data-hq-dialog-open-on-load' : ''; ?>>
+    <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="tenant-form-title">
+        <header class="hq-glass-head" data-hq-dialog-drag>
+            <div>
+                <h2 id="tenant-form-title"><?php echo $isExisting ? 'Modifica azienda' : 'Nuova azienda'; ?></h2>
+            </div>
+            <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
+        </header>
+        <div class="hq-glass-body">
+            <form class="stack" method="post" id="tenant-save-form">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="action" value="save">
+                <input type="hidden" name="id" value="<?php echo e((string) ($form['id'] ?? 0)); ?>">
+                <p class="hq-muted hq-form-intro">Utenti fatturati e max utenti partono dal piano. Slug: solo a-z, 0-9 e trattino (underscore convertito da solo). Billing: trialing = prova, ok = in regola, past_due = ritardo, canceled = disdetto.</p>
+                <div class="hq-form-grid">
+                    <label>Nome
+                        <input name="name" required maxlength="160" value="<?php echo e((string) ($form['name'] ?? '')); ?>" placeholder="Es. Demo SpA">
+                    </label>
+                    <label>Slug
+                        <input name="slug" id="tenant-slug" maxlength="64" value="<?php echo e((string) ($form['slug'] ?? '')); ?>"
+                               placeholder="test-email" spellcheck="false" autocomplete="off"
+                               pattern="[a-z0-9\-]*" title="Solo a-z, 0-9 e trattino (-).">
+                    </label>
+                    <label>Piano listino
+                        <select name="plan_id" id="tenant-plan-id">
+                            <option value="0" data-included="0">— legacy —</option>
+                            <?php foreach ($plans as $p): ?>
+                                <option value="<?php echo (int) $p['id']; ?>"
+                                        data-included="<?php echo (int) $p['included_users']; ?>"
+                                    <?php echo $defaultPlanId === (int) $p['id'] ? 'selected' : ''; ?>>
+                                    <?php echo e((string) $p['name']); ?> (<?php echo (int) $p['included_users']; ?> ut. · <?php echo e(hqBillingFormatEur((int) $p['user_month_cents'])); ?>/mese)
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <input type="hidden" name="plan" value="<?php echo e((string) ($form['plan'] ?? 'trial')); ?>">
+                    <label>Utenti fatturati
+                        <input name="billed_users" id="tenant-billed-users" type="number" min="1" max="100000"
+                               value="<?php echo e((string) $defaultBilled); ?>"
+                               title="Canone mensile: di default = utenti del piano">
+                    </label>
+                    <label>Max utenti
+                        <input name="max_users" id="tenant-max-users" type="number" min="1" max="500"
+                               value="<?php echo e((string) $defaultMax); ?>"
+                               title="Limite account nel tenant (≥ utenti fatturati)">
+                    </label>
+                    <label>Modalità
+                        <select name="deployment_mode">
+                            <?php foreach (['cloud' => 'Cloud (SaaS)', 'onprem' => 'On-premises'] as $dm => $dl): ?>
+                                <option value="<?php echo e($dm); ?>" <?php echo (($form['deployment_mode'] ?? 'cloud') === $dm) ? 'selected' : ''; ?>><?php echo e($dl); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label>Stato
+                        <select name="status">
+                            <?php foreach (['active','suspended','churned'] as $s): ?>
+                                <option value="<?php echo $s; ?>" <?php echo (($form['status'] ?? 'active') === $s) ? 'selected' : ''; ?>><?php echo $s; ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label>Billing
+                        <select name="billing_status" title="<?php echo e(implode(' · ', $billingLabels)); ?>">
+                            <?php foreach (array_keys($billingLabels) as $b): ?>
+                                <option value="<?php echo e($b); ?>" <?php echo (($form['billing_status'] ?? 'trialing') === $b) ? 'selected' : ''; ?>><?php echo e($b); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label>Email billing
+                        <input name="billing_email" type="email" maxlength="190" value="<?php echo e((string) ($form['billing_email'] ?? '')); ?>" placeholder="Opzionale">
+                    </label>
+                    <label>Partner di canale
+                        <select name="partner_id">
+                            <option value="0">— Vendita diretta Core-One —</option>
+                            <?php foreach ($partners as $pp): ?>
+                                <option value="<?php echo (int) $pp['id']; ?>" <?php echo (int) ($form['partner_id'] ?? 0) === (int) $pp['id'] ? 'selected' : ''; ?>>
+                                    <?php echo e((string) $pp['firm_name']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                </div>
+                <fieldset class="hq-fiscal">
+                    <legend>Anagrafica fiscale / legale</legend>
+                    <p class="hq-muted">Per fatturazione e (in seguito) documenti ToS/DPA intestati al cliente. Campi obbligatori solo in sede di fattura/contratto, non alla sola creazione trial.</p>
+                    <div class="hq-form-grid">
+                        <label>Ragione sociale
+                            <input name="legal_name" maxlength="190" value="<?php echo e((string) ($form['legal_name'] ?? '')); ?>" placeholder="Se vuoto usa il nome commerciale">
+                        </label>
+                        <label>P.IVA
+                            <input name="vat_number" maxlength="32" value="<?php echo e((string) ($form['vat_number'] ?? '')); ?>" placeholder="Opzionale" spellcheck="false" autocomplete="off">
+                        </label>
+                        <label>Codice fiscale
+                            <input name="tax_code" maxlength="32" value="<?php echo e((string) ($form['tax_code'] ?? '')); ?>" placeholder="Opzionale" spellcheck="false" autocomplete="off">
+                        </label>
+                        <label>Sede legale
+                            <input name="legal_address" maxlength="255" value="<?php echo e((string) ($form['legal_address'] ?? '')); ?>" placeholder="Via e numero">
+                        </label>
+                        <label>Città
+                            <input name="legal_city" maxlength="120" value="<?php echo e((string) ($form['legal_city'] ?? '')); ?>" placeholder="Opzionale">
+                        </label>
+                        <label>CAP
+                            <input name="legal_postal" maxlength="16" value="<?php echo e((string) ($form['legal_postal'] ?? '')); ?>" placeholder="Opzionale">
+                        </label>
+                        <label>Paese (ISO)
+                            <input name="legal_country" maxlength="2" value="<?php echo e((string) ($form['legal_country'] ?? 'IT')); ?>" placeholder="IT" spellcheck="false">
+                        </label>
+                        <label>PEC
+                            <input name="pec_email" type="email" maxlength="190" value="<?php echo e((string) ($form['pec_email'] ?? '')); ?>" placeholder="Opzionale">
+                        </label>
+                        <label>Codice SDI
+                            <input name="sdi_code" maxlength="7" value="<?php echo e((string) ($form['sdi_code'] ?? '')); ?>" placeholder="Opzionale" spellcheck="false" autocomplete="off">
+                        </label>
+                    </div>
+                </fieldset>
+                <label>Note interne
+                    <textarea name="notes" rows="2"><?php echo e((string) ($form['notes'] ?? '')); ?></textarea>
+                </label>
+                <div class="btn-row">
+                    <button class="btn btn-primary" type="submit"><?php echo $isExisting ? 'Salva' : 'Crea tenant'; ?></button>
+                    <?php if ($isExisting): ?>
+                        <a class="btn" href="<?php echo e(accAppUrl('platform/tenants.php')); ?>">Annulla</a>
+                    <?php else: ?>
+                        <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
+                    <?php endif; ?>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script>
+(function () {
+  var plan = document.getElementById('tenant-plan-id');
+  var billed = document.getElementById('tenant-billed-users');
+  var maxUsers = document.getElementById('tenant-max-users');
+  var slug = document.getElementById('tenant-slug');
+  var form = document.getElementById('tenant-save-form');
+
+  function normalizeSlug(v, trimEnds) {
+    var out = String(v || '')
+      .toLowerCase()
+      .replace(/_/g, '-')
+      .replace(/[^a-z0-9\-]+/g, '-')
+      .replace(/-{2,}/g, '-');
+    if (trimEnds) {
+      out = out.replace(/^-+|-+$/g, '');
+    }
+    return out;
+  }
+  if (slug) {
+    slug.addEventListener('input', function () {
+      var start = slug.selectionStart;
+      // Non togliere il "-" finale mentre digiti (es. test- → email)
+      var next = normalizeSlug(slug.value, false);
+      if (next !== slug.value) {
+        slug.value = next;
+        if (typeof start === 'number') {
+          slug.setSelectionRange(Math.min(start, next.length), Math.min(start, next.length));
+        }
+      }
+      slug.setCustomValidity('');
+    });
+    slug.addEventListener('blur', function () {
+      slug.value = normalizeSlug(slug.value, true);
+      slug.setCustomValidity('');
+    });
+  }
+  if (form) {
+    form.addEventListener('submit', function (ev) {
+      if (slug) {
+        slug.value = normalizeSlug(slug.value, true);
+        if (slug.value && !/^[a-z0-9\-]+$/.test(slug.value)) {
+          slug.setCustomValidity('Slug non valido: solo a-z, 0-9 e trattino (-).');
+          slug.reportValidity();
+          ev.preventDefault();
+          return;
+        }
+        slug.setCustomValidity('');
+      }
+    });
+  }
+
+  if (!plan || !billed || !maxUsers) return;
+  var lastIncluded = parseInt((plan.options[plan.selectedIndex] && plan.options[plan.selectedIndex].getAttribute('data-included')) || '0', 10) || 0;
+  function syncFromPlan(force) {
+    var opt = plan.options[plan.selectedIndex];
+    var included = parseInt((opt && opt.getAttribute('data-included')) || '0', 10) || 0;
+    if (included <= 0) return;
+    var billedVal = parseInt(billed.value, 10) || 0;
+    var maxVal = parseInt(maxUsers.value, 10) || 0;
+    if (force || billedVal === lastIncluded || billedVal <= 0) {
+      billed.value = String(included);
+    }
+    if (force || maxVal === lastIncluded || maxVal <= 0 || maxVal < included) {
+      maxUsers.value = String(Math.max(included, parseInt(billed.value, 10) || included));
+    }
+    lastIncluded = included;
+  }
+  plan.addEventListener('change', function () { syncFromPlan(false); });
+  <?php if (!$isExisting): ?>
+  syncFromPlan(true);
+  <?php endif; ?>
+})();
+</script>
 <?php accLayoutEnd(); ?>

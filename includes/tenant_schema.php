@@ -106,6 +106,22 @@ function migrateHostIqTenantSchema(PDO $pdo): void
         // ignore
     }
 
+    // Settings per tenant (posta Microsoft/Google/SMTP del cliente, non Core-One)
+    try {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS company_settings (
+              company_id INT UNSIGNED NOT NULL,
+              skey VARCHAR(64) NOT NULL,
+              svalue TEXT NULL,
+              PRIMARY KEY (company_id, skey),
+              INDEX idx_company_settings_key (skey),
+              CONSTRAINT fk_hq_company_settings_co FOREIGN KEY (company_id) REFERENCES companies(id) ON DELETE CASCADE
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+    } catch (Throwable $e) {
+        // ignore
+    }
+
     // Wizard primo accesso company_admin
     try {
         $obCol = $pdo->query("SHOW COLUMNS FROM companies LIKE 'onboarding_completed'")->fetch();

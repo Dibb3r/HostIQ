@@ -8,6 +8,7 @@ if (!accIsAdmin() && !accCan('meetings')) {
     exit('Permesso riunioni / admin richiesto.');
 }
 hqRequireTenantOps();
+hqEnsureTenantSchema($pdo);
 
 $tab = strtolower(trim((string) ($_GET['tab'] ?? hqMailProvider($pdo) ?: 'microsoft')));
 if (!in_array($tab, hqMailProviderIds(), true)) {
@@ -139,7 +140,11 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
     <div>
         <p class="hq-kicker"><?php echo e($product); ?> · Posta aziendale</p>
         <h2 class="hq-title">Autenticazione aziendale</h2>
-        <p class="hq-lead">Collega Microsoft 365, Google Workspace o un SMTP generico. Un solo provider attivo: inviti, emergenza e notifiche partono da lì.</p>
+        <p class="hq-lead">
+            Configura la posta <strong>di questa azienda</strong> (Microsoft 365, Google Workspace o SMTP del cliente).
+            Non usare l’SMTP Core-One: quello resta in Platform → Posta Core-One.
+            Un solo provider attivo: inviti, emergenza e notifiche del tenant partono da qui.
+        </p>
     </div>
     <div class="hq-stat-grid">
         <article class="hq-stat">

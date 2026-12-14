@@ -54,6 +54,14 @@ accLayoutStart('Platform Core-One', 'platform/index.php');
         <h3>Posta Core-One</h3>
         <p>La tua casella notifiche (es. support@) e SMTP per scadenze, rinnovi, alert tenant.</p>
     </a>
+    <a class="hq-card" href="<?php echo e(accAppUrl('platform/email_logs.php')); ?>">
+        <h3>Log email</h3>
+        <p>Cosa è partito, a chi, quando, errori SMTP/provider.</p>
+    </a>
+    <a class="hq-card" href="<?php echo e(accAppUrl('platform/system_logs.php')); ?>">
+        <h3>Log di sistema</h3>
+        <p>Login, modifiche admin, export, audit azioni rilevanti.</p>
+    </a>
 </section>
 <p class="hint">Questa area è solo SaaS. Per totem, sale e chiavi Entra: Tenant → «Apri ambiente cliente».</p>
 

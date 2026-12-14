@@ -44,6 +44,8 @@ function accLayoutStart(string $title, string $active): void
             'platform/plans.php' => ['Piani e listino', 'settings'],
             'platform/billing.php' => ['Pagamenti e rinnovi', 'clock'],
             'platform/mail.php' => ['Posta Core-One', 'settings'],
+            'platform/email_logs.php' => ['Log email', 'clock'],
+            'platform/system_logs.php' => ['Log sistema', 'clock'],
         ];
     } elseif ($partnerHome) {
         $nav = [
@@ -212,6 +214,7 @@ function accLayoutEnd(): void
         </div>
     </div>
 <script src="<?php echo e(accAppUrl('js/hq-dialog.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/hq-dialog.js')); ?>" defer></script>
+<script src="<?php echo e(accAppUrl('js/hq-color.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/hq-color.js')); ?>" defer></script>
 </body>
 </html>
     <?php

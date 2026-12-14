@@ -8,6 +8,7 @@ prascoSecureSession('HOSTIQSESSID', '/');
 
 require_once __DIR__ . '/includes/config_load.php';
 require_once __DIR__ . '/includes/helpers.php';
+require_once __DIR__ . '/includes/list_filters.php';
 require_once __DIR__ . '/includes/brand.php';
 require_once __DIR__ . '/includes/schema.php';
 require_once __DIR__ . '/includes/directory.php';
@@ -16,6 +17,7 @@ require_once __DIR__ . '/includes/o365.php';
 require_once __DIR__ . '/includes/google_mail.php';
 require_once __DIR__ . '/includes/smtp_mail.php';
 require_once __DIR__ . '/includes/mail_providers.php';
+require_once __DIR__ . '/includes/mail_log.php';
 require_once __DIR__ . '/includes/rooms.php';
 require_once __DIR__ . '/includes/tenant_schema.php';
 require_once __DIR__ . '/includes/billing.php';
@@ -49,6 +51,13 @@ try {
     if (function_exists('hqPartnersEnsureSchema')) {
         try {
             hqPartnersEnsureSchema($pdo);
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
+    if (function_exists('hqMailLogEnsureSchema')) {
+        try {
+            hqMailLogEnsureSchema($pdo);
         } catch (Throwable $e) {
             // ignore
         }

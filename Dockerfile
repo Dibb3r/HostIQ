@@ -27,5 +27,17 @@ RUN printf '%s\n' \
     > /usr/local/etc/php/conf.d/hostiq-uploads.ini
 
 COPY docker/apache-vhost.conf /etc/apache2/sites-available/000-default.conf
+COPY docker/entrypoint.sh /usr/local/bin/hostiq-entrypoint.sh
+RUN chmod +x /usr/local/bin/hostiq-entrypoint.sh
+
+# Codice applicativo in image (on-prem sealed: niente bind-mount del source)
+COPY . /var/www/html
+
+RUN mkdir -p uploads/brand uploads/kiosk uploads/cache \
+    && chown -R www-data:www-data /var/www/html \
+    && find /var/www/html -type d -exec chmod 755 {} \; \
+    && find /var/www/html -type f -exec chmod 644 {} \; \
+    && chmod +x /usr/local/bin/hostiq-entrypoint.sh
 
 EXPOSE 80
+ENTRYPOINT ["/usr/local/bin/hostiq-entrypoint.sh"]

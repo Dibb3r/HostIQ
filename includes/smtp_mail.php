@@ -13,22 +13,22 @@ declare(strict_types=1);
  *   last_ok_at:string,last_error:string,configured:bool
  * }
  */
-function hqSmtpMailConfig(PDO $pdo): array
+function hqSmtpMailConfig(PDO $pdo, ?int $companyId = null): array
 {
-    $host = trim(accSetting($pdo, 'smtp_mail_host', ''));
-    $port = (int) accSetting($pdo, 'smtp_mail_port', '587');
+    $host = trim(hqMailGetSetting($pdo, 'smtp_mail_host', '', $companyId));
+    $port = (int) hqMailGetSetting($pdo, 'smtp_mail_port', '587', $companyId);
     if ($port <= 0) {
         $port = 587;
     }
-    $enc = strtolower(trim(accSetting($pdo, 'smtp_mail_encryption', 'tls')));
+    $enc = strtolower(trim(hqMailGetSetting($pdo, 'smtp_mail_encryption', 'tls', $companyId)));
     if (!in_array($enc, ['none', 'tls', 'ssl'], true)) {
         $enc = 'tls';
     }
-    $user = trim(accSetting($pdo, 'smtp_mail_username', ''));
-    $pass = (string) accSetting($pdo, 'smtp_mail_password', '');
-    $from = trim(accSetting($pdo, 'smtp_mail_from', ''));
-    $fromName = trim(accSetting($pdo, 'smtp_mail_from_name', ''));
-    $enabled = accSetting($pdo, 'smtp_mail_enabled', '0') === '1';
+    $user = trim(hqMailGetSetting($pdo, 'smtp_mail_username', '', $companyId));
+    $pass = (string) hqMailGetSetting($pdo, 'smtp_mail_password', '', $companyId);
+    $from = trim(hqMailGetSetting($pdo, 'smtp_mail_from', '', $companyId));
+    $fromName = trim(hqMailGetSetting($pdo, 'smtp_mail_from_name', '', $companyId));
+    $enabled = hqMailGetSetting($pdo, 'smtp_mail_enabled', '0', $companyId) === '1';
     return [
         'host' => $host,
         'port' => $port,
@@ -38,8 +38,8 @@ function hqSmtpMailConfig(PDO $pdo): array
         'mail_from' => $from,
         'mail_from_name' => $fromName,
         'enabled' => $enabled,
-        'last_ok_at' => trim(accSetting($pdo, 'smtp_mail_last_ok_at', '')),
-        'last_error' => trim(accSetting($pdo, 'smtp_mail_last_error', '')),
+        'last_ok_at' => trim(hqMailGetSetting($pdo, 'smtp_mail_last_ok_at', '', $companyId)),
+        'last_error' => trim(hqMailGetSetting($pdo, 'smtp_mail_last_error', '', $companyId)),
         'configured' => $host !== '' && $from !== '' && filter_var($from, FILTER_VALIDATE_EMAIL) !== false,
     ];
 }
@@ -47,7 +47,7 @@ function hqSmtpMailConfig(PDO $pdo): array
 /**
  * @param array<string,mixed> $in
  */
-function hqSmtpMailSave(PDO $pdo, array $in, bool $keepPasswordIfBlank = true): void
+function hqSmtpMailSave(PDO $pdo, array $in, bool $keepPasswordIfBlank = true, ?int $companyId = null): void
 {
     $host = trim((string) ($in['host'] ?? ''));
     $port = (int) ($in['port'] ?? 587);
@@ -63,17 +63,17 @@ function hqSmtpMailSave(PDO $pdo, array $in, bool $keepPasswordIfBlank = true): 
     $from = strtolower(trim((string) ($in['mail_from'] ?? '')));
     $fromName = trim((string) ($in['mail_from_name'] ?? ''));
 
-    accSetSetting($pdo, 'smtp_mail_host', $host);
-    accSetSetting($pdo, 'smtp_mail_port', (string) $port);
-    accSetSetting($pdo, 'smtp_mail_encryption', $enc);
-    accSetSetting($pdo, 'smtp_mail_username', $user);
+    hqMailSetSetting($pdo, 'smtp_mail_host', $host, $companyId);
+    hqMailSetSetting($pdo, 'smtp_mail_port', (string) $port, $companyId);
+    hqMailSetSetting($pdo, 'smtp_mail_encryption', $enc, $companyId);
+    hqMailSetSetting($pdo, 'smtp_mail_username', $user, $companyId);
     if ($pass !== '' || !$keepPasswordIfBlank) {
-        accSetSetting($pdo, 'smtp_mail_password', $pass);
+        hqMailSetSetting($pdo, 'smtp_mail_password', $pass, $companyId);
     }
-    accSetSetting($pdo, 'smtp_mail_from', $from);
-    accSetSetting($pdo, 'smtp_mail_from_name', $fromName);
+    hqMailSetSetting($pdo, 'smtp_mail_from', $from, $companyId);
+    hqMailSetSetting($pdo, 'smtp_mail_from_name', $fromName, $companyId);
     if (!empty($in['enabled'])) {
-        accSetSetting($pdo, 'smtp_mail_enabled', '1');
+        hqMailSetSetting($pdo, 'smtp_mail_enabled', '1', $companyId);
     }
 }
 
@@ -92,27 +92,27 @@ function hqSmtpMaskPassword(string $password): string
 /**
  * @return array{ok:bool,error?:string,display_name?:string,tested_at?:string}
  */
-function hqSmtpMailTestConnection(PDO $pdo): array
+function hqSmtpMailTestConnection(PDO $pdo, ?int $companyId = null): array
 {
-    $cfg = hqSmtpMailConfig($pdo);
+    $cfg = hqSmtpMailConfig($pdo, $companyId);
     if (!$cfg['configured']) {
         return ['ok' => false, 'error' => 'Configurazione incompleta (host e mittente obbligatori).'];
     }
     $was = $cfg['enabled'];
     if (!$was) {
-        accSetSetting($pdo, 'smtp_mail_enabled', '1');
+        hqMailSetSetting($pdo, 'smtp_mail_enabled', '1', $companyId);
     }
-    $res = hqSmtpDialog($pdo, null);
+    $res = hqSmtpDialog($pdo, null, $companyId);
     if (!$was) {
-        accSetSetting($pdo, 'smtp_mail_enabled', '0');
+        hqMailSetSetting($pdo, 'smtp_mail_enabled', '0', $companyId);
     }
     if (!$res['ok']) {
-        accSetSetting($pdo, 'smtp_mail_last_error', (string) ($res['error'] ?? ''));
+        hqMailSetSetting($pdo, 'smtp_mail_last_error', (string) ($res['error'] ?? ''), $companyId);
         return $res;
     }
     $now = date('Y-m-d H:i:s');
-    accSetSetting($pdo, 'smtp_mail_last_ok_at', $now);
-    accSetSetting($pdo, 'smtp_mail_last_error', '');
+    hqMailSetSetting($pdo, 'smtp_mail_last_ok_at', $now, $companyId);
+    hqMailSetSetting($pdo, 'smtp_mail_last_error', '', $companyId);
     return [
         'ok' => true,
         'display_name' => $cfg['host'] . ':' . $cfg['port'] . ' · ' . $cfg['mail_from'],
@@ -130,9 +130,10 @@ function hqSmtpSendMail(
     string $subject,
     string $text,
     string $html = '',
-    array $attachments = []
+    array $attachments = [],
+    ?int $companyId = null
 ): array {
-    $cfg = hqSmtpMailConfig($pdo);
+    $cfg = hqSmtpMailConfig($pdo, $companyId);
     if (!$cfg['enabled'] || !$cfg['configured']) {
         return ['ok' => false, 'error' => 'SMTP non attivo'];
     }
@@ -199,7 +200,7 @@ function hqSmtpSendMail(
         'to' => $to,
         'from' => $cfg['mail_from'],
         'data' => $raw,
-    ]);
+    ], $companyId);
 }
 
 function hqSmtpEncodeHeader(string $value): string
@@ -216,9 +217,9 @@ function hqSmtpEncodeHeader(string $value): string
  * @param array{to:string,from:string,data:string}|null $send
  * @return array{ok:bool,error?:string}
  */
-function hqSmtpDialog(PDO $pdo, ?array $send): array
+function hqSmtpDialog(PDO $pdo, ?array $send, ?int $companyId = null): array
 {
-    $cfg = hqSmtpMailConfig($pdo);
+    $cfg = hqSmtpMailConfig($pdo, $companyId);
     if (!$cfg['configured']) {
         return ['ok' => false, 'error' => 'SMTP incompleto'];
     }

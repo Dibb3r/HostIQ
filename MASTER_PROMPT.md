@@ -154,6 +154,7 @@ Cliente: `admin/quotes.php` → `requested` / `quoted` / `paid`.
 | Onboarding | Wizard company_admin |
 | Partner | Vendite indirette + brand legale canale |
 | Posta Platform | `platform/mail.php` — email notifiche Core-One + SMTP; `hqPlatformNotify()` |
+| Log email / sistema | `platform/email_logs.php`, `platform/system_logs.php` (audit_log) |
 | On-prem doc | `docs/ONPREM.md` |
 | Manuali | Platform, company_admin, partner |
 | Security doc | `docs/SECURITY.md` (hardening + ambito pentest) |

@@ -123,9 +123,12 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
     if ($name === '') {
         throw new InvalidArgumentException('Nome azienda obbligatorio.');
     }
+    $slug = strtolower(str_replace('_', '-', $slug));
+    $slug = preg_replace('/[^a-z0-9\-]+/', '-', $slug) ?? '';
+    $slug = trim($slug, '-');
     if ($slug === '') {
         $slug = preg_replace('/[^a-z0-9]+/', '-', strtolower($name)) ?: 'azienda';
-        $slug = trim($slug, '-') ?: 'azienda';
+        $slug = trim((string) $slug, '-') ?: 'azienda';
     }
     if (!preg_match('/^[a-z0-9\-]+$/', $slug)) {
         throw new InvalidArgumentException('Slug non valido (solo a-z, 0-9, -).');
@@ -143,10 +146,26 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
             $plan = in_array($code, ['trial', 'starter', 'business', 'enterprise'], true)
                 ? $code
                 : ($code === 'base' ? 'starter' : 'business');
-            if (empty($in['billed_users'])) {
-                $billedUsers = max(1, (int) ($bp['included_users'] ?? $billedUsers));
+            $included = max(1, (int) ($bp['included_users'] ?? 1));
+            $billedPosted = array_key_exists('billed_users', $in) && (string) $in['billed_users'] !== '';
+            $maxPosted = array_key_exists('max_users', $in) && (string) $in['max_users'] !== '';
+            // Nuovo tenant: allinea a utenti del piano (non ai default legacy 100/10).
+            if (!$id) {
+                if (!$billedPosted || $billedUsers < $included) {
+                    $billedUsers = $included;
+                }
+                if (!$maxPosted || $maxUsers < $billedUsers) {
+                    $maxUsers = $billedUsers;
+                }
+            } else {
+                if (!$billedPosted) {
+                    $billedUsers = $included;
+                }
+                if (!$maxPosted) {
+                    $maxUsers = $billedUsers;
+                }
             }
-            if (empty($in['max_users'])) {
+            if ($maxUsers < $billedUsers) {
                 $maxUsers = $billedUsers;
             }
         } else {

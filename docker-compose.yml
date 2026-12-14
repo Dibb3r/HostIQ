@@ -1,12 +1,15 @@
-# Stack locale + on-prem cliente. SaaS Core-One: docker-compose.prod.yml
-# On-prem: APP_DEPLOY_MODE=onprem e APP_BASE_URL del cliente — vedi docs/ONPREM.md
+# Stack LAB / sviluppo (bind-mount del source).
+# On-prem cliente sealed: docker-compose.onprem.yml (+ scripts/install-onprem.sh)
+# SaaS Core-One: docker-compose.prod.yml — vedi docs/ONPREM.md
 services:
   app:
     build: .
     container_name: hostiq_app
     ports:
-      - "8090:80"
+      # Override: APP_PORT_MAPPING=8090:80  oppure 127.0.0.1:8090:80
+      - "${APP_PORT_MAPPING:-8090:80}"
     volumes:
+      # Solo lab: live-edit. In consegna cliente NON usare questo file.
       - .:/var/www/html
     environment:
       - TZ=Europe/Rome
@@ -33,7 +36,8 @@ services:
       MARIADB_USER: ${DB_USER:-hostiq}
       MARIADB_PASSWORD: ${DB_PASSWORD:-hostiq_dev}
     ports:
-      - "3310:3306"
+      # On-prem: DB_PORT_MAPPING=127.0.0.1:3310:3306 (non esporre su Internet)
+      - "${DB_PORT_MAPPING:-3310:3306}"
     volumes:
       - hostiq_db_data:/var/lib/mysql
     healthcheck:

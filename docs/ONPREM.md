@@ -4,7 +4,8 @@ Pacchetto per installare HostIQ sul **server del cliente** con Docker Compose.
 Stesso codice del cloud Core-One: cambiano solo le variabili d’ambiente e l’URL pubblico.
 
 > **Non usare** `docker-compose.prod.yml` sul server cliente.  
-> Quel file è per la piattaforma SaaS Core-One (rete proxy NPM, `APP_DEPLOY_MODE=cloud`).
+> Quel file è per la piattaforma SaaS Core-One (rete proxy NPM, `APP_DEPLOY_MODE=cloud`).  
+> **Non usare** `docker-compose.yml` (lab) in consegna: monta il source. Usa **`docker-compose.onprem.yml`**.
 
 ---
 
@@ -26,9 +27,12 @@ phpMyAdmin (`8091`) è opzionale e **non** va in produzione cliente (`--profile 
 
 | File | Ruolo on-prem |
 |------|----------------|
-| `docker-compose.yml` | Stack cliente: `app` + `db` (+ phpMyAdmin opzionale) |
+| `docker-compose.onprem.yml` | **Stack cliente sealed**: codice in image, volume solo `uploads` + DB |
+| `docker-compose.yml` | Solo lab/dev (bind-mount source) — non in consegna |
+| `Dockerfile` | `COPY` del codice in image + entrypoint uploads |
 | `.env.example` | Template → copiare in `.env` |
 | `config.example.php` | Fallback se manca `config.local.php`; in Docker prevalgono gli **env** |
+| `scripts/install-onprem.sh` | Installer Ubuntu (usa il compose sealed) |
 | `docker-compose.prod.yml` | **Solo** produzione Core-One — non per il cliente |
 
 ---
@@ -74,38 +78,75 @@ Timezone container: `Europe/Rome` (fissata in compose). Per altro fuso: estender
 
 ---
 
-## Avvio stack
+## Installer automatico (Ubuntu)
+
+Su un server Ubuntu nuovo (o con Docker già presente), dalla root del pacchetto/repo:
+
+```bash
+sudo bash scripts/install-onprem.sh \
+  --url https://hostiq.cliente.example \
+  --company "Acme SpA" \
+  --yes
+```
+
+Lo script:
+
+1. Installa Docker Engine + Compose (se mancano)
+2. Scrive `.env` con `APP_DEPLOY_MODE=onprem`, password forti, DB solo su `127.0.0.1`
+3. Build + avvio con **`docker-compose.onprem.yml`** (codice in image, no bind-mount)
+4. Esegue `install.php` (utente platform)
+5. Crea il tenant locale (`deployment_mode=onprem`), company_admin, sede e gate
+6. Salva le credenziali in `hostiq-onprem-credentials.txt` (chmod 600)
+
+Opzioni utili: `--dir /opt/hostiq`, `--repo <git-url>`, `--http-port 8090`, `--skip-docker`, `--force-env`, `--no-tenant`, `--admin-password`, `--ca-password`.  
+Bootstrap tenant solo:
+
+```bash
+docker compose -f docker-compose.onprem.yml exec -T app php tools/bootstrap_onprem_tenant.php --name='…'
+```
+
+Poi restano manuali: TLS/proxy, logo, posta, test check-in, tenant CRM su SaaS Core-One.
+
+### Immagine sealed
+
+In on-prem il PHP **non** è montato dalla cartella host: è copiato nell’image al build (`Dockerfile` → `COPY`).  
+Persistono solo i volumi `hostiq_db_data` e `hostiq_uploads`.  
+Chi ha root sulla macchina può comunque ispezionare l’image: è un deterrente operativo, non una protezione crittografica. Il tree sul disco serve al `docker build`; dopo un aggiornamento riuscito puoi limitarne l’accesso (permessi root) — non cancellarlo se ti serve per i rebuild.
+
+---
+
+## Avvio stack (manuale)
 
 Dalla root del repository:
 
 ```bash
-docker compose up -d --build
+docker compose -f docker-compose.onprem.yml up -d --build
 ```
 
 Verifica:
 
 ```bash
-docker compose ps
-docker compose logs -f app
+docker compose -f docker-compose.onprem.yml ps
+docker compose -f docker-compose.onprem.yml logs -f app
 ```
 
 - App: `http://HOST:8090/` (o l’URL in `APP_BASE_URL` se c’è già un proxy)
-- DB: porta host `3310` → `3306` nel container (chiudi la porta verso Internet in produzione)
+- DB: default `127.0.0.1:3310` → `3306` nel container
 
 Aggiornamento successivo:
 
 ```bash
 git pull   # o copia pacchetto rilasciato
-docker compose up -d --build
+docker compose -f docker-compose.onprem.yml up -d --build
 ```
 
 Stop:
 
 ```bash
-docker compose down
+docker compose -f docker-compose.onprem.yml down
 ```
 
-I dati MariaDB restano nel volume Docker `hostiq_db_data`.
+I dati restano nei volumi `hostiq_db_data` e `hostiq_uploads`.
 
 ---
 
@@ -114,7 +155,8 @@ I dati MariaDB restano nel volume Docker `hostiq_db_data`.
 `install.php` è **bloccato da remoto** (solo CLI o loopback sul server). Sul server cliente usa la CLI nel container:
 
 ```bash
-docker compose exec app php install.php --user=admin --password='ScegliPasswordLunga!' --name='Amministratore'
+docker compose -f docker-compose.onprem.yml exec app php install.php \
+  --user=admin --password='ScegliPasswordLunga!' --name='Amministratore'
 ```
 
 Se ometti `--password`, ne viene generata una e stampata a console.
@@ -145,7 +187,8 @@ Non collegare la rete `proxy_network` di `docker-compose.prod.yml` salvo istruzi
 
 | | Cloud Core-One | On-prem cliente |
 |--|----------------|-----------------|
-| Compose | `docker-compose.prod.yml` | `docker-compose.yml` |
+| Compose | `docker-compose.prod.yml` | `docker-compose.onprem.yml` |
+| Codice runtime | bind-mount (deploy Core-One) | **sealed** in image |
 | `APP_DEPLOY_MODE` | `cloud` | `onprem` |
 | `APP_BASE_URL` | URL SaaS (env) | URL del cliente |
 | `DB_HOST` | `hostiq_db` (evita collisioni NPM) | `db` |
@@ -162,21 +205,24 @@ Usa questa lista prima di consegnare l’ambiente al cliente.
 
 ### Infrastruttura
 
+- [ ] (Consigliato) `sudo bash scripts/install-onprem.sh --url … --company … --yes` eseguito, oppure passi manuali sotto
 - [ ] Docker Engine + Compose v2 installati e avviati al boot
-- [ ] `.env` creato da `.env.example` (file **non** in git)
+- [ ] Stack avviato con **`docker-compose.onprem.yml`** (non il compose lab)
+- [ ] Nessun bind-mount `.:/var/www/html` sul container `hostiq_app`
+- [ ] `.env` creato da `.env.example` / installer (file **non** in git)
 - [ ] `APP_DEPLOY_MODE=onprem`
 - [ ] `APP_BASE_URL` = URL definitivo (https consigliato), senza trailing slash problematico
 - [ ] `DB_PASSWORD` e `DB_ROOT_PASSWORD` forti e diverse dai default di sviluppo
-- [ ] `docker compose up -d --build` senza errori; `docker compose ps` healthy
-- [ ] Porta MariaDB `3310` non esposta su Internet (firewall / bind locale)
+- [ ] `docker compose -f docker-compose.onprem.yml up -d --build` ok; `ps` healthy
+- [ ] Porta MariaDB non esposta su Internet (default compose: `127.0.0.1:3310`)
 - [ ] phpMyAdmin **non** attivo in produzione (`tools` profile spento)
-- [ ] Backup pianificato del volume `hostiq_db_data` e della cartella `uploads/`
+- [ ] Backup pianificato dei volumi `hostiq_db_data` e `hostiq_uploads`
 - [ ] Reverse proxy + certificato TLS verificati (se in uso)
 - [ ] Orario host / container coerente (`TZ=Europe/Rome` o fuso cliente)
 
 ### Applicazione
 
-- [ ] `docker compose exec app php install.php ...` eseguito con successo
+- [ ] `docker compose -f docker-compose.onprem.yml exec app php install.php ...` ok
 - [ ] Login admin ok su `APP_BASE_URL/login.php`
 - [ ] Branding cliente (nome, logo, colori) impostato in console
 - [ ] Almeno una sede e un ingresso (gate) configurati
@@ -200,7 +246,7 @@ Usa questa lista prima di consegnare l’ambiente al cliente.
 | Sintomo | Cosa controllare |
 |---------|------------------|
 | App non raggiunge il DB | `DB_HOST=db`, servizio `db` healthy, password allineate a `.env` |
-| Link kiosk / mail puntano a localhost | `APP_BASE_URL` errato → aggiorna `.env`, `docker compose up -d` |
+| Link kiosk / mail puntano a localhost | `APP_BASE_URL` errato → aggiorna `.env`, `compose … up -d` |
 | `install.php` → 403 | Normale da remoto; usa CLI nel container |
 | Porta 8090 occupata | Cambia mapping in `docker-compose.yml` (`"8080:80"`) e aggiorna `APP_BASE_URL` |
 | Upload media falliscono | Permessi volume / limiti PHP già impostati in Dockerfile (fino ~260 MB) |

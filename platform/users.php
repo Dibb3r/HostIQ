@@ -8,6 +8,7 @@ hqEnsureTenantSchema($pdo);
 
 $companies = hqCompanies($pdo);
 $privDefs = accPrivilegeList();
+$filterKeys = ['q', 'company', 'role', 'status'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
     $action = (string) ($_POST['action'] ?? '');
@@ -103,22 +104,97 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
     }
-    accRedirect('platform/users.php');
+    $back = hqListFilterQuery($filterKeys, $_GET);
+    accRedirect('platform/users.php' . ($back !== '' ? '?' . $back : ''));
 }
 
-$users = $pdo->query(
-    'SELECT u.*, c.name AS company_name FROM users u
-     LEFT JOIN companies c ON c.id = u.company_id
-     ORDER BY FIELD(u.role, \'platform\',\'company_admin\',\'admin\',\'reception\'), u.full_name'
-)->fetchAll() ?: [];
-$editId = (int) ($_GET['edit'] ?? 0);
-$edit = null;
+$q = trim((string) ($_GET['q'] ?? ''));
+$filterCompany = trim((string) ($_GET['company'] ?? ''));
+$filterRole = trim((string) ($_GET['role'] ?? ''));
+if (!in_array($filterRole, ['', 'platform', 'company_admin', 'reception'], true)) {
+    $filterRole = '';
+}
+$filterStatus = trim((string) ($_GET['status'] ?? ''));
+if (!in_array($filterStatus, ['', 'active', 'inactive'], true)) {
+    $filterStatus = '';
+}
+
+$sql = 'SELECT u.*, c.name AS company_name FROM users u
+        LEFT JOIN companies c ON c.id = u.company_id
+        WHERE 1=1';
+$args = [];
+if ($q !== '') {
+    $sql .= ' AND (u.full_name LIKE ? OR u.username LIKE ? OR u.email LIKE ? OR c.name LIKE ?)';
+    $like = '%' . $q . '%';
+    array_push($args, $like, $like, $like, $like);
+}
+if ($filterCompany === 'platform') {
+    $sql .= ' AND (u.company_id IS NULL OR u.company_id = 0 OR u.role = \'platform\')';
+} elseif ($filterCompany !== '' && ctype_digit($filterCompany)) {
+    $sql .= ' AND u.company_id = ?';
+    $args[] = (int) $filterCompany;
+}
+if ($filterRole !== '') {
+    $sql .= ' AND u.role = ?';
+    $args[] = $filterRole;
+}
+if ($filterStatus !== '') {
+    $sql .= ' AND u.status = ?';
+    $args[] = $filterStatus;
+}
+$sql .= ' ORDER BY COALESCE(c.name, \'\'), FIELD(u.role, \'platform\',\'company_admin\',\'admin\',\'reception\'), u.full_name';
+
+if ($args) {
+    $st = $pdo->prepare($sql);
+    $st->execute($args);
+    $users = $st->fetchAll() ?: [];
+} else {
+    $users = $pdo->query($sql)->fetchAll() ?: [];
+}
+
+$grouped = [];
 foreach ($users as $u) {
-    if ((int) $u['id'] === $editId) {
-        $edit = $u;
-        break;
+    $cid = (int) ($u['company_id'] ?? 0);
+    $key = $cid > 0 ? ('c' . $cid) : 'platform';
+    if (!isset($grouped[$key])) {
+        $grouped[$key] = [
+            'label' => $cid > 0
+                ? (string) ($u['company_name'] ?: ('Azienda #' . $cid))
+                : 'Platform / Core-One',
+            'company_id' => $cid,
+            'users' => [],
+        ];
+    }
+    $grouped[$key]['users'][] = $u;
+}
+
+$companyOptions = ['platform' => 'Platform / Core-One'];
+foreach ($companies as $c) {
+    $companyOptions[(string) (int) $c['id']] = (string) $c['name'];
+}
+
+$filterQs = hqListFilterQuery($filterKeys);
+$listBase = 'platform/users.php' . ($filterQs !== '' ? '?' . $filterQs : '');
+$editId = (int) ($_GET['edit'] ?? 0);
+$isNew = isset($_GET['new']);
+$edit = null;
+if ($editId > 0) {
+    foreach ($users as $u) {
+        if ((int) $u['id'] === $editId) {
+            $edit = $u;
+            break;
+        }
+    }
+    if (!$edit) {
+        $st = $pdo->prepare(
+            'SELECT u.*, c.name AS company_name FROM users u
+             LEFT JOIN companies c ON c.id = u.company_id WHERE u.id = ?'
+        );
+        $st->execute([$editId]);
+        $edit = $st->fetch() ?: null;
     }
 }
+$openForm = (bool) $edit || $isNew;
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Utenti platform', 'platform/users.php');
@@ -126,57 +202,87 @@ accLayoutStart('Utenti platform', 'platform/users.php');
 <section class="hq-panel">
     <header class="hq-panel-head hq-toolbar">
         <div>
-            <h2>Elenco</h2>
-            <p><strong>Platform</strong> = tu (Core-One). <strong>Responsabile azienda</strong> = chi gestisce dati, O365, sedi e reception del cliente.</p>
+            <h2>Utenti</h2>
+            <p>Raggruppati per azienda. Filtra prima di scorrere elenchi lunghi.</p>
         </div>
-        <a class="btn btn-primary" href="<?php echo e(accAppUrl('platform/users.php?new=1')); ?>">Nuovo</a>
+        <a class="btn btn-primary" href="<?php echo e(accAppUrl('platform/users.php?new=1' . ($filterQs !== '' ? '&' . $filterQs : ''))); ?>">Nuovo</a>
     </header>
-    <div class="hq-table-wrap">
-        <table class="hq-table">
-            <thead><tr><th>Persona</th><th>Ruolo</th><th>Azienda</th><th>Stato</th><th></th></tr></thead>
-            <tbody>
-            <?php foreach ($users as $u): ?>
-                <tr>
-                    <td>
-                        <strong><?php echo e((string) $u['full_name']); ?></strong>
-                        <div class="hq-muted"><?php echo e((string) $u['username']); ?><?php echo !empty($u['email']) ? ' · ' . e((string) $u['email']) : ''; ?></div>
-                    </td>
-                    <td><?php echo e(accRoleLabel((string) $u['role'])); ?></td>
-                    <td><?php echo e((string) ($u['company_name'] ?? '—')); ?></td>
-                    <td>
-                        <?php echo e((string) $u['status']); ?>
-                        <?php if (!empty($u['must_change_password'])): ?>
-                            <div><span class="hq-chip">cambio password</span></div>
-                        <?php endif; ?>
-                    </td>
-                    <td>
-                        <div class="btn-row">
-                            <a class="btn" href="<?php echo e(accAppUrl('platform/users.php?edit=' . (int) $u['id'])); ?>">Modifica</a>
-                            <?php if ((int) $u['id'] !== (int) (accUser()['id'] ?? 0)): ?>
-                                <form method="post" style="display:inline" onsubmit="return confirm('Reinviare le credenziali? Password temporanea Pwd.<?php echo e((string) $u['username']); ?>1!, cambio obbligatorio al login e email (se presente).');">
-                                    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-                                    <input type="hidden" name="action" value="save">
-                                    <input type="hidden" name="id" value="<?php echo (int) $u['id']; ?>">
-                                    <input type="hidden" name="username" value="<?php echo e((string) $u['username']); ?>">
-                                    <input type="hidden" name="full_name" value="<?php echo e((string) $u['full_name']); ?>">
-                                    <input type="hidden" name="email" value="<?php echo e((string) ($u['email'] ?? '')); ?>">
-                                    <input type="hidden" name="role" value="<?php echo e(accNormalizeRole((string) $u['role'])); ?>">
-                                    <input type="hidden" name="company_id" value="<?php echo (int) ($u['company_id'] ?? 0); ?>">
-                                    <input type="hidden" name="status" value="<?php echo e((string) ($u['status'] ?? 'active')); ?>">
-                                    <input type="hidden" name="reset_initial_access" value="1">
-                                    <button class="btn" type="submit">Reinvia credenziali</button>
-                                </form>
-                            <?php endif; ?>
-                        </div>
-                    </td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
+
+    <?php
+    hqRenderLiveFilterForm('users-filter-form', 'platform/users.php', [
+        ['name' => 'q', 'label' => 'Cerca', 'value' => $q, 'placeholder' => 'Nome, utente, email, azienda'],
+        ['name' => 'company', 'label' => 'Azienda', 'value' => $filterCompany, 'empty' => 'Tutte le aziende', 'options' => $companyOptions],
+        ['name' => 'role', 'label' => 'Ruolo', 'value' => $filterRole, 'empty' => 'Tutti i ruoli', 'options' => [
+            'platform' => 'Platform Core-One',
+            'company_admin' => 'Responsabile azienda',
+            'reception' => 'Reception',
+        ]],
+        ['name' => 'status', 'label' => 'Stato', 'value' => $filterStatus, 'empty' => 'Tutti gli stati', 'options' => [
+            'active' => 'active',
+            'inactive' => 'inactive',
+        ]],
+    ]);
+    ?>
+
+    <p class="hq-muted" style="margin:0 0 12px"><?php echo count($users); ?> utenti in elenco</p>
+
+    <?php if (!$users): ?>
+        <p class="note">Nessun utente con questi filtri.</p>
+    <?php else: ?>
+        <?php foreach ($grouped as $group): ?>
+            <div class="hq-group">
+                <div class="hq-group-head">
+                    <h3><?php echo e((string) $group['label']); ?></h3>
+                    <span class="hq-muted"><?php echo count($group['users']); ?> ut.</span>
+                </div>
+                <div class="hq-table-wrap">
+                    <table class="hq-table">
+                        <thead><tr><th>Persona</th><th>Ruolo</th><th>Stato</th><th></th></tr></thead>
+                        <tbody>
+                        <?php foreach ($group['users'] as $u): ?>
+                            <tr>
+                                <td>
+                                    <strong><?php echo e((string) $u['full_name']); ?></strong>
+                                    <div class="hq-muted"><?php echo e((string) $u['username']); ?><?php echo !empty($u['email']) ? ' · ' . e((string) $u['email']) : ''; ?></div>
+                                </td>
+                                <td><?php echo e(accRoleLabel((string) $u['role'])); ?></td>
+                                <td>
+                                    <?php echo e((string) $u['status']); ?>
+                                    <?php if (!empty($u['must_change_password'])): ?>
+                                        <div><span class="hq-chip">cambio password</span></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td>
+                                    <div class="btn-row">
+                                        <a class="btn" href="<?php echo e(accAppUrl('platform/users.php?edit=' . (int) $u['id'] . ($filterQs !== '' ? '&' . $filterQs : ''))); ?>">Modifica</a>
+                                        <?php if ((int) $u['id'] !== (int) (accUser()['id'] ?? 0)): ?>
+                                            <form method="post" action="<?php echo e(accAppUrl($listBase)); ?>" style="display:inline" onsubmit="return confirm('Reinviare le credenziali? Password temporanea Pwd.<?php echo e((string) $u['username']); ?>1!, cambio obbligatorio al login e email (se presente).');">
+                                                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                                <input type="hidden" name="action" value="save">
+                                                <input type="hidden" name="id" value="<?php echo (int) $u['id']; ?>">
+                                                <input type="hidden" name="username" value="<?php echo e((string) $u['username']); ?>">
+                                                <input type="hidden" name="full_name" value="<?php echo e((string) $u['full_name']); ?>">
+                                                <input type="hidden" name="email" value="<?php echo e((string) ($u['email'] ?? '')); ?>">
+                                                <input type="hidden" name="role" value="<?php echo e(accNormalizeRole((string) $u['role'])); ?>">
+                                                <input type="hidden" name="company_id" value="<?php echo (int) ($u['company_id'] ?? 0); ?>">
+                                                <input type="hidden" name="status" value="<?php echo e((string) ($u['status'] ?? 'active')); ?>">
+                                                <input type="hidden" name="reset_initial_access" value="1">
+                                                <button class="btn" type="submit">Reinvia credenziali</button>
+                                            </form>
+                                        <?php endif; ?>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        <?php endforeach; ?>
+    <?php endif; ?>
 </section>
 
-<div class="hq-glass-overlay" id="user-form" hidden data-hq-dialog<?php echo $edit ? ' data-hq-dialog-open-on-load' : ''; ?>>
+<div class="hq-glass-overlay" id="user-form" hidden data-hq-dialog<?php echo $openForm ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="user-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
@@ -185,7 +291,7 @@ accLayoutStart('Utenti platform', 'platform/users.php');
             <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
         </header>
         <div class="hq-glass-body">
-            <form class="stack" method="post">
+            <form class="stack" method="post" action="<?php echo e(accAppUrl($listBase)); ?>">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
@@ -202,12 +308,16 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                             <span>Reinvia credenziali (Pwd.{utente}1! + cambio obbligatorio + email)</span>
                         </label>
                     <?php endif; ?>
+                    <?php
+                    $cur = accNormalizeRole((string) (($edit ?? [])['role'] ?? 'company_admin'));
+                    $defaultCompany = (int) (($edit ?? [])['company_id'] ?? 0);
+                    if ($defaultCompany <= 0 && $filterCompany !== '' && ctype_digit($filterCompany)) {
+                        $defaultCompany = (int) $filterCompany;
+                    }
+                    ?>
                     <label>Ruolo
                         <select name="role" id="hq-role">
-                            <?php
-                            $cur = accNormalizeRole((string) ($edit['role'] ?? 'company_admin'));
-                            foreach (['platform' => 'Platform Core-One', 'company_admin' => 'Responsabile azienda', 'reception' => 'Reception'] as $k => $lab):
-                            ?>
+                            <?php foreach (['platform' => 'Platform Core-One', 'company_admin' => 'Responsabile azienda', 'reception' => 'Reception'] as $k => $lab): ?>
                                 <option value="<?php echo $k; ?>" <?php echo $cur === $k ? 'selected' : ''; ?>><?php echo e($lab); ?></option>
                             <?php endforeach; ?>
                         </select>
@@ -216,7 +326,7 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                         <select name="company_id" id="hq-company">
                             <option value="0">— (solo platform) —</option>
                             <?php foreach ($companies as $c): ?>
-                                <option value="<?php echo (int) $c['id']; ?>" <?php echo (int) ($edit['company_id'] ?? 0) === (int) $c['id'] ? 'selected' : ''; ?>>
+                                <option value="<?php echo (int) $c['id']; ?>" <?php echo $defaultCompany === (int) $c['id'] ? 'selected' : ''; ?>>
                                     <?php echo e((string) $c['name']); ?>
                                 </option>
                             <?php endforeach; ?>
@@ -232,7 +342,7 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                 <div class="btn-row">
                     <button class="btn btn-primary" type="submit">Salva</button>
                     <?php if ($edit): ?>
-                        <a class="btn" href="<?php echo e(accAppUrl('platform/users.php')); ?>">Annulla</a>
+                        <a class="btn" href="<?php echo e(accAppUrl($listBase)); ?>">Annulla</a>
                     <?php else: ?>
                         <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
                     <?php endif; ?>

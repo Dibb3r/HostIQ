@@ -134,21 +134,31 @@ function accSendMailRich(
     }
     global $pdo;
     $merged = array_merge($attachments, $inline);
+    $logResult = null;
     if ($pdo instanceof PDO && function_exists('hqMailProvider') && hqMailProvider($pdo) !== '') {
         // Graph/Gmail/SMTP: niente CID inline come Mailgun — allegati normali + HTML.
-        return hqMailSend($pdo, $to, $subject, $text, $html, $merged);
+        // hqMailSend già scrive email_logs.
+        return hqMailSend($pdo, $to, $subject, $text, $html, $merged, 'accSendMailRich');
     }
     if ($pdo instanceof PDO && function_exists('hqO365Config') && function_exists('hqO365SendMail')) {
         $o365 = hqO365Config($pdo);
         if ($o365['enabled'] && $o365['configured']) {
-            return hqO365SendMail($pdo, $to, $subject, $text, $html, $merged);
+            $logResult = hqO365SendMail($pdo, $to, $subject, $text, $html, $merged);
+            if (function_exists('hqMailLogWrite')) {
+                hqMailLogWrite($pdo, $to, $subject, $logResult, 'microsoft', 'accSendMailRich');
+            }
+            return $logResult;
         }
     }
 
     $apiKey = trim((string) ($cfg['MAILGUN_API_KEY'] ?? ''));
     $domain = trim((string) ($cfg['MAILGUN_DOMAIN'] ?? ''));
     if ($apiKey === '' || $domain === '') {
-        return ['ok' => false, 'error' => 'Posta non configurata: apri Console → Autenticazione aziendale'];
+        $fail = ['ok' => false, 'error' => 'Posta non configurata: apri Platform → Posta Core-One'];
+        if ($pdo instanceof PDO && function_exists('hqMailLogWrite')) {
+            hqMailLogWrite($pdo, $to, $subject, $fail, '', 'accSendMailRich');
+        }
+        return $fail;
     }
     $from = trim((string) ($cfg['MAIL_FROM'] ?? ''));
     if ($from === '') {
@@ -175,7 +185,11 @@ function accSendMailRich(
     }
     $ch = curl_init('https://api.eu.mailgun.net/v3/' . $domain . '/messages');
     if ($ch === false) {
-        return ['ok' => false, 'error' => 'Invio non disponibile'];
+        $fail = ['ok' => false, 'error' => 'Invio non disponibile'];
+        if ($pdo instanceof PDO && function_exists('hqMailLogWrite')) {
+            hqMailLogWrite($pdo, $to, $subject, $fail, 'mailgun', 'accSendMailRich');
+        }
+        return $fail;
     }
     curl_setopt_array($ch, [
         CURLOPT_POST => true,
@@ -188,7 +202,15 @@ function accSendMailRich(
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
     if ($code >= 200 && $code < 300) {
-        return ['ok' => true];
+        $ok = ['ok' => true, 'response' => (string) $body];
+        if ($pdo instanceof PDO && function_exists('hqMailLogWrite')) {
+            hqMailLogWrite($pdo, $to, $subject, $ok, 'mailgun', 'accSendMailRich');
+        }
+        return $ok;
     }
-    return ['ok' => false, 'error' => 'Invio non riuscito (' . $code . ') ' . substr((string) $body, 0, 180)];
+    $fail = ['ok' => false, 'error' => 'Invio non riuscito (' . $code . ') ' . substr((string) $body, 0, 180), 'response' => (string) $body];
+    if ($pdo instanceof PDO && function_exists('hqMailLogWrite')) {
+        hqMailLogWrite($pdo, $to, $subject, $fail, 'mailgun', 'accSendMailRich');
+    }
+    return $fail;
 }

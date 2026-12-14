@@ -71,17 +71,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 
         if ($action === 'save_branch') {
             hqSaveBranch($pdo, [
+                'company_id' => $companyId,
                 'name' => $_POST['name'] ?? '',
                 'code' => $_POST['code'] ?? '',
                 'address' => $_POST['address'] ?? '',
                 'is_hq' => true,
                 'status' => 'active',
             ]);
-            try {
-                $pdo->prepare('UPDATE branches SET company_id = ? WHERE company_id IS NULL')->execute([$companyId]);
-            } catch (Throwable $e) {
-                // ignore
-            }
             accFlash('Sede creata.');
             accRedirect('admin/onboarding.php?step=gate');
         }
@@ -205,19 +201,30 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
                 <?php endif; ?>
             </div>
         </div>
-        <div class="hq-form-grid">
+        <div class="hq-form-grid brand-color-grid">
             <label>Hex primario
-                <input name="brand_primary_hex" maxlength="7" required value="<?php echo e($theme['primary']); ?>">
+                <span class="color-field">
+                    <input type="color" id="ob-primary-picker" name="brand_primary_hex_picker" value="<?php echo e($theme['primary']); ?>" data-sync-hex="brand_primary_hex" aria-label="Selettore colore primario">
+                    <input name="brand_primary_hex" id="brand_primary_hex" maxlength="7" pattern="#?[0-9A-Fa-f]{3,6}" required value="<?php echo e($theme['primary']); ?>">
+                </span>
             </label>
             <label>Hex secondario
-                <input name="brand_secondary_hex" maxlength="7" required value="<?php echo e($theme['secondary']); ?>">
+                <span class="color-field">
+                    <input type="color" id="ob-secondary-picker" name="brand_secondary_hex_picker" value="<?php echo e($theme['secondary']); ?>" data-sync-hex="brand_secondary_hex" aria-label="Selettore colore secondario">
+                    <input name="brand_secondary_hex" id="brand_secondary_hex" maxlength="7" pattern="#?[0-9A-Fa-f]{3,6}" required value="<?php echo e($theme['secondary']); ?>">
+                </span>
             </label>
             <label>Pantone primario
-                <input name="brand_primary_pantone" maxlength="80" value="<?php echo e($theme['primary_pantone']); ?>" placeholder="Opzionale">
+                <input name="brand_primary_pantone" maxlength="80" value="<?php echo e($theme['primary_pantone']); ?>" placeholder="Opzionale" data-opens-color="ob-primary-picker">
             </label>
             <label>Pantone secondario
-                <input name="brand_secondary_pantone" maxlength="80" value="<?php echo e($theme['secondary_pantone']); ?>" placeholder="Opzionale">
+                <input name="brand_secondary_pantone" maxlength="80" value="<?php echo e($theme['secondary_pantone']); ?>" placeholder="Opzionale" data-opens-color="ob-secondary-picker">
             </label>
+        </div>
+        <div class="brand-swatches" aria-hidden="true">
+            <span style="background:<?php echo e($theme['primary']); ?>"></span>
+            <span style="background:<?php echo e($theme['primary_dark']); ?>"></span>
+            <span style="background:<?php echo e($theme['secondary']); ?>"></span>
         </div>
         <div class="btn-row">
             <button class="btn btn-primary" type="submit">Salva e continua</button>

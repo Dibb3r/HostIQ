@@ -45,52 +45,14 @@ require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Sedi', 'admin/branches.php');
 ?>
 <section class="hq-panel">
-    <header class="hq-panel-head">
-        <div>
-            <h2><?php echo $edit ? 'Modifica sede' : 'Nuova sede'; ?></h2>
-            <p>Le sedi HostIQ sostituiscono le filiali di Prenotazione sale: sceglile in «Persone in sede» e negli ingressi.</p>
-        </div>
-        <a class="btn" href="<?php echo e(accAppUrl('admin/auth_mail.php')); ?>">Autenticazione</a>
-    </header>
-    <form class="stack" method="post">
-        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-        <input type="hidden" name="action" value="save">
-        <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
-        <div class="hq-form-grid">
-            <label>Nome
-                <input name="name" required maxlength="160" value="<?php echo e((string) ($edit['name'] ?? '')); ?>" placeholder="Es. Sede Milano">
-            </label>
-            <label>Codice
-                <input name="code" maxlength="32" value="<?php echo e((string) ($edit['code'] ?? '')); ?>" placeholder="Opzionale, es. MI">
-            </label>
-            <label>Indirizzo
-                <input name="address" maxlength="255" value="<?php echo e((string) ($edit['address'] ?? '')); ?>" placeholder="Opzionale">
-            </label>
-            <label>Stato
-                <select name="status">
-                    <option value="active" <?php echo (($edit['status'] ?? 'active') === 'active') ? 'selected' : ''; ?>>Attiva</option>
-                    <option value="inactive" <?php echo (($edit['status'] ?? '') === 'inactive') ? 'selected' : ''; ?>>Non attiva</option>
-                </select>
-            </label>
-        </div>
-        <label class="choice">
-            <input type="checkbox" name="is_hq" value="1" <?php echo !empty($edit['is_hq']) ? 'checked' : ''; ?>>
-            <span>Sede principale (HQ)</span>
-        </label>
-        <div class="btn-row">
-            <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva modifiche' : 'Crea sede'; ?></button>
-            <?php if ($edit): ?>
-                <a class="btn" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Annulla</a>
-            <?php endif; ?>
-        </div>
-    </form>
-</section>
-
-<section class="hq-panel">
-    <header class="hq-panel-head">
+    <header class="hq-panel-head hq-toolbar">
         <div>
             <h2>Sedi configurate</h2>
-            <p><?php echo count($branches); ?> sede/i</p>
+            <p>Le sedi HostIQ sostituiscono le filiali di Prenotazione sale: sceglile in «Persone in sede» e negli ingressi. <?php echo count($branches); ?> sede/i</p>
+        </div>
+        <div class="btn-row">
+            <a class="btn" href="<?php echo e(accAppUrl('admin/auth_mail.php')); ?>">Autenticazione</a>
+            <a class="btn btn-primary" href="<?php echo e(accAppUrl('admin/branches.php?new=1')); ?>">Nuovo</a>
         </div>
     </header>
     <?php if (!$branches): ?>
@@ -117,4 +79,51 @@ accLayoutStart('Sedi', 'admin/branches.php');
         </div>
     <?php endif; ?>
 </section>
+
+<div class="hq-glass-overlay" id="branch-form" hidden data-hq-dialog<?php echo $edit ? ' data-hq-dialog-open-on-load' : ''; ?>>
+    <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="branch-form-title">
+        <header class="hq-glass-head" data-hq-dialog-drag>
+            <div>
+                <h2 id="branch-form-title"><?php echo $edit ? 'Modifica sede' : 'Nuova sede'; ?></h2>
+            </div>
+            <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
+        </header>
+        <div class="hq-glass-body">
+            <form class="stack" method="post">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="action" value="save">
+                <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
+                <div class="hq-form-grid">
+                    <label>Nome
+                        <input name="name" required maxlength="160" value="<?php echo e((string) ($edit['name'] ?? '')); ?>" placeholder="Es. Sede Milano">
+                    </label>
+                    <label>Codice
+                        <input name="code" maxlength="32" value="<?php echo e((string) ($edit['code'] ?? '')); ?>" placeholder="Opzionale, es. MI">
+                    </label>
+                    <label>Indirizzo
+                        <input name="address" maxlength="255" value="<?php echo e((string) ($edit['address'] ?? '')); ?>" placeholder="Opzionale">
+                    </label>
+                    <label>Stato
+                        <select name="status">
+                            <option value="active" <?php echo (($edit['status'] ?? 'active') === 'active') ? 'selected' : ''; ?>>Attiva</option>
+                            <option value="inactive" <?php echo (($edit['status'] ?? '') === 'inactive') ? 'selected' : ''; ?>>Non attiva</option>
+                        </select>
+                    </label>
+                </div>
+                <label class="choice">
+                    <input type="checkbox" name="is_hq" value="1" <?php echo !empty($edit['is_hq']) ? 'checked' : ''; ?>>
+                    <span>Sede principale (HQ)</span>
+                </label>
+                <div class="btn-row">
+                    <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva modifiche' : 'Crea sede'; ?></button>
+                    <?php if ($edit): ?>
+                        <a class="btn" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Annulla</a>
+                    <?php else: ?>
+                        <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
+                    <?php endif; ?>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 <?php accLayoutEnd(); ?>

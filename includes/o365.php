@@ -8,26 +8,26 @@ declare(strict_types=1);
  */
 
 /** @return array{tenant_id:string,client_id:string,client_secret:string,mail_from:string,enabled:bool,last_ok_at:string,last_error:string,configured:bool} */
-function hqO365Config(PDO $pdo): array
+function hqO365Config(PDO $pdo, ?int $companyId = null): array
 {
-    $tenant = trim(accSetting($pdo, 'o365_tenant_id', ''));
-    $client = trim(accSetting($pdo, 'o365_client_id', ''));
-    $secret = trim(accSetting($pdo, 'o365_client_secret', ''));
-    $from = trim(accSetting($pdo, 'o365_mail_from', ''));
-    $enabled = accSetting($pdo, 'o365_enabled', '0') === '1';
+    $tenant = trim(hqMailGetSetting($pdo, 'o365_tenant_id', '', $companyId));
+    $client = trim(hqMailGetSetting($pdo, 'o365_client_id', '', $companyId));
+    $secret = trim(hqMailGetSetting($pdo, 'o365_client_secret', '', $companyId));
+    $from = trim(hqMailGetSetting($pdo, 'o365_mail_from', '', $companyId));
+    $enabled = hqMailGetSetting($pdo, 'o365_enabled', '0', $companyId) === '1';
     return [
         'tenant_id' => $tenant,
         'client_id' => $client,
         'client_secret' => $secret,
         'mail_from' => $from,
         'enabled' => $enabled,
-        'last_ok_at' => trim(accSetting($pdo, 'o365_last_ok_at', '')),
-        'last_error' => trim(accSetting($pdo, 'o365_last_error', '')),
+        'last_ok_at' => trim(hqMailGetSetting($pdo, 'o365_last_ok_at', '', $companyId)),
+        'last_error' => trim(hqMailGetSetting($pdo, 'o365_last_error', '', $companyId)),
         'configured' => $tenant !== '' && $client !== '' && $secret !== '' && $from !== '',
     ];
 }
 
-function hqO365Save(PDO $pdo, array $in, bool $keepSecretIfBlank = true): void
+function hqO365Save(PDO $pdo, array $in, bool $keepSecretIfBlank = true, ?int $companyId = null): void
 {
     $tenant = trim((string) ($in['tenant_id'] ?? ''));
     $client = trim((string) ($in['client_id'] ?? ''));
@@ -35,13 +35,13 @@ function hqO365Save(PDO $pdo, array $in, bool $keepSecretIfBlank = true): void
     $from = strtolower(trim((string) ($in['mail_from'] ?? '')));
     $enabled = !empty($in['enabled']) ? '1' : '0';
 
-    accSetSetting($pdo, 'o365_tenant_id', $tenant);
-    accSetSetting($pdo, 'o365_client_id', $client);
+    hqMailSetSetting($pdo, 'o365_tenant_id', $tenant, $companyId);
+    hqMailSetSetting($pdo, 'o365_client_id', $client, $companyId);
     if ($secret !== '' || !$keepSecretIfBlank) {
-        accSetSetting($pdo, 'o365_client_secret', $secret);
+        hqMailSetSetting($pdo, 'o365_client_secret', $secret, $companyId);
     }
-    accSetSetting($pdo, 'o365_mail_from', $from);
-    accSetSetting($pdo, 'o365_enabled', $enabled);
+    hqMailSetSetting($pdo, 'o365_mail_from', $from, $companyId);
+    hqMailSetSetting($pdo, 'o365_enabled', $enabled, $companyId);
 }
 
 function hqO365MaskSecret(string $secret): string
@@ -57,13 +57,15 @@ function hqO365MaskSecret(string $secret): string
  * Token app-only (client credentials). Cache in sessione/static.
  * @return array{ok:bool,token?:string,error?:string,expires_in?:int}
  */
-function hqO365Token(PDO $pdo, bool $force = false): array
+function hqO365Token(PDO $pdo, bool $force = false, ?int $companyId = null): array
 {
-    static $cache = null;
-    if (!$force && is_array($cache) && ($cache['expires_at'] ?? 0) > time() + 60) {
-        return ['ok' => true, 'token' => (string) $cache['token'], 'expires_in' => (int) ($cache['expires_at'] - time())];
+    static $cache = [];
+    $cid = hqMailScopeCompanyId($companyId);
+    $slot = $cache[$cid] ?? null;
+    if (!$force && is_array($slot) && ($slot['expires_at'] ?? 0) > time() + 60) {
+        return ['ok' => true, 'token' => (string) $slot['token'], 'expires_in' => (int) ($slot['expires_at'] - time())];
     }
-    $cfg = hqO365Config($pdo);
+    $cfg = hqO365Config($pdo, $companyId);
     if (!$cfg['configured']) {
         return ['ok' => false, 'error' => 'Compila Tenant ID, Client ID, Client secret e casella mittente.'];
     }
@@ -101,21 +103,21 @@ function hqO365Token(PDO $pdo, bool $force = false): array
         $msg = is_array($data)
             ? (string) ($data['error_description'] ?? $data['error'] ?? 'token rifiutato')
             : 'token rifiutato';
-        accSetSetting($pdo, 'o365_last_error', mb_substr($msg, 0, 500));
+        hqMailSetSetting($pdo, 'o365_last_error', mb_substr($msg, 0, 500), $companyId);
         return ['ok' => false, 'error' => $msg];
     }
     $expires = time() + max(60, (int) ($data['expires_in'] ?? 3600));
-    $cache = ['token' => (string) $data['access_token'], 'expires_at' => $expires];
-    return ['ok' => true, 'token' => (string) $data['access_token'], 'expires_in' => $expires - time()];
+    $cache[$cid] = ['token' => (string) $data['access_token'], 'expires_at' => $expires];
+    return ['ok' => true, 'token' => (string) $cache[$cid]['token'], 'expires_in' => $expires - time()];
 }
 
 /**
  * @param array<string,mixed>|null $json
  * @return array{ok:bool,code:int,data?:array,error?:string,raw?:string}
  */
-function hqO365Graph(PDO $pdo, string $method, string $path, ?array $json = null): array
+function hqO365Graph(PDO $pdo, string $method, string $path, ?array $json = null, ?int $companyId = null): array
 {
-    $tok = hqO365Token($pdo);
+    $tok = hqO365Token($pdo, false, $companyId);
     if (!$tok['ok']) {
         return ['ok' => false, 'code' => 0, 'error' => (string) ($tok['error'] ?? 'token')];
     }
@@ -159,32 +161,32 @@ function hqO365Graph(PDO $pdo, string $method, string $path, ?array $json = null
 }
 
 /** Verifica token + lettura casella mittente. */
-function hqO365TestConnection(PDO $pdo): array
+function hqO365TestConnection(PDO $pdo, ?int $companyId = null): array
 {
-    $cfg = hqO365Config($pdo);
+    $cfg = hqO365Config($pdo, $companyId);
     if (!$cfg['configured']) {
         return ['ok' => false, 'error' => 'Configurazione incompleta.'];
     }
     // Temporaneamente forza enabled per il test se i campi ci sono
     $was = $cfg['enabled'];
     if (!$was) {
-        accSetSetting($pdo, 'o365_enabled', '1');
+        hqMailSetSetting($pdo, 'o365_enabled', '1', $companyId);
     }
-    $tok = hqO365Token($pdo, true);
+    $tok = hqO365Token($pdo, true, $companyId);
     if (!$tok['ok']) {
         if (!$was) {
-            accSetSetting($pdo, 'o365_enabled', '0');
+            hqMailSetSetting($pdo, 'o365_enabled', '0', $companyId);
         }
-        accSetSetting($pdo, 'o365_last_error', (string) ($tok['error'] ?? ''));
+        hqMailSetSetting($pdo, 'o365_last_error', (string) ($tok['error'] ?? ''), $companyId);
         return $tok;
     }
     $mailbox = rawurlencode($cfg['mail_from']);
-    $res = hqO365Graph($pdo, 'GET', 'users/' . $mailbox . '?$select=id,displayName,mail,userPrincipalName');
+    $res = hqO365Graph($pdo, 'GET', 'users/' . $mailbox . '?$select=id,displayName,mail,userPrincipalName', null, $companyId);
     if (!$was) {
-        accSetSetting($pdo, 'o365_enabled', '0');
+        hqMailSetSetting($pdo, 'o365_enabled', '0', $companyId);
     }
     if (!$res['ok']) {
-        accSetSetting($pdo, 'o365_last_error', (string) ($res['error'] ?? ''));
+        hqMailSetSetting($pdo, 'o365_last_error', (string) ($res['error'] ?? ''), $companyId);
         return [
             'ok' => false,
             'error' => 'Token OK, ma la casella mittente non è leggibile: ' . ($res['error'] ?? '')
@@ -192,8 +194,8 @@ function hqO365TestConnection(PDO $pdo): array
         ];
     }
     $now = date('Y-m-d H:i:s');
-    accSetSetting($pdo, 'o365_last_ok_at', $now);
-    accSetSetting($pdo, 'o365_last_error', '');
+    hqMailSetSetting($pdo, 'o365_last_ok_at', $now, $companyId);
+    hqMailSetSetting($pdo, 'o365_last_error', '', $companyId);
     $dn = (string) (($res['data']['displayName'] ?? '') ?: ($res['data']['mail'] ?? $cfg['mail_from']));
     return ['ok' => true, 'display_name' => $dn, 'tested_at' => $now];
 }
@@ -203,9 +205,9 @@ function hqO365TestConnection(PDO $pdo): array
  * @param list<array{path:string,name:string,mime:string}> $attachments
  * @return array{ok:bool,error?:string}
  */
-function hqO365SendMail(PDO $pdo, string $to, string $subject, string $text, string $html = '', array $attachments = []): array
+function hqO365SendMail(PDO $pdo, string $to, string $subject, string $text, string $html = '', array $attachments = [], ?int $companyId = null): array
 {
-    $cfg = hqO365Config($pdo);
+    $cfg = hqO365Config($pdo, $companyId);
     if (!$cfg['enabled'] || !$cfg['configured']) {
         return ['ok' => false, 'error' => 'Office 365 non attivo'];
     }
@@ -260,7 +262,7 @@ function hqO365SendMail(PDO $pdo, string $to, string $subject, string $text, str
         }
     }
     $mailbox = rawurlencode($cfg['mail_from']);
-    $res = hqO365Graph($pdo, 'POST', 'users/' . $mailbox . '/sendMail', $message);
+    $res = hqO365Graph($pdo, 'POST', 'users/' . $mailbox . '/sendMail', $message, $companyId);
     if (!$res['ok']) {
         return ['ok' => false, 'error' => (string) ($res['error'] ?? 'Invio Graph fallito')];
     }
@@ -386,7 +388,7 @@ function hqO365CreateRoomCalendarEvent(PDO $pdo, string $roomEmail, array $event
     $res = hqO365Graph($pdo, 'POST', 'users/' . $mailbox . '/calendar/events', $payload);
     if (!$res['ok']) {
         $msg = (string) ($res['error'] ?? 'Creazione evento Graph fallita');
-        accSetSetting($pdo, 'o365_last_error', mb_substr('Calendar: ' . $msg, 0, 500));
+        hqMailSetSetting($pdo, 'o365_last_error', mb_substr('Calendar: ' . $msg, 0, 500));
         return ['ok' => false, 'error' => $msg];
     }
     $id = trim((string) (($res['data']['id'] ?? '') ?: ''));
@@ -416,7 +418,7 @@ function hqO365DeleteRoomCalendarEvent(PDO $pdo, string $roomEmail, string $even
     $res = hqO365Graph($pdo, 'DELETE', 'users/' . $mailbox . '/events/' . $eid);
     if (!$res['ok'] && (int) ($res['code'] ?? 0) !== 404) {
         $msg = (string) ($res['error'] ?? 'Eliminazione evento Graph fallita');
-        accSetSetting($pdo, 'o365_last_error', mb_substr('Calendar delete: ' . $msg, 0, 500));
+        hqMailSetSetting($pdo, 'o365_last_error', mb_substr('Calendar delete: ' . $msg, 0, 500));
         return ['ok' => false, 'error' => $msg];
     }
     return ['ok' => true];

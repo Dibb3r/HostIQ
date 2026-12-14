@@ -130,74 +130,24 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
     <p class="note" role="status"><?php echo e($overageBanner); ?></p>
 <?php endif; ?>
 <section class="hq-panel">
-    <header class="hq-panel-head">
-        <div>
-            <h2><?php echo $edit ? 'Modifica persona' : 'Nuova persona'; ?></h2>
-            <p>Dipendenti, fornitori, clienti e ospiti dell’azienda attiva.</p>
-            <?php if ($edit && (($edit['status'] ?? 'active') === 'blocked')): ?>
-                <p class="note">Questa anagrafica è bloccata per superamento piano: non può fare check-in/badge finché non si regolarizza.</p>
-            <?php endif; ?>
-        </div>
-    </header>
-    <form class="stack" method="post">
-        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-        <input type="hidden" name="action" value="save">
-        <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
-        <div class="hq-form-grid">
-            <label>Nome completo
-                <input name="full_name" required maxlength="160" value="<?php echo e((string) ($edit['full_name'] ?? '')); ?>">
-            </label>
-            <label>Tipologia
-                <select name="category">
-                    <?php foreach (['employee','supplier','client','consultant','visitor'] as $c): ?>
-                        <option value="<?php echo $c; ?>" <?php echo (($edit['category'] ?? 'employee') === $c) ? 'selected' : ''; ?>>
-                            <?php echo e(hqPersonCategoryLabel($c)); ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <label>Azienda / ente
-                <input name="company" maxlength="160" value="<?php echo e((string) ($edit['company'] ?? '')); ?>" placeholder="Opzionale">
-            </label>
-            <label>Email
-                <input name="email" type="email" maxlength="190" value="<?php echo e((string) ($edit['email'] ?? '')); ?>">
-            </label>
-            <label>Telefono
-                <input name="phone" maxlength="60" value="<?php echo e((string) ($edit['phone'] ?? '')); ?>">
-            </label>
-        </div>
-        <div class="btn-row">
-            <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva' : 'Aggiungi'; ?></button>
-            <?php if ($edit): ?><a class="btn" href="<?php echo e(accAppUrl('admin/people.php')); ?>">Annulla</a><?php endif; ?>
-        </div>
-    </form>
-    <?php if ($edit && (int) ($edit['id'] ?? 0) > 0): ?>
-        <form class="stack" method="post" style="margin-top:12px" onsubmit="return confirm('Anonimizzare questa anagrafica e le visite chiuse collegate?');">
-            <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-            <input type="hidden" name="action" value="anonymize">
-            <input type="hidden" name="id" value="<?php echo (int) $edit['id']; ?>">
-            <p class="hint">Su richiesta dell’interessato: rimuove nome/contatti dall’anagrafica e anonimizza le visite già chiuse.</p>
-            <button class="btn btn-danger" type="submit">Anonimizza persona</button>
-        </form>
-    <?php endif; ?>
-</section>
-
-<section class="hq-panel">
-    <header class="hq-panel-head">
+    <header class="hq-panel-head hq-toolbar">
         <div>
             <h2>Elenco</h2>
-            <p><?php echo count($people); ?> record</p>
+            <p>Dipendenti, fornitori, clienti e ospiti dell’azienda attiva. <?php echo count($people); ?> record</p>
         </div>
-        <form class="filters" method="get">
-            <label>Filtro
-                <select name="cat" onchange="this.form.submit()">
-                    <option value="">Tutti</option>
-                    <?php foreach (['employee','supplier','client','consultant','visitor'] as $c): ?>
-                        <option value="<?php echo $c; ?>" <?php echo $filter === $c ? 'selected' : ''; ?>><?php echo e(hqPersonCategoryLabel($c)); ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-        </form>
+        <div class="btn-row">
+            <form class="filters" method="get">
+                <label>Filtro
+                    <select name="cat" onchange="this.form.submit()">
+                        <option value="">Tutti</option>
+                        <?php foreach (['employee','supplier','client','consultant','visitor'] as $c): ?>
+                            <option value="<?php echo $c; ?>" <?php echo $filter === $c ? 'selected' : ''; ?>><?php echo e(hqPersonCategoryLabel($c)); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+            </form>
+            <a class="btn btn-primary" href="<?php echo e(accAppUrl('admin/people.php?new=1')); ?>">Nuovo</a>
+        </div>
     </header>
     <?php if (!$people): ?>
         <p class="note">Nessuna anagrafica.</p>
@@ -231,4 +181,66 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
         </div>
     <?php endif; ?>
 </section>
+
+<div class="hq-glass-overlay" id="person-form" hidden data-hq-dialog<?php echo $edit ? ' data-hq-dialog-open-on-load' : ''; ?>>
+    <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="person-form-title">
+        <header class="hq-glass-head" data-hq-dialog-drag>
+            <div>
+                <h2 id="person-form-title"><?php echo $edit ? 'Modifica persona' : 'Nuova persona'; ?></h2>
+                <p class="hq-muted">Dipendenti, fornitori, clienti e ospiti dell’azienda attiva.</p>
+            </div>
+            <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
+        </header>
+        <div class="hq-glass-body">
+            <?php if ($edit && (($edit['status'] ?? 'active') === 'blocked')): ?>
+                <p class="note">Questa anagrafica è bloccata per superamento piano: non può fare check-in/badge finché non si regolarizza.</p>
+            <?php endif; ?>
+            <form class="stack" method="post">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="action" value="save">
+                <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
+                <div class="hq-form-grid">
+                    <label>Nome completo
+                        <input name="full_name" required maxlength="160" value="<?php echo e((string) ($edit['full_name'] ?? '')); ?>">
+                    </label>
+                    <label>Tipologia
+                        <select name="category">
+                            <?php foreach (['employee','supplier','client','consultant','visitor'] as $c): ?>
+                                <option value="<?php echo $c; ?>" <?php echo (($edit['category'] ?? 'employee') === $c) ? 'selected' : ''; ?>>
+                                    <?php echo e(hqPersonCategoryLabel($c)); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label>Azienda / ente
+                        <input name="company" maxlength="160" value="<?php echo e((string) ($edit['company'] ?? '')); ?>" placeholder="Opzionale">
+                    </label>
+                    <label>Email
+                        <input name="email" type="email" maxlength="190" value="<?php echo e((string) ($edit['email'] ?? '')); ?>">
+                    </label>
+                    <label>Telefono
+                        <input name="phone" maxlength="60" value="<?php echo e((string) ($edit['phone'] ?? '')); ?>">
+                    </label>
+                </div>
+                <div class="btn-row">
+                    <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva' : 'Aggiungi'; ?></button>
+                    <?php if ($edit): ?>
+                        <a class="btn" href="<?php echo e(accAppUrl('admin/people.php' . ($filter !== '' ? '?cat=' . rawurlencode($filter) : ''))); ?>">Annulla</a>
+                    <?php else: ?>
+                        <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
+                    <?php endif; ?>
+                </div>
+            </form>
+            <?php if ($edit && (int) ($edit['id'] ?? 0) > 0): ?>
+                <form class="stack" method="post" style="margin-top:12px" onsubmit="return confirm('Anonimizzare questa anagrafica e le visite chiuse collegate?');">
+                    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                    <input type="hidden" name="action" value="anonymize">
+                    <input type="hidden" name="id" value="<?php echo (int) $edit['id']; ?>">
+                    <p class="hint">Su richiesta dell’interessato: rimuove nome/contatti dall’anagrafica e anonimizza le visite già chiuse.</p>
+                    <button class="btn btn-danger" type="submit">Anonimizza persona</button>
+                </form>
+            <?php endif; ?>
+        </div>
+    </div>
+</div>
 <?php accLayoutEnd(); ?>

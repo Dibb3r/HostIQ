@@ -77,39 +77,12 @@ accLayoutStart('Console partner', 'partner/index.php');
 </section>
 
 <section class="hq-panel">
-    <header class="hq-panel-head">
-        <div>
-            <h2>Nuovo cliente</h2>
-            <p>Crea un tenant sotto il tuo canale. Poi apri l’ambiente per sedi, ingressi e brand.</p>
-        </div>
-    </header>
-    <form class="stack" method="post">
-        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-        <input type="hidden" name="action" value="create_company">
-        <div class="hq-form-grid">
-            <label>Nome azienda
-                <input name="name" required maxlength="160" placeholder="Es. Cliente SpA">
-            </label>
-            <label>Slug (opzionale)
-                <input name="slug" maxlength="64" spellcheck="false" placeholder="auto">
-            </label>
-            <label>Piano listino
-                <select name="plan_id">
-                    <option value="0">Default</option>
-                    <?php foreach ($plans as $p): ?>
-                        <option value="<?php echo (int) $p['id']; ?>"><?php echo e((string) $p['name']); ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-        </div>
-        <button class="btn btn-primary" type="submit">Crea e apri onboarding</button>
-    </form>
-</section>
-
-<section class="hq-panel">
-    <header class="hq-panel-head">
+    <header class="hq-panel-head hq-toolbar">
         <div><h2>I tuoi clienti</h2></div>
-        <a class="btn" href="<?php echo e(accAppUrl('legal/index.php')); ?>">Informative (bozza)</a>
+        <div class="btn-row">
+            <a class="btn" href="<?php echo e(accAppUrl('legal/index.php')); ?>">Informative (bozza)</a>
+            <a class="btn btn-primary" href="<?php echo e(accAppUrl('partner/index.php?new=1')); ?>">Nuovo</a>
+        </div>
     </header>
     <?php if (!$companies): ?>
         <p class="note">Nessun cliente ancora.</p>
@@ -144,6 +117,44 @@ accLayoutStart('Console partner', 'partner/index.php');
         <p class="hint">* Preventivi hardware: apri prima l’ambiente cliente, poi «Preventivi hardware» in console.</p>
     <?php endif; ?>
 </section>
+
+<div class="hq-glass-overlay" id="cliente-form" hidden data-hq-dialog>
+    <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="cliente-form-title">
+        <header class="hq-glass-head" data-hq-dialog-drag>
+            <div>
+                <h2 id="cliente-form-title">Nuovo cliente</h2>
+                <p class="hq-muted">Crea un tenant sotto il tuo canale. Poi apri l’ambiente per sedi, ingressi e brand.</p>
+            </div>
+            <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
+        </header>
+        <div class="hq-glass-body">
+            <form class="stack" method="post">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="action" value="create_company">
+                <div class="hq-form-grid">
+                    <label>Nome azienda
+                        <input name="name" required maxlength="160" placeholder="Es. Cliente SpA">
+                    </label>
+                    <label>Slug (opzionale)
+                        <input name="slug" maxlength="64" spellcheck="false" placeholder="auto">
+                    </label>
+                    <label>Piano listino
+                        <select name="plan_id">
+                            <option value="0">Default</option>
+                            <?php foreach ($plans as $p): ?>
+                                <option value="<?php echo (int) $p['id']; ?>"><?php echo e((string) $p['name']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                </div>
+                <div class="btn-row">
+                    <button class="btn btn-primary" type="submit">Crea e apri onboarding</button>
+                    <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 
 <section class="hq-panel">
     <header class="hq-panel-head"><div><h2>I tuoi dati in informative</h2></div></header>

@@ -13,19 +13,19 @@ declare(strict_types=1);
  *   last_ok_at:string,last_error:string,configured:bool
  * }
  */
-function hqGoogleMailConfig(PDO $pdo): array
+function hqGoogleMailConfig(PDO $pdo, ?int $companyId = null): array
 {
-    $email = trim(accSetting($pdo, 'google_mail_client_email', ''));
-    $key = trim(accSetting($pdo, 'google_mail_private_key', ''));
-    $from = trim(accSetting($pdo, 'google_mail_from', ''));
-    $enabled = accSetting($pdo, 'google_mail_enabled', '0') === '1';
+    $email = trim(hqMailGetSetting($pdo, 'google_mail_client_email', '', $companyId));
+    $key = trim(hqMailGetSetting($pdo, 'google_mail_private_key', '', $companyId));
+    $from = trim(hqMailGetSetting($pdo, 'google_mail_from', '', $companyId));
+    $enabled = hqMailGetSetting($pdo, 'google_mail_enabled', '0', $companyId) === '1';
     return [
         'client_email' => $email,
         'private_key' => $key,
         'mail_from' => $from,
         'enabled' => $enabled,
-        'last_ok_at' => trim(accSetting($pdo, 'google_mail_last_ok_at', '')),
-        'last_error' => trim(accSetting($pdo, 'google_mail_last_error', '')),
+        'last_ok_at' => trim(hqMailGetSetting($pdo, 'google_mail_last_ok_at', '', $companyId)),
+        'last_error' => trim(hqMailGetSetting($pdo, 'google_mail_last_error', '', $companyId)),
         'configured' => $email !== '' && $key !== '' && $from !== '',
     ];
 }
@@ -35,7 +35,7 @@ function hqGoogleMailConfig(PDO $pdo): array
  *
  * @param array{client_email?:string,private_key?:string,service_json?:string,mail_from?:string,enabled?:bool|int|string} $in
  */
-function hqGoogleMailSave(PDO $pdo, array $in, bool $keepKeyIfBlank = true): void
+function hqGoogleMailSave(PDO $pdo, array $in, bool $keepKeyIfBlank = true, ?int $companyId = null): void
 {
     $jsonRaw = trim((string) ($in['service_json'] ?? ''));
     $clientEmail = trim((string) ($in['client_email'] ?? ''));
@@ -60,13 +60,13 @@ function hqGoogleMailSave(PDO $pdo, array $in, bool $keepKeyIfBlank = true): voi
         $privateKey = str_replace('\\n', "\n", $privateKey);
     }
 
-    accSetSetting($pdo, 'google_mail_client_email', $clientEmail);
+    hqMailSetSetting($pdo, 'google_mail_client_email', $clientEmail, $companyId);
     if ($privateKey !== '' || !$keepKeyIfBlank) {
-        accSetSetting($pdo, 'google_mail_private_key', $privateKey);
+        hqMailSetSetting($pdo, 'google_mail_private_key', $privateKey, $companyId);
     }
-    accSetSetting($pdo, 'google_mail_from', $from);
+    hqMailSetSetting($pdo, 'google_mail_from', $from, $companyId);
     if (!empty($in['enabled'])) {
-        accSetSetting($pdo, 'google_mail_enabled', '1');
+        hqMailSetSetting($pdo, 'google_mail_enabled', '1', $companyId);
     }
 }
 
@@ -90,13 +90,15 @@ function hqGoogleBase64Url(string $data): string
 /**
  * @return array{ok:bool,token?:string,error?:string,expires_in?:int}
  */
-function hqGoogleMailToken(PDO $pdo, bool $force = false): array
+function hqGoogleMailToken(PDO $pdo, bool $force = false, ?int $companyId = null): array
 {
-    static $cache = null;
-    if (!$force && is_array($cache) && ($cache['expires_at'] ?? 0) > time() + 60) {
-        return ['ok' => true, 'token' => (string) $cache['token'], 'expires_in' => (int) ($cache['expires_at'] - time())];
+    static $cache = [];
+    $cid = hqMailScopeCompanyId($companyId);
+    $slot = $cache[$cid] ?? null;
+    if (!$force && is_array($slot) && ($slot['expires_at'] ?? 0) > time() + 60) {
+        return ['ok' => true, 'token' => (string) $slot['token'], 'expires_in' => (int) ($slot['expires_at'] - time())];
     }
-    $cfg = hqGoogleMailConfig($pdo);
+    $cfg = hqGoogleMailConfig($pdo, $companyId);
     if (!$cfg['configured']) {
         return ['ok' => false, 'error' => 'Compila service account (client email + private key) e casella mittente.'];
     }
@@ -151,20 +153,20 @@ function hqGoogleMailToken(PDO $pdo, bool $force = false): array
         $msg = is_array($data)
             ? (string) ($data['error_description'] ?? $data['error'] ?? 'token rifiutato')
             : 'token rifiutato';
-        accSetSetting($pdo, 'google_mail_last_error', mb_substr($msg, 0, 500));
+        hqMailSetSetting($pdo, 'google_mail_last_error', mb_substr($msg, 0, 500), $companyId);
         return ['ok' => false, 'error' => $msg];
     }
     $expires = time() + max(60, (int) ($data['expires_in'] ?? 3600));
-    $cache = ['token' => (string) $data['access_token'], 'expires_at' => $expires];
+    $cache[$cid] = ['token' => (string) $data['access_token'], 'expires_at' => $expires];
     return ['ok' => true, 'token' => (string) $data['access_token'], 'expires_in' => $expires - time()];
 }
 
 /**
  * @return array{ok:bool,code:int,data?:array,error?:string,raw?:string}
  */
-function hqGoogleMailApi(PDO $pdo, string $method, string $path, ?array $json = null): array
+function hqGoogleMailApi(PDO $pdo, string $method, string $path, ?array $json = null, ?int $companyId = null): array
 {
-    $tok = hqGoogleMailToken($pdo);
+    $tok = hqGoogleMailToken($pdo, false, $companyId);
     if (!$tok['ok']) {
         return ['ok' => false, 'code' => 0, 'error' => (string) ($tok['error'] ?? 'token')];
     }
@@ -210,30 +212,30 @@ function hqGoogleMailApi(PDO $pdo, string $method, string $path, ?array $json = 
 }
 
 /** @return array{ok:bool,error?:string,display_name?:string,tested_at?:string} */
-function hqGoogleMailTestConnection(PDO $pdo): array
+function hqGoogleMailTestConnection(PDO $pdo, ?int $companyId = null): array
 {
-    $cfg = hqGoogleMailConfig($pdo);
+    $cfg = hqGoogleMailConfig($pdo, $companyId);
     if (!$cfg['configured']) {
         return ['ok' => false, 'error' => 'Configurazione incompleta.'];
     }
     $was = $cfg['enabled'];
     if (!$was) {
-        accSetSetting($pdo, 'google_mail_enabled', '1');
+        hqMailSetSetting($pdo, 'google_mail_enabled', '1', $companyId);
     }
-    $tok = hqGoogleMailToken($pdo, true);
+    $tok = hqGoogleMailToken($pdo, true, $companyId);
     if (!$tok['ok']) {
         if (!$was) {
-            accSetSetting($pdo, 'google_mail_enabled', '0');
+            hqMailSetSetting($pdo, 'google_mail_enabled', '0', $companyId);
         }
-        accSetSetting($pdo, 'google_mail_last_error', (string) ($tok['error'] ?? ''));
+        hqMailSetSetting($pdo, 'google_mail_last_error', (string) ($tok['error'] ?? ''), $companyId);
         return $tok;
     }
-    $res = hqGoogleMailApi($pdo, 'GET', 'users/me/profile');
+    $res = hqGoogleMailApi($pdo, 'GET', 'users/me/profile', null, $companyId);
     if (!$was) {
-        accSetSetting($pdo, 'google_mail_enabled', '0');
+        hqMailSetSetting($pdo, 'google_mail_enabled', '0', $companyId);
     }
     if (!$res['ok']) {
-        accSetSetting($pdo, 'google_mail_last_error', (string) ($res['error'] ?? ''));
+        hqMailSetSetting($pdo, 'google_mail_last_error', (string) ($res['error'] ?? ''), $companyId);
         return [
             'ok' => false,
             'error' => 'Token OK, ma il profilo casella non è leggibile: ' . ($res['error'] ?? '')
@@ -241,8 +243,8 @@ function hqGoogleMailTestConnection(PDO $pdo): array
         ];
     }
     $now = date('Y-m-d H:i:s');
-    accSetSetting($pdo, 'google_mail_last_ok_at', $now);
-    accSetSetting($pdo, 'google_mail_last_error', '');
+    hqMailSetSetting($pdo, 'google_mail_last_ok_at', $now, $companyId);
+    hqMailSetSetting($pdo, 'google_mail_last_error', '', $companyId);
     $dn = (string) (($res['data']['emailAddress'] ?? '') ?: $cfg['mail_from']);
     return ['ok' => true, 'display_name' => $dn, 'tested_at' => $now];
 }
@@ -257,9 +259,10 @@ function hqGoogleSendMail(
     string $subject,
     string $text,
     string $html = '',
-    array $attachments = []
+    array $attachments = [],
+    ?int $companyId = null
 ): array {
-    $cfg = hqGoogleMailConfig($pdo);
+    $cfg = hqGoogleMailConfig($pdo, $companyId);
     if (!$cfg['enabled'] || !$cfg['configured']) {
         return ['ok' => false, 'error' => 'Google Workspace non attivo'];
     }
@@ -319,7 +322,7 @@ function hqGoogleSendMail(
     $raw = implode("\r\n", $headers) . "\r\n\r\n" . $body;
     $res = hqGoogleMailApi($pdo, 'POST', 'users/me/messages/send', [
         'raw' => hqGoogleBase64Url($raw),
-    ]);
+    ], $companyId);
     if (!$res['ok']) {
         return ['ok' => false, 'error' => (string) ($res['error'] ?? 'Invio Gmail fallito')];
     }

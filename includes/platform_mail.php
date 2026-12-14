@@ -5,6 +5,7 @@ declare(strict_types=1);
 /**
  * Posta operativa Core-One (platform): dove arrivano le notifiche SaaS
  * e (opzionale) SMTP usato per inviarle.
+ * Scope company_id = 0 (settings globali), mai confuso con Autenticazione aziendale del tenant.
  */
 
 function hqPlatformNotifyEmail(PDO $pdo): string
@@ -74,10 +75,10 @@ function hqPlatformNotify(
         ? accMailBrandedHtml($htmlTitle, $htmlBody)
         : '<html><body>' . $htmlBody . '</body></html>';
 
-    if (function_exists('accSendMailRich')) {
+    if (function_exists('hqMailSend') && function_exists('hqMailIsReady') && hqMailIsReady($pdo, 0)) {
+        $res = hqMailSend($pdo, $to, $subject, $text, $html, [], 'platform_notify', 0);
+    } elseif (function_exists('accSendMailRich')) {
         $res = accSendMailRich($to, $subject, $text, $html);
-    } elseif (function_exists('hqMailSend') && function_exists('hqMailIsReady') && hqMailIsReady($pdo)) {
-        $res = hqMailSend($pdo, $to, $subject, $text, $html);
     } else {
         return ['ok' => false, 'error' => 'Nessun canale di invio attivo: configura SMTP in Platform → Posta Core-One.'];
     }
@@ -98,11 +99,8 @@ function hqPlatformNotifySendTest(PDO $pdo): array
     if ($to === '') {
         return ['ok' => false, 'error' => 'Salva prima l’email notifiche.'];
     }
-    if (function_exists('hqMailIsReady') && !hqMailIsReady($pdo)) {
-        $msg = function_exists('hqMailNotReadyMessage')
-            ? hqMailNotReadyMessage($pdo)
-            : 'Provider posta non attivo.';
-        return ['ok' => false, 'error' => $msg];
+    if (function_exists('hqMailIsReady') && !hqMailIsReady($pdo, 0)) {
+        return ['ok' => false, 'error' => 'SMTP Core-One non pronto: verifica e attiva in Platform → Posta Core-One.'];
     }
     $when = date('d/m/Y H:i');
     return hqPlatformNotify(

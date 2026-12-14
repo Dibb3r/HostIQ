@@ -5,10 +5,11 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/db_connect.php';
 hqRequirePlatform();
 
+$platformMailScope = 0; // Posta Core-One = settings globali, mai del tenant
 $notifyEmail = hqPlatformNotifyEmail($pdo);
 $notifyName = hqPlatformNotifyName($pdo);
-$smtp = hqSmtpMailConfig($pdo);
-$status = hqMailProviderStatus($pdo);
+$smtp = hqSmtpMailConfig($pdo, $platformMailScope);
+$status = hqMailProviderStatus($pdo, $platformMailScope);
 $product = accProductName();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
@@ -48,24 +49,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'mail_from' => $_POST['mail_from'] ?? '',
                 'mail_from_name' => $_POST['mail_from_name'] ?? '',
                 'enabled' => true,
-            ], true);
+            ], true, $platformMailScope);
             if ($action === 'test_smtp') {
-                $test = hqSmtpMailTestConnection($pdo);
+                $test = hqSmtpMailTestConnection($pdo, $platformMailScope);
                 if (empty($test['ok'])) {
                     throw new InvalidArgumentException((string) ($test['error'] ?? 'Verifica SMTP fallita.'));
                 }
-                accSetSetting($pdo, 'smtp_mail_last_ok_at', date('Y-m-d H:i:s'));
-                accSetSetting($pdo, 'smtp_mail_last_error', '');
+                hqMailSetSetting($pdo, 'smtp_mail_last_ok_at', date('Y-m-d H:i:s'), $platformMailScope);
+                hqMailSetSetting($pdo, 'smtp_mail_last_error', '', $platformMailScope);
                 accFlash('SMTP verificato.');
             } elseif ($action === 'activate_smtp') {
-                $test = hqSmtpMailTestConnection($pdo);
+                $test = hqSmtpMailTestConnection($pdo, $platformMailScope);
                 if (empty($test['ok'])) {
                     throw new InvalidArgumentException((string) ($test['error'] ?? 'Attiva solo dopo verifica OK.'));
                 }
-                hqMailActivateProvider($pdo, 'smtp');
-                accFlash('Provider SMTP attivo per tutta l’installazione HostIQ.');
+                hqMailActivateProvider($pdo, 'smtp', $platformMailScope);
+                accFlash('SMTP Core-One attivo per le notifiche di piattaforma.');
             } else {
-                accFlash('Parametri SMTP salvati.');
+                accFlash('Parametri SMTP Core-One salvati.');
             }
         }
     } catch (Throwable $e) {
@@ -76,8 +77,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 
 $notifyEmail = hqPlatformNotifyEmail($pdo);
 $notifyName = hqPlatformNotifyName($pdo);
-$smtp = hqSmtpMailConfig($pdo);
-$status = hqMailProviderStatus($pdo);
+$smtp = hqSmtpMailConfig($pdo, $platformMailScope);
+$status = hqMailProviderStatus($pdo, $platformMailScope);
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Posta Core-One', 'platform/mail.php');
@@ -213,7 +214,11 @@ accLayoutStart('Posta Core-One', 'platform/mail.php');
                 <li>Poi configuriamo destinatari cliente/partner (Gmail di test).</li>
             </ol>
         </div>
-        <a class="btn" href="<?php echo e(accAppUrl('platform/index.php')); ?>">Dashboard</a>
+        <div class="btn-row">
+            <a class="btn" href="<?php echo e(accAppUrl('platform/email_logs.php')); ?>">Vedi log email</a>
+            <a class="btn" href="<?php echo e(accAppUrl('platform/system_logs.php')); ?>">Log sistema</a>
+            <a class="btn" href="<?php echo e(accAppUrl('platform/index.php')); ?>">Dashboard</a>
+        </div>
     </header>
 </section>
 <?php

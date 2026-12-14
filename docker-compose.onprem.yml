@@ -1,0 +1,77 @@
+# HostIQ on-prem cliente — immagine "sealed"
+# Codice solo dentro l'image (COPY in Dockerfile). Niente bind-mount del source.
+# Lab/dev: usa docker-compose.yml (mount .:/var/www/html).
+# SaaS Core-One: docker-compose.prod.yml
+#
+#   docker compose -f docker-compose.onprem.yml up -d --build
+#   Oppure: sudo bash scripts/install-onprem.sh ...
+services:
+  app:
+    build: .
+    image: hostiq-app:onprem
+    container_name: hostiq_app
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT_MAPPING:-8090:80}"
+    volumes:
+      # Solo dati cliente persistenti — non il codice PHP
+      - hostiq_uploads:/var/www/html/uploads
+    environment:
+      - TZ=Europe/Rome
+      - DB_HOST=db
+      - DB_USER=${DB_USER:-hostiq}
+      - DB_PASSWORD=${DB_PASSWORD:?manca DB_PASSWORD nel .env}
+      - DB_NAME=${DB_NAME:-hostiq}
+      - APP_BASE_URL=${APP_BASE_URL:?manca APP_BASE_URL nel .env}
+      - APP_NAME=HostIQ
+      - APP_DEPLOY_MODE=${APP_DEPLOY_MODE:-onprem}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - hostiq_net
+
+  db:
+    image: mariadb:10.11
+    container_name: hostiq_db
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?manca DB_ROOT_PASSWORD nel .env}
+      MARIADB_DATABASE: ${DB_NAME:-hostiq}
+      MARIADB_USER: ${DB_USER:-hostiq}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?manca DB_PASSWORD nel .env}
+    ports:
+      - "${DB_PORT_MAPPING:-127.0.0.1:3310:3306}"
+    volumes:
+      - hostiq_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - hostiq_net
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: hostiq_pma
+    ports:
+      - "127.0.0.1:8091:80"
+    environment:
+      PMA_HOST: db
+      PMA_USER: root
+      PMA_PASSWORD: ${DB_ROOT_PASSWORD:?manca DB_ROOT_PASSWORD nel .env}
+    depends_on:
+      - db
+    networks:
+      - hostiq_net
+    profiles:
+      - tools
+
+networks:
+  hostiq_net:
+    name: hostiq_net
+
+volumes:
+  hostiq_db_data:
+  hostiq_uploads:

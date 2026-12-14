@@ -9,17 +9,28 @@ function hqEnsureRoomsSchema(PDO $pdo): void
     migrateHostIqRoomsSchema($pdo);
 }
 
-/** @return list<array{id:int,name:string,code:string,is_hq:bool,status?:string,address?:string}> */
-function hqLocalBranches(PDO $pdo, bool $activeOnly = true): array
+/**
+ * Sedi del tenant corrente (o di $companyId esplicito).
+ *
+ * @return list<array{id:int,name:string,code:string,is_hq:bool,status?:string,address?:string,company_id?:int}>
+ */
+function hqLocalBranches(PDO $pdo, bool $activeOnly = true, ?int $companyId = null): array
 {
     hqEnsureRoomsSchema($pdo);
-    $sql = 'SELECT id, code, name, is_hq, status, address FROM branches';
+    $cid = $companyId ?? (function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0);
+    if ($cid <= 0) {
+        return [];
+    }
+    $sql = 'SELECT id, company_id, code, name, is_hq, status, address FROM branches WHERE company_id = ?';
+    $args = [$cid];
     if ($activeOnly) {
-        $sql .= " WHERE status = 'active'";
+        $sql .= " AND status = 'active'";
     }
     $sql .= ' ORDER BY is_hq DESC, name ASC';
     try {
-        $rows = $pdo->query($sql)->fetchAll() ?: [];
+        $st = $pdo->prepare($sql);
+        $st->execute($args);
+        $rows = $st->fetchAll() ?: [];
     } catch (Throwable $e) {
         return [];
     }
@@ -27,6 +38,7 @@ function hqLocalBranches(PDO $pdo, bool $activeOnly = true): array
     foreach ($rows as $row) {
         $out[] = [
             'id' => (int) $row['id'],
+            'company_id' => (int) ($row['company_id'] ?? $cid),
             'code' => (string) ($row['code'] ?? ''),
             'name' => (string) ($row['name'] ?? ''),
             'is_hq' => !empty($row['is_hq']),
@@ -45,24 +57,36 @@ function hqSaveBranch(PDO $pdo, array $in, ?int $id = null): int
     $address = trim((string) ($in['address'] ?? ''));
     $isHq = !empty($in['is_hq']) ? 1 : 0;
     $status = (($in['status'] ?? '') === 'inactive') ? 'inactive' : 'active';
+    $companyId = (int) ($in['company_id'] ?? 0);
+    if ($companyId <= 0 && function_exists('accWorkingCompanyId')) {
+        $companyId = accWorkingCompanyId();
+    }
     if ($name === '') {
         throw new InvalidArgumentException('Nome sede obbligatorio.');
+    }
+    if ($companyId <= 0) {
+        throw new InvalidArgumentException('Azienda non selezionata per la sede.');
     }
     if ($code === '') {
         $code = preg_replace('/[^A-Z0-9]+/', '', strtoupper(substr($name, 0, 12))) ?: ('S' . time());
     }
     if ($isHq) {
-        $pdo->exec('UPDATE branches SET is_hq = 0');
+        $pdo->prepare('UPDATE branches SET is_hq = 0 WHERE company_id = ?')->execute([$companyId]);
     }
     if ($id) {
+        $st = $pdo->prepare('SELECT id FROM branches WHERE id = ? AND company_id = ? LIMIT 1');
+        $st->execute([$id, $companyId]);
+        if (!$st->fetch()) {
+            throw new InvalidArgumentException('Sede non trovata per questa azienda.');
+        }
         $pdo->prepare(
-            'UPDATE branches SET code = ?, name = ?, is_hq = ?, status = ?, address = ? WHERE id = ?'
-        )->execute([$code, $name, $isHq, $status, $address, $id]);
+            'UPDATE branches SET code = ?, name = ?, is_hq = ?, status = ?, address = ?, company_id = ? WHERE id = ? AND company_id = ?'
+        )->execute([$code, $name, $isHq, $status, $address, $companyId, $id, $companyId]);
         return $id;
     }
     $pdo->prepare(
-        'INSERT INTO branches (code, name, is_hq, status, address) VALUES (?,?,?,?,?)'
-    )->execute([$code, $name, $isHq, $status, $address]);
+        'INSERT INTO branches (company_id, code, name, is_hq, status, address) VALUES (?,?,?,?,?,?)'
+    )->execute([$companyId, $code, $name, $isHq, $status, $address]);
     return (int) $pdo->lastInsertId();
 }
 

@@ -26,6 +26,8 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 | Piani e listino | `platform/plans.php` | €/utente, antenna, badge, minimi |
 | Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti |
 | **Posta Core-One** | `platform/mail.php` | **Tua** email notifiche (`support@…`) + SMTP invio (Aruba). Non è la posta del cliente. |
+| Log email | `platform/email_logs.php` | Invii ok/errore (stile PrascoSD) |
+| Log sistema | `platform/system_logs.php` | Audit azioni (login, utenti, settings, …) |
 
 ---
 
@@ -43,7 +45,8 @@ La **ricezione** resta su Aruba/Outlook: HostIQ non ha inbox.
 
 ## 3. Ciclo di vita tenant (vendita diretta)
 
-1. **Crea tenant** (nome, slug, piano, utenti fatturati, anagrafica fiscale se già nota).  
+1. **Crea tenant** (nome, slug, piano). **Utenti fatturati** e **Max utenti** partono dagli utenti del piano (es. Piano base → 20); alzali solo se ne comprano di più.  
+   Billing: `trialing` = prova, `ok` = in regola, `past_due` = ritardo pagamento, `canceled` = disdetto.  
 2. **Partner di canale** = «Vendita diretta Core-One» (vuoto).  
 3. Crea o assegna un `company_admin` (Platform → Utenti oppure dopo Aver aperto l’ambiente → Console).  
 4. **Apri ambiente cliente** → completa onboarding (brand, sede, ingresso, posta).  

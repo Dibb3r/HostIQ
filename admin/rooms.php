@@ -42,62 +42,6 @@ if ($o365['enabled'] && $o365['configured'] && isset($_GET['sync_o365'])) {
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Sale riunioni', 'admin/rooms.php');
 ?>
-<section class="hq-panel">
-    <header class="hq-panel-head">
-        <div>
-            <h2><?php echo $edit ? 'Modifica sala' : 'Nuova sala'; ?></h2>
-            <p>Collega l’email della resource mailbox Office 365 se la sala esiste già in Microsoft 365.</p>
-        </div>
-        <div class="btn-row">
-            <a class="btn" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Sedi</a>
-            <a class="btn" href="<?php echo e(accAppUrl('rooms/index.php')); ?>">Prenotazioni</a>
-        </div>
-    </header>
-
-    <?php if (!$branches): ?>
-        <p class="banner is-err">Crea almeno una sede prima di aggiungere sale. <a href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Vai alle sedi</a></p>
-    <?php else: ?>
-    <form class="stack" method="post">
-        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-        <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
-        <div class="hq-form-grid">
-            <label>Sede
-                <select name="branch_id" required>
-                    <?php foreach ($branches as $b): ?>
-                        <option value="<?php echo (int) $b['id']; ?>" <?php echo (int) ($edit['branch_id'] ?? 0) === (int) $b['id'] ? 'selected' : ''; ?>>
-                            <?php echo e($b['name']); ?>
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </label>
-            <label>Nome sala
-                <input name="name" required maxlength="191" value="<?php echo e((string) ($edit['name'] ?? '')); ?>" placeholder="Es. Sala Board">
-            </label>
-            <label>Ubicazione
-                <input name="location" maxlength="255" value="<?php echo e((string) ($edit['location'] ?? '')); ?>" placeholder="Es. Piano 2">
-            </label>
-            <label>Capienza
-                <input name="capacity" type="number" min="0" max="500" value="<?php echo e((string) ($edit['capacity'] ?? '')); ?>" placeholder="Opzionale">
-            </label>
-            <label>Email calendario O365
-                <input name="o365_email" type="email" maxlength="191" value="<?php echo e((string) ($edit['o365_email'] ?? '')); ?>" placeholder="sala.board@azienda.it">
-            </label>
-        </div>
-        <label class="choice">
-            <input type="checkbox" name="is_active" value="1" <?php echo !isset($edit['is_active']) || !empty($edit['is_active']) ? 'checked' : ''; ?>>
-            <span>Sala attiva</span>
-        </label>
-        <div class="btn-row">
-            <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva' : 'Crea sala'; ?></button>
-            <?php if ($edit): ?><a class="btn" href="<?php echo e(accAppUrl('admin/rooms.php')); ?>">Annulla</a><?php endif; ?>
-            <?php if ($o365['enabled']): ?>
-                <a class="btn" href="<?php echo e(accAppUrl('admin/rooms.php?sync_o365=1')); ?>">Elenca sale da Microsoft 365</a>
-            <?php endif; ?>
-        </div>
-    </form>
-    <?php endif; ?>
-</section>
-
 <?php if ($graphRooms): ?>
 <section class="hq-panel">
     <header class="hq-panel-head"><div><h2>Sale trovate in Microsoft 365</h2><p>Copia l’email nel campo della sala HostIQ.</p></div></header>
@@ -110,8 +54,22 @@ accLayoutStart('Sale riunioni', 'admin/rooms.php');
 <?php endif; ?>
 
 <section class="hq-panel">
-    <header class="hq-panel-head"><div><h2>Sale</h2></div></header>
-    <?php if (!$rooms): ?>
+    <header class="hq-panel-head hq-toolbar">
+        <div>
+            <h2>Sale</h2>
+            <p>Collega l’email della resource mailbox Office 365 se la sala esiste già in Microsoft 365.</p>
+        </div>
+        <div class="btn-row">
+            <a class="btn" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Sedi</a>
+            <a class="btn" href="<?php echo e(accAppUrl('rooms/index.php')); ?>">Prenotazioni</a>
+            <?php if ($branches): ?>
+                <a class="btn btn-primary" href="<?php echo e(accAppUrl('admin/rooms.php?new=1')); ?>">Nuovo</a>
+            <?php endif; ?>
+        </div>
+    </header>
+    <?php if (!$branches): ?>
+        <p class="banner is-err">Crea almeno una sede prima di aggiungere sale. <a href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Vai alle sedi</a></p>
+    <?php elseif (!$rooms): ?>
         <p class="note">Nessuna sala ancora.</p>
     <?php else: ?>
         <div class="hq-table-wrap">
@@ -136,4 +94,61 @@ accLayoutStart('Sale riunioni', 'admin/rooms.php');
         </div>
     <?php endif; ?>
 </section>
+
+<?php if ($branches): ?>
+<div class="hq-glass-overlay" id="room-form" hidden data-hq-dialog<?php echo $edit ? ' data-hq-dialog-open-on-load' : ''; ?>>
+    <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="room-form-title">
+        <header class="hq-glass-head" data-hq-dialog-drag>
+            <div>
+                <h2 id="room-form-title"><?php echo $edit ? 'Modifica sala' : 'Nuova sala'; ?></h2>
+            </div>
+            <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
+        </header>
+        <div class="hq-glass-body">
+            <form class="stack" method="post">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
+                <div class="hq-form-grid">
+                    <label>Sede
+                        <select name="branch_id" required>
+                            <?php foreach ($branches as $b): ?>
+                                <option value="<?php echo (int) $b['id']; ?>" <?php echo (int) ($edit['branch_id'] ?? 0) === (int) $b['id'] ? 'selected' : ''; ?>>
+                                    <?php echo e($b['name']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+                    <label>Nome sala
+                        <input name="name" required maxlength="191" value="<?php echo e((string) ($edit['name'] ?? '')); ?>" placeholder="Es. Sala Board">
+                    </label>
+                    <label>Ubicazione
+                        <input name="location" maxlength="255" value="<?php echo e((string) ($edit['location'] ?? '')); ?>" placeholder="Es. Piano 2">
+                    </label>
+                    <label>Capienza
+                        <input name="capacity" type="number" min="0" max="500" value="<?php echo e((string) ($edit['capacity'] ?? '')); ?>" placeholder="Opzionale">
+                    </label>
+                    <label>Email calendario O365
+                        <input name="o365_email" type="email" maxlength="191" value="<?php echo e((string) ($edit['o365_email'] ?? '')); ?>" placeholder="sala.board@azienda.it">
+                    </label>
+                </div>
+                <label class="choice">
+                    <input type="checkbox" name="is_active" value="1" <?php echo !isset($edit['is_active']) || !empty($edit['is_active']) ? 'checked' : ''; ?>>
+                    <span>Sala attiva</span>
+                </label>
+                <div class="btn-row">
+                    <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva' : 'Crea sala'; ?></button>
+                    <?php if ($edit): ?>
+                        <a class="btn" href="<?php echo e(accAppUrl('admin/rooms.php')); ?>">Annulla</a>
+                    <?php else: ?>
+                        <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
+                    <?php endif; ?>
+                    <?php if ($o365['enabled']): ?>
+                        <a class="btn" href="<?php echo e(accAppUrl('admin/rooms.php?sync_o365=1')); ?>">Elenca sale da Microsoft 365</a>
+                    <?php endif; ?>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 <?php accLayoutEnd(); ?>

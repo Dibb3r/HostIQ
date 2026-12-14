@@ -206,6 +206,35 @@ function accSetSetting(PDO $pdo, string $key, string $value): void
     )->execute([$key, $value]);
 }
 
+function accCompanySetting(PDO $pdo, int $companyId, string $key, string $default = ''): string
+{
+    if ($companyId <= 0) {
+        return $default;
+    }
+    try {
+        $st = $pdo->prepare('SELECT svalue FROM company_settings WHERE company_id = ? AND skey = ? LIMIT 1');
+        $st->execute([$companyId, $key]);
+        $value = $st->fetchColumn();
+    } catch (Throwable $e) {
+        return $default;
+    }
+    if ($value === false || $value === null || $value === '') {
+        return $default;
+    }
+    return (string) $value;
+}
+
+function accSetCompanySetting(PDO $pdo, int $companyId, string $key, string $value): void
+{
+    if ($companyId <= 0) {
+        return;
+    }
+    $pdo->prepare(
+        'INSERT INTO company_settings (company_id, skey, svalue) VALUES (?, ?, ?)
+         ON DUPLICATE KEY UPDATE svalue = VALUES(svalue)'
+    )->execute([$companyId, $key, $value]);
+}
+
 function accCompany(PDO $pdo): string
 {
     if (function_exists('accWorkingCompany')) {
