@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 15/12/2026 — v0.6.2 WhatsApp allerta emergenza per sede
+> **Ultimo aggiornamento:** 15/12/2026 sera — v0.6.4 badge RFID + identità aziendale; **prossima sessione = canale partner**
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio e cantiere**  
 **Licenziante:** Core-One  
@@ -219,7 +219,8 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 **v0.6** — multi-azienda + RFID + billing + filoni Evolutive + **canale partner** + manuali.  
 **v0.6.1** — **cantiere** + posta/log platform + filtri liste + UX tenant (slug live, default piano).  
 **v0.6.2** — WhatsApp allerta emergenza **per sede** (template Meta + foto muster + auto/button).  
-**v0.6.3** — Anagrafiche (ruoli H&S + accesso app), Zone unificate (+ cantiere), billing UI/mail cliente.
+**v0.6.3** — Anagrafiche (ruoli H&S + accesso app), Zone unificate (+ cantiere), billing UI/mail cliente.  
+**v0.6.4** — Badge RFID (stock `badges_qty`, form Nuovo, unicità per azienda, QR HTML+TCPDF); Identità **aziendale**; Zone/cantiere; manuali.
 
 ### Completato
 
@@ -234,9 +235,11 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 | Billing + preventivi HW | Listino + quotes; mail cliente+Core-One(+partner); UI billing tab |
 | Anagrafiche | Accesso app + privilegi + ruoli H&S (RLS/RSPP/…) |
 | Zone | Voce unica Ufficio / Magazzino / Cantiere; area visita `cantiere` |
+| Badge RFID | Stock acquistati; form ospite/anagrafica/referente; unicità `(company_id, numero/RFID)`; 1 persona→1 badge; QR `badge.php` + TCPDF vendored |
+| Identità aziendale | Nome/logo/Pantone (ex «Identità cliente»); Schermo welcome OK |
 | Privacy / audit / export | Ack, retention, anonymize, audit_log, CSV |
 | Onboarding | Wizard + tipo sede |
-| Partner | Vendite indirette + brand legale canale |
+| Partner | Base canale indiretto + brand legale — **revisione UX/flussi = prossima sessione** |
 | Posta Platform | `platform/mail.php` + `hqPlatformNotify()` |
 | Log email / sistema | `email_logs` + UI; `system_logs` |
 | Filtri platform | Widget live utenti/tenant/partner/log |
@@ -250,9 +253,9 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 
 ### In corso / prossimo
 
-- Collaudo badge RFID (stock + form Nuovo anagrafica/referente) in cloud  
-
+- **Domani: canale partner** — revisione `partner/*`, `platform/partners.php`, onboarding indiretto, manuale partner, gap UX/billing  
 - Collaudo mail emergenza **in cloud**  
+- Collaudo WhatsApp allerta (template Meta + numeri reali)  
 - Google Calendar sale  
 - Validazione legale (avvocato)  
 - Hardening / **pentest** esterno  
@@ -271,6 +274,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | TODO-SYNC-ACCOGLIENZA | Valutare backport Accoglienza |
 | TODO-CANTIERE-V2 | DPI / media welcome per-sede |
 | TODO-WA-TEMPLATE | Collaudo template Meta + numeri reali (locale/cloud) |
+| TODO-PARTNER-REVIEW | Revisione canale partner (console, tenant, billing indiretto, MANUALE_PARTNER) — **16/12** |
 | TODO-SMS | Canale SMS opzionale dopo WhatsApp |
 | ~~TODO-O365-CAL~~ | Fatto |
 | ~~TODO-ONPREM-DOC~~ | Fatto |
@@ -284,6 +288,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 
 | Priorità | Voce |
 |----------|------|
+| **P1** | **Canale partner** — revisione console partner, tenant legati, listino/fatturazione indiretta, docs |
 | **P1** | Collaudo email emergenza cloud |
 | **P1** | Collaudo WhatsApp allerta (template Meta + foto sede) |
 | **P1** | Smoke sicurezza + pianificazione pentest |
@@ -294,7 +299,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | **P3** | Cantiere v2 se richiesto RSPP |
 | Opz. | Multi-tenant DB; listino partner self-service |
 
-**Prossima ripartenza:** collaudo locale WhatsApp (credenziali Meta + template); poi cloud mail/WA emergenza; smoke SECURITY §5.
+**Prossima ripartenza (16/12):** **parte partner** (`partner/*`, `platform/partners.php`, `docs/MANUALE_PARTNER.md`). Poi collaudi emergenza mail/WA e smoke SECURITY.
 
 ---
 
@@ -304,7 +309,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 
 | Chat | Cosa | Stato |
 |------|------|--------|
-| **Evolutive** | Roadmap / MASTER / cantiere / platform mail+log / filtri | **attiva** (v0.6.1 in codice) |
+| **Evolutive** | Roadmap / MASTER / badge / zone / partner next | **attiva** (v0.6.4 in codice) |
 | HQ-Preventivi | Preventivi HW | fatto |
 | HQ-Mail-Emergenza | notify_managers | codice ok; collaudo cloud aperto |
 | HQ-Privilegi | accCan admin | fatto |
@@ -314,7 +319,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | HQ-Onprem | Docs compose | fatto |
 | HQ-Report-Audit | CSV/audit | fatto |
 | HQ-Legale | ToS/DPA | bozze; review avvocato aperta |
-| HQ-Partner | Vendite indirette | fatto |
+| HQ-Partner | Vendite indirette (base) | **revisione 16/12** |
 | **HQ-Security** | Hardening + pentest | **prossimo** |
 
 ---
@@ -325,7 +330,8 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 |------|------|
 | Docker | `Dockerfile`, `docker-compose*.yml`, `.env.example` |
 | Bootstrap | `db_connect.php`, `includes/security/`, `includes/config_load.php` |
-| Partner | `includes/partners.php`, `platform/partners.php`, `partner/index.php` |
+| Partner | `includes/partners.php`, `platform/partners.php`, `partner/index.php`, `docs/MANUALE_PARTNER.md` |
+| Badge RFID | `admin/rfid_badges.php`, `includes/rfid_badges.php`, `api/people_search.php`, `badge.php`, `includes/lib/tcpdf/` |
 | Auth posta / WA | `admin/auth_mail.php`, `mail_providers.php`, `whatsapp.php`, `muster.php` |
 | Posta / log platform | `platform/mail.php`, `includes/platform_mail.php`, `includes/mail_log.php`, `platform/email_logs.php`, `platform/system_logs.php` |
 | Filtri | `includes/list_filters.php` |
@@ -371,6 +377,8 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 15/12/2026 | **Chiusura sera:** MASTER → v0.6.4; stop; **domani = partner** |
+| 15/12/2026 | Identità cliente → Identità aziendale (menu/settings/onboarding/manuali) |
 | 15/12/2026 | Badge: unicità per azienda (numero/RFID/QR/persona); QR pagina HTML + TCPDF vendored |
 | 15/12/2026 | Badge: stock da badges_qty; form Nuovo ospite/anagrafica/referente; people_search API |
 | 15/12/2026 | Anagrafiche permessi+H&S; Zone unificate+cantiere; mail preventivo al cliente; billing UI |
