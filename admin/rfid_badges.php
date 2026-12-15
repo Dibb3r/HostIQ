@@ -86,13 +86,41 @@ $stock = accRfidStockSummary($pdo);
 $rows = accRfidBadgeList($pdo, '', in_array($filterKind, accRfidHolderKinds(), true) ? $filterKind : '');
 $next = accRfidNextAvailable($pdo);
 $formKind = (string) ($editing['holder_kind'] ?? ($wantNew && in_array($filterKind, accRfidHolderKinds(), true) ? $filterKind : 'pool'));
-$peopleSearchUrl = accAppUrl('api/people_search.php');
 $openDialog = $editing || $wantNew;
+$companyId = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+$peopleAll = function_exists('hqPeople') ? hqPeople($pdo, $companyId) : [];
+$peopleByCat = [
+    'employee' => [],
+    'consultant' => [],
+    'supplier' => [],
+    'client' => [],
+    'visitor' => [],
+];
+foreach ($peopleAll as $p) {
+    $cat = (string) ($p['category'] ?? '');
+    if (!isset($peopleByCat[$cat])) {
+        continue;
+    }
+    if (($p['status'] ?? 'active') === 'blocked') {
+        continue;
+    }
+    $peopleByCat[$cat][] = [
+        'id' => (int) $p['id'],
+        'name' => (string) ($p['full_name'] ?? ''),
+        'email' => strtolower(trim((string) ($p['email'] ?? ''))),
+        'phone' => trim((string) ($p['phone'] ?? '')),
+        'company' => trim((string) ($p['company'] ?? '')),
+        'category' => $cat,
+    ];
+}
+$peopleJson = json_encode($peopleByCat, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP);
 
 $hostLabel = trim((string) ($editing['host_name'] ?? ''));
 $hostEmail = trim((string) ($editing['host_email'] ?? ''));
 $hostPhone = trim((string) ($editing['host_phone'] ?? ''));
 $holderLabel = trim((string) ($editing['holder_name'] ?? ''));
+$selectedPersonId = (int) ($editing['person_id'] ?? 0);
+$selectedHostId = (int) ($editing['host_person_id'] ?? 0);
 ?>
 <p class="lead">Anagrafica badge RFID: stock da badge acquistati; associazione a dipendenti, ospiti, consulenti, fornitori e clienti.</p>
 
@@ -215,12 +243,11 @@ $holderLabel = trim((string) ($editing['holder_name'] ?? ''));
             <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
         </header>
         <div class="hq-glass-body">
-            <form class="stack" method="post" id="badge-form" data-people-url="<?php echo e($peopleSearchUrl); ?>">
+            <form class="stack" method="post" id="badge-form">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo (int) ($editing['id'] ?? 0); ?>">
-                <input type="hidden" name="person_id" id="badge-person-id" value="<?php echo (int) ($editing['person_id'] ?? 0); ?>">
-                <input type="hidden" name="host_person_id" id="badge-host-person-id" value="<?php echo (int) ($editing['host_person_id'] ?? 0); ?>">
+                <script type="application/json" id="badge-people-data"><?php echo $peopleJson; ?></script>
 
                 <fieldset style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0">
                     <legend style="padding:0 6px">Tipo</legend>
@@ -274,14 +301,16 @@ $holderLabel = trim((string) ($editing['holder_name'] ?? ''));
                     </div>
                 </div>
 
-                <!-- Dipendente / consulente / fornitore / cliente: picker anagrafica -->
+                <!-- Dipendente / consulente / fornitore / cliente: menù anagrafica -->
                 <div class="js-kind-person" <?php echo $formKind === 'pool' ? 'hidden' : ''; ?>>
-                    <label>Titolare<?php echo hqFieldHelp('Cerca e seleziona dall’anagrafica (filtro per tipo).'); ?>
-                        <input type="search" id="badge-person-search" maxlength="160" autocomplete="off"
-                               placeholder="Cerca per nome, email o azienda…"
-                               value="<?php echo e($formKind !== 'pool' ? $holderLabel : ''); ?>"
-                               data-people-picker="person">
-                        <div class="suggests" id="badge-person-suggests" hidden></div>
+                    <label>Filtra titolare
+                        <input type="search" id="badge-person-filter" maxlength="80" autocomplete="off"
+                               placeholder="Filtra per nome, email o azienda…">
+                    </label>
+                    <label>Titolare<?php echo hqFieldHelp('Seleziona la persona dall’anagrafica aziendale (elenco filtrato per tipo).'); ?>
+                        <select name="person_id" id="badge-person-select" required>
+                            <option value="">— Seleziona —</option>
+                        </select>
                     </label>
                     <div class="filters" style="align-items:end">
                         <label>Email titolare
@@ -300,14 +329,16 @@ $holderLabel = trim((string) ($editing['holder_name'] ?? ''));
                     <input type="hidden" name="holder_name" id="badge-holder-name" value="<?php echo e($formKind !== 'pool' ? $holderLabel : ''); ?>">
                 </div>
 
-                <!-- Referente: sempre dropdown solo referenti (dipendenti); obbligatorio tranne dipendente (opzionale) -->
+                <!-- Referente: menù solo dipendenti; obbligatorio tranne dipendente (opzionale) -->
                 <div class="js-kind-host">
-                    <label><span id="badge-host-label">Referente aziendale</span><?php echo hqFieldHelp('Solo referenti interni (dipendenti). Email e telefono si compilano dalla selezione.'); ?>
-                        <input type="search" id="badge-host-search" maxlength="160" autocomplete="off"
-                               placeholder="Cerca referente…"
-                               value="<?php echo e($hostLabel); ?>"
-                               data-people-picker="host">
-                        <div class="suggests" id="badge-host-suggests" hidden></div>
+                    <label>Filtra referente
+                        <input type="search" id="badge-host-filter" maxlength="80" autocomplete="off"
+                               placeholder="Filtra referente…">
+                    </label>
+                    <label><span id="badge-host-label">Referente aziendale</span><?php echo hqFieldHelp('Solo referenti interni (dipendenti). Email e telefono dalla selezione.'); ?>
+                        <select name="host_person_id" id="badge-host-select">
+                            <option value="">— Seleziona referente —</option>
+                        </select>
                     </label>
                     <div class="filters" style="align-items:end">
                         <label>Email referente
@@ -344,8 +375,17 @@ $holderLabel = trim((string) ($editing['holder_name'] ?? ''));
 (function () {
     var form = document.getElementById('badge-form');
     if (!form) return;
-    var searchUrl = form.getAttribute('data-people-url') || '';
-    var timers = {};
+    var dataEl = document.getElementById('badge-people-data');
+    var people = {};
+    try { people = JSON.parse(dataEl ? dataEl.textContent : '{}') || {}; } catch (e) { people = {}; }
+
+    var personSelect = document.getElementById('badge-person-select');
+    var hostSelect = document.getElementById('badge-host-select');
+    var personFilter = document.getElementById('badge-person-filter');
+    var hostFilter = document.getElementById('badge-host-filter');
+    var initialPersonId = <?php echo (int) $selectedPersonId; ?>;
+    var initialHostId = <?php echo (int) $selectedHostId; ?>;
+    var lastKind = null;
 
     function kind() {
         var checked = form.querySelector('input[name="holder_kind"]:checked');
@@ -360,144 +400,148 @@ $holderLabel = trim((string) ($editing['holder_name'] ?? ''));
         return 'visitor';
     }
 
-    function setDisabled(root, disabled) {
+    function setDisabled(root) {
         if (!root) return;
         root.querySelectorAll('input, select, textarea').forEach(function (el) {
-            if (el.type === 'hidden' && (el.name === 'person_id' || el.name === 'host_person_id')) return;
             if (el.name === 'holder_kind' || el.name === 'csrf' || el.name === 'action' || el.name === 'id' || el.name === 'status') return;
-            // Keep search inputs enabled for UX; only disable duplicate named fields in hidden panels
-            if (root.hidden) {
-                el.disabled = true;
-            } else {
-                el.disabled = false;
-            }
+            el.disabled = !!root.hidden;
         });
+    }
+
+    function optionLabel(row) {
+        var parts = [row.name || ('#' + row.id)];
+        if (row.company) parts.push(row.company);
+        if (row.email) parts.push(row.email);
+        return parts.join(' — ');
+    }
+
+    function fillSelect(select, rows, placeholder, selectedId, filterText) {
+        if (!select) return;
+        var q = (filterText || '').trim().toLowerCase();
+        var keep = selectedId ? String(selectedId) : select.value;
+        select.innerHTML = '';
+        var empty = document.createElement('option');
+        empty.value = '';
+        empty.textContent = placeholder;
+        select.appendChild(empty);
+        (rows || []).forEach(function (row) {
+            var hay = ((row.name || '') + ' ' + (row.email || '') + ' ' + (row.company || '') + ' ' + (row.phone || '')).toLowerCase();
+            if (q && hay.indexOf(q) === -1) return;
+            var opt = document.createElement('option');
+            opt.value = String(row.id);
+            opt.textContent = optionLabel(row);
+            opt.setAttribute('data-name', row.name || '');
+            opt.setAttribute('data-email', row.email || '');
+            opt.setAttribute('data-phone', row.phone || '');
+            opt.setAttribute('data-company', row.company || '');
+            select.appendChild(opt);
+        });
+        if (keep) {
+            select.value = keep;
+            if (select.value !== keep) select.value = '';
+        }
+    }
+
+    function applyPerson() {
+        if (!personSelect) return;
+        var opt = personSelect.options[personSelect.selectedIndex];
+        var name = document.getElementById('badge-holder-name');
+        var email = document.getElementById('badge-holder-email');
+        var phone = document.getElementById('badge-holder-phone');
+        var company = document.getElementById('badge-holder-company');
+        if (!opt || !opt.value) {
+            if (name) name.value = '';
+            if (email) email.value = '';
+            if (phone) phone.value = '';
+            if (company) company.value = '';
+            return;
+        }
+        if (name) name.value = opt.getAttribute('data-name') || '';
+        if (email) email.value = opt.getAttribute('data-email') || '';
+        if (phone) phone.value = opt.getAttribute('data-phone') || '';
+        if (company) company.value = opt.getAttribute('data-company') || '';
+    }
+
+    function applyHost() {
+        if (!hostSelect) return;
+        var opt = hostSelect.options[hostSelect.selectedIndex];
+        var name = document.getElementById('badge-host-name');
+        var email = document.getElementById('badge-host-email');
+        var phone = document.getElementById('badge-host-phone');
+        if (!opt || !opt.value) {
+            if (name) name.value = '';
+            if (email) email.value = '';
+            if (phone) phone.value = '';
+            return;
+        }
+        if (name) name.value = opt.getAttribute('data-name') || '';
+        if (email) email.value = opt.getAttribute('data-email') || '';
+        if (phone) phone.value = opt.getAttribute('data-phone') || '';
+    }
+
+    function rebuildPersonSelect(preserveId) {
+        var cat = personCategoryForKind(kind());
+        fillSelect(
+            personSelect,
+            people[cat] || [],
+            '— Seleziona —',
+            preserveId != null ? preserveId : (personSelect ? personSelect.value : ''),
+            personFilter ? personFilter.value : ''
+        );
+        if (personSelect) {
+            personSelect.required = kind() !== 'pool';
+        }
+        applyPerson();
+    }
+
+    function rebuildHostSelect(preserveId) {
+        fillSelect(
+            hostSelect,
+            people.employee || [],
+            '— Seleziona referente —',
+            preserveId != null ? preserveId : (hostSelect ? hostSelect.value : ''),
+            hostFilter ? hostFilter.value : ''
+        );
+        var k = kind();
+        if (hostSelect) {
+            hostSelect.required = k !== 'employee';
+        }
+        applyHost();
     }
 
     function syncKind() {
         var k = kind();
+        var kindChanged = lastKind !== null && lastKind !== k;
         var pool = form.querySelector('.js-kind-pool');
         var person = form.querySelector('.js-kind-person');
         var hostOpt = form.querySelector('.js-host-optional');
-        var hostLabel = document.getElementById('badge-host-label');
+        var hostLabelEl = document.getElementById('badge-host-label');
         if (pool) pool.hidden = k !== 'pool';
         if (person) person.hidden = k === 'pool';
         if (hostOpt) hostOpt.hidden = k !== 'employee';
-        if (hostLabel) {
-            hostLabel.textContent = (k === 'pool')
+        if (hostLabelEl) {
+            hostLabelEl.textContent = (k === 'pool')
                 ? 'Referente aziendale'
                 : (k === 'employee' ? 'Referente interno (opzionale)' : 'Referente interno');
         }
-        setDisabled(pool, k !== 'pool');
-        setDisabled(person, k === 'pool');
-        // Clear person id when switching to pool
-        if (k === 'pool') {
-            var pid = document.getElementById('badge-person-id');
-            if (pid) pid.value = '';
-        }
+        setDisabled(pool);
+        setDisabled(person);
+        if (kindChanged && personFilter) personFilter.value = '';
+        var preservePerson = kindChanged || k === 'pool'
+            ? ''
+            : (initialPersonId || (personSelect && personSelect.value) || '');
+        var preserveHost = initialHostId || (hostSelect && hostSelect.value) || '';
+        rebuildPersonSelect(preservePerson);
+        rebuildHostSelect(preserveHost);
+        initialPersonId = 0;
+        initialHostId = 0;
+        lastKind = k;
     }
 
-    function clearSuggest(box) {
-        if (!box) return;
-        box.innerHTML = '';
-        box.hidden = true;
-    }
-
-    function bindPicker(opts) {
-        var input = document.getElementById(opts.searchId);
-        var box = document.getElementById(opts.boxId);
-        if (!input || !box) return;
-        input.addEventListener('input', function () {
-            if (opts.onClear) opts.onClear();
-            window.clearTimeout(timers[opts.searchId]);
-            var q = input.value.trim();
-            if (q.length < 1) {
-                clearSuggest(box);
-                return;
-            }
-            timers[opts.searchId] = window.setTimeout(function () {
-                var cat = opts.category();
-                fetch(searchUrl + '?q=' + encodeURIComponent(q) + '&category=' + encodeURIComponent(cat), {
-                    credentials: 'same-origin'
-                })
-                    .then(function (res) { return res.json(); })
-                    .then(function (rows) {
-                        box.innerHTML = '';
-                        (rows || []).forEach(function (row) {
-                            var button = document.createElement('button');
-                            button.type = 'button';
-                            button.className = 'suggest';
-                            button.textContent = row.name
-                                + (row.hint ? ' · ' + row.hint : '')
-                                + (row.company ? ' · ' + row.company : '')
-                                + (row.email ? ' — ' + row.email : '');
-                            button.addEventListener('click', function () {
-                                opts.onPick(row);
-                                clearSuggest(box);
-                            });
-                            box.appendChild(button);
-                        });
-                        box.hidden = !rows || rows.length === 0;
-                    })
-                    .catch(function () { clearSuggest(box); });
-            }, 200);
-        });
-        input.addEventListener('blur', function () {
-            window.setTimeout(function () { clearSuggest(box); }, 180);
-        });
-    }
-
-    bindPicker({
-        searchId: 'badge-person-search',
-        boxId: 'badge-person-suggests',
-        category: function () { return personCategoryForKind(kind()); },
-        onClear: function () {
-            var pid = document.getElementById('badge-person-id');
-            if (pid) pid.value = '';
-        },
-        onPick: function (row) {
-            var pid = document.getElementById('badge-person-id');
-            var name = document.getElementById('badge-holder-name');
-            var email = document.getElementById('badge-holder-email');
-            var phone = document.getElementById('badge-holder-phone');
-            var company = document.getElementById('badge-holder-company');
-            var search = document.getElementById('badge-person-search');
-            if (pid) pid.value = row.id || '';
-            if (name) name.value = row.name || '';
-            if (email) email.value = row.email || '';
-            if (phone) phone.value = row.phone || '';
-            if (company) company.value = row.company || '';
-            if (search) search.value = row.name || '';
-        }
-    });
-
-    bindPicker({
-        searchId: 'badge-host-search',
-        boxId: 'badge-host-suggests',
-        category: function () { return 'referent'; },
-        onClear: function () {
-            var hid = document.getElementById('badge-host-person-id');
-            var hn = document.getElementById('badge-host-name');
-            var he = document.getElementById('badge-host-email');
-            var hp = document.getElementById('badge-host-phone');
-            if (hid) hid.value = '';
-            if (hn) hn.value = '';
-            if (he) he.value = '';
-            if (hp) hp.value = '';
-        },
-        onPick: function (row) {
-            var hid = document.getElementById('badge-host-person-id');
-            var hn = document.getElementById('badge-host-name');
-            var he = document.getElementById('badge-host-email');
-            var hp = document.getElementById('badge-host-phone');
-            var search = document.getElementById('badge-host-search');
-            if (hid) hid.value = row.id || '';
-            if (hn) hn.value = row.name || '';
-            if (he) he.value = row.email || '';
-            if (hp) hp.value = row.phone || '';
-            if (search) search.value = row.name || '';
-        }
-    });
+    if (personSelect) personSelect.addEventListener('change', applyPerson);
+    if (hostSelect) hostSelect.addEventListener('change', applyHost);
+    if (personFilter) personFilter.addEventListener('input', function () { rebuildPersonSelect(personSelect.value); });
+    if (hostFilter) hostFilter.addEventListener('input', function () { rebuildHostSelect(hostSelect.value); });
 
     form.querySelectorAll('[data-kind-radio]').forEach(function (el) {
         el.addEventListener('change', syncKind);
