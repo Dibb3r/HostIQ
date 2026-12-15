@@ -57,7 +57,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     $status,
                 ]);
                 $msg = 'Utente creato. Password temporanea: ' . $creds['password'];
-                $mail = hqNotifyNewAccountCredentials($pdo, $email, $name, $username, $creds['password'], 'welcome');
+                $mail = hqNotifyNewAccountCredentials(
+                    $pdo,
+                    $email,
+                    $name,
+                    $username,
+                    $creds['password'],
+                    'welcome',
+                    $companyId > 0 ? $companyId : null
+                );
                 accFlash(hqAppendCredentialEmailNotice($msg, $mail, 'welcome'));
             } else {
                 $resetInitial = !empty($_POST['reset_initial_access']);
@@ -75,7 +83,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                         $creds['hash'], $id,
                     ]);
                     $msg = 'Credenziali reinviate. Password temporanea: ' . $creds['password'];
-                    $mail = hqNotifyNewAccountCredentials($pdo, $email, $name, $username, $creds['password'], 'reset');
+                    $mail = hqNotifyNewAccountCredentials(
+                        $pdo,
+                        $email,
+                        $name,
+                        $username,
+                        $creds['password'],
+                        'reset',
+                        $companyId > 0 ? $companyId : null
+                    );
                     accFlash(hqAppendCredentialEmailNotice($msg, $mail, 'reset'));
                 } elseif ($password !== '') {
                     if (strlen($password) < 8) {

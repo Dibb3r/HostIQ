@@ -118,10 +118,24 @@ function accSetUserPassword(PDO $pdo, int $userId, string $plainPassword, bool $
     ]);
 }
 
+/** Conta utenti locali assegnati a un tenant (company_id). */
+function hqCompanyUserCount(PDO $pdo, int $companyId): int
+{
+    if ($companyId <= 0) {
+        return 0;
+    }
+    $st = $pdo->prepare('SELECT COUNT(*) FROM users WHERE company_id = ?');
+    $st->execute([$companyId]);
+    return (int) $st->fetchColumn();
+}
+
 /**
  * Email credenziali (welcome / reset) stile PrascoSD.
  *
- * @return array{ok:bool,skipped?:bool,reason?:string,error?:string}
+ * Per il primo utente di un tenant senza posta configurata, usa Posta Core-One (scope 0)
+ * se pronta — così il responsabile può entrare e collegare la mail del cliente.
+ *
+ * @return array{ok:bool,skipped?:bool,reason?:string,error?:string,via_platform_bootstrap?:bool}
  */
 function hqNotifyNewAccountCredentials(
     PDO $pdo,
@@ -129,7 +143,8 @@ function hqNotifyNewAccountCredentials(
     string $fullName,
     string $username,
     string $plainPassword,
-    string $kind = 'welcome'
+    string $kind = 'welcome',
+    ?int $companyId = null
 ): array {
     $toEmail = strtolower(trim($toEmail));
     if ($toEmail === '' || !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
@@ -169,6 +184,46 @@ function hqNotifyNewAccountCredentials(
         )
         : '<p>' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</p>';
 
+    $mailScope = $companyId;
+    $viaPlatformBootstrap = false;
+    if ($kind === 'welcome' && $companyId !== null && $companyId > 0 && function_exists('hqMailIsReady')) {
+        $tenantReady = hqMailIsReady($pdo, $companyId);
+        if (!$tenantReady) {
+            $userCount = hqCompanyUserCount($pdo, $companyId);
+            $platformReady = hqMailIsReady($pdo, 0);
+            if ($userCount <= 1 && $platformReady) {
+                // Solo il primo utente del tenant: bootstrap via support@ Core-One.
+                $mailScope = 0;
+                $viaPlatformBootstrap = true;
+            }
+        }
+    }
+
+    if (function_exists('hqMailSend') && $mailScope !== null) {
+        if ($mailScope === 0 || (function_exists('hqMailIsReady') && hqMailIsReady($pdo, $mailScope))) {
+            $result = hqMailSend(
+                $pdo,
+                $toEmail,
+                $subject,
+                $text,
+                $html,
+                [],
+                'credentials_' . $kind,
+                $mailScope
+            );
+            if ($viaPlatformBootstrap && !empty($result['ok'])) {
+                $result['via_platform_bootstrap'] = true;
+            }
+            return $result;
+        }
+        if ($companyId !== null && $companyId > 0 && !$viaPlatformBootstrap) {
+            $hint = function_exists('hqMailNotReadyMessage')
+                ? hqMailNotReadyMessage($pdo, $companyId)
+                : 'Posta del cliente non configurata.';
+            return ['ok' => false, 'error' => $hint];
+        }
+    }
+
     if (function_exists('accSendMailRich')) {
         return accSendMailRich($toEmail, $subject, $text, $html);
     }
@@ -182,6 +237,9 @@ function hqNotifyNewAccountCredentials(
 function hqAppendCredentialEmailNotice(string $base, array $mailResult, string $kind = 'welcome'): string
 {
     if (!empty($mailResult['ok'])) {
+        if (!empty($mailResult['via_platform_bootstrap'])) {
+            return $base . ' Email inviata da Posta Core-One (primo utente: configura poi Autenticazione aziendale del cliente).';
+        }
         return $base . ($kind === 'reset'
             ? ' Email con password iniziale inviata.'
             : ' Email con credenziali inviata.');

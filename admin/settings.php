@@ -104,7 +104,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'source' => 'settings',
                 ]);
                 $msg = 'Utente reception creato. Password temporanea: ' . $creds['password'];
-                $mail = hqNotifyNewAccountCredentials($pdo, $email, $name, $username, $creds['password'], 'welcome');
+                $mail = hqNotifyNewAccountCredentials(
+                    $pdo,
+                    $email,
+                    $name,
+                    $username,
+                    $creds['password'],
+                    'welcome',
+                    $companyId > 0 ? $companyId : null
+                );
                 accFlash(hqAppendCredentialEmailNotice($msg, $mail, 'welcome'));
             } catch (Throwable $e) {
                 accFlash('Utente già presente.', 'err');
