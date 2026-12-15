@@ -135,8 +135,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$siteLex = function_exists('hqSiteLexiconForGate') ? hqSiteLexiconForGate($pdo, $gate) : hqSiteLexicon('office');
 $lead = $open
-    ? 'Sei già in sede. Aggiorna solo dove ti trovi.'
+    ? ('Sei ' . $siteLex['already_in'] . '. Aggiorna solo dove ti trovi.')
     : ($lockHost
         ? 'Badge permanente. Indica solo dove ti trovi oggi: il referente è già impostato sul badge.'
         : 'Badge permanente. Scegli il referente interno e dove ti trovi oggi.');

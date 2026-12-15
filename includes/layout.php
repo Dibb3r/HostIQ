@@ -41,6 +41,7 @@ function accLayoutStart(string $title, string $active): void
             'platform/tenants.php' => ['Tenant', 'building'],
             'platform/partners.php' => ['Vendite indirette', 'users'],
             'platform/users.php' => ['Utenti', 'users'],
+            'platform/impersonate.php' => ['Simula utenti', 'users'],
             'platform/plans.php' => ['Piani e listino', 'settings'],
             'platform/billing.php' => ['Pagamenti e rinnovi', 'clock'],
             'platform/mail.php' => ['Posta Core-One', 'settings'],
@@ -104,6 +105,9 @@ function accLayoutStart(string $title, string $active): void
         : ($partnerHome
             ? 'Partner di canale'
             : (accIsPlatform($user) ? 'Supporto tenant' : ($isPartner && $inTenant ? 'Partner · cliente' : accRoleLabel((string) ($user['role'] ?? '')))));
+    if (function_exists('hqIsImpersonating') && hqIsImpersonating()) {
+        $roleHint = 'Simulato · ' . $roleHint;
+    }
     ?>
 <!DOCTYPE html>
 <html lang="it">
@@ -117,8 +121,29 @@ function accLayoutStart(string $title, string $active): void
     <?php echo accBrandThemeStyleHtml($pdo); ?>
     <?php echo accFaviconLinksHtml(); ?>
 </head>
-<body class="<?php echo $platformHome ? 'is-platform' : ($partnerHome ? 'is-partner' : ($inTenant ? 'is-tenant-console' : '')); ?>">
+<body class="<?php echo $platformHome ? 'is-platform' : ($partnerHome ? 'is-partner' : ($inTenant ? 'is-tenant-console' : '')); ?>"<?php echo (function_exists('hqIsImpersonating') && hqIsImpersonating()) ? ' data-impersonating="1"' : ''; ?>>
 <a class="skip" href="#contenuto">Vai al contenuto</a>
+<?php if (function_exists('hqIsImpersonating') && hqIsImpersonating()):
+    $impBannerName = (string) (($user['full_name'] ?? '') !== '' ? $user['full_name'] : ($user['username'] ?? ''));
+    $impBannerUser = (string) ($user['username'] ?? '');
+    $impFrom = hqGetImpersonator();
+    ?>
+    <div class="hq-impersonate-banner" role="status">
+        <div class="hq-impersonate-banner-text">
+            <span>Simulazione utente <strong><?php echo e($impBannerName); ?></strong> (@<?php echo e($impBannerUser); ?>)<?php
+            if ($impFrom && ($impFrom['username'] ?? '') !== ''):
+                ?> · da @<?php echo e((string) $impFrom['username']); ?><?php
+            endif; ?></span>
+        </div>
+        <form method="post" action="<?php echo e(accAppUrl('platform/impersonate.php')); ?>" class="hq-impersonate-banner-exit">
+            <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+            <input type="hidden" name="action" value="stop">
+            <button type="submit" class="hq-impersonate-exit-btn" title="Torna a platform">
+                Torna a platform
+            </button>
+        </form>
+    </div>
+<?php endif; ?>
 <div class="shell">
     <aside class="side">
         <a class="brand" href="<?php echo e(accAppUrl($brandHref)); ?>">
@@ -232,7 +257,14 @@ function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = f
 {
     $company = accCompany($pdo);
     $theme = accBrandTheme($pdo);
+    $siteLex = function_exists('hqSiteLexiconForGate') ? hqSiteLexiconForGate($pdo, $gate) : hqSiteLexicon('office');
+    $GLOBALS['hq_kiosk_site_lex'] = $siteLex;
     $bodyClass = 'kiosk';
+    if (($siteLex['kind'] ?? '') === 'cantiere') {
+        $bodyClass .= ' is-site-cantiere';
+    } else {
+        $bodyClass .= ' is-site-office';
+    }
     if ($emergency) {
         $bodyClass .= ' is-emergency';
     }
@@ -267,7 +299,7 @@ function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = f
         <?php echo accBrandMarkHtml($pdo); ?>
         <span>
             <strong><?php echo e($company); ?></strong>
-            <small><?php echo e((string) $gate['name']); ?></small>
+            <small><?php echo e((string) $gate['name']); ?><?php echo ($siteLex['kind'] ?? '') === 'cantiere' ? ' · Cantiere' : ''; ?></small>
         </span>
     </button>
     <time datetime="<?php echo e(date('c')); ?>"><?php echo e(date('H:i')); ?></time>
@@ -306,10 +338,13 @@ function accKioskStageEnd(array $playlist): void
 
 function accKioskEnd(array $gate, bool $showEmergency = true): void
 {
+    $siteLex = $GLOBALS['hq_kiosk_site_lex'] ?? (function_exists('hqSiteLexicon') ? hqSiteLexicon('office') : [
+        'emergency_aria' => 'Emergenza — persone in sede',
+    ]);
     ?>
 </main>
 <?php if ($showEmergency): ?>
-<button type="button" class="emergency-fab" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/emergenza.php?g=' . urlencode((string) $gate['token']))); ?>" aria-label="Emergenza — persone in sede" title="Emergenza">
+<button type="button" class="emergency-fab" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/emergenza.php?g=' . urlencode((string) $gate['token']))); ?>" aria-label="<?php echo e((string) $siteLex['emergency_aria']); ?>" title="Emergenza">
     <?php echo accIcon('alert'); ?>
 </button>
 <?php endif; ?>

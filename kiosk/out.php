@@ -46,7 +46,8 @@ $playlist = accKioskStageBegin($pdo, 'Uscita');
                     </button>
                 </form>
             <?php else: ?>
-                <p class="stage-banner is-err">Non risulti in sede.</p>
+                <?php $siteLexOut = function_exists('hqSiteLexiconForGate') ? hqSiteLexiconForGate($pdo, $gate) : hqSiteLexicon('office'); ?>
+                <p class="stage-banner is-err"><?php echo e(ucfirst($siteLexOut['not_in'])); ?>.</p>
                 <button type="button" class="stage-back" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/index.php?g=' . $g)); ?>">Torna allo schermo welcome</button>
             <?php endif; ?>
         </div>

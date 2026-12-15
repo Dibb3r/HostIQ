@@ -12,7 +12,7 @@ function hqEnsureRoomsSchema(PDO $pdo): void
 /**
  * Sedi del tenant corrente (o di $companyId esplicito).
  *
- * @return list<array{id:int,name:string,code:string,is_hq:bool,status?:string,address?:string,company_id?:int}>
+ * @return list<array{id:int,name:string,code:string,is_hq:bool,status?:string,site_kind?:string,address?:string,company_id?:int}>
  */
 function hqLocalBranches(PDO $pdo, bool $activeOnly = true, ?int $companyId = null): array
 {
@@ -21,7 +21,7 @@ function hqLocalBranches(PDO $pdo, bool $activeOnly = true, ?int $companyId = nu
     if ($cid <= 0) {
         return [];
     }
-    $sql = 'SELECT id, company_id, code, name, is_hq, status, address FROM branches WHERE company_id = ?';
+    $sql = 'SELECT id, company_id, code, name, is_hq, status, site_kind, address FROM branches WHERE company_id = ?';
     $args = [$cid];
     if ($activeOnly) {
         $sql .= " AND status = 'active'";
@@ -32,7 +32,19 @@ function hqLocalBranches(PDO $pdo, bool $activeOnly = true, ?int $companyId = nu
         $st->execute($args);
         $rows = $st->fetchAll() ?: [];
     } catch (Throwable $e) {
-        return [];
+        // DB pre-migrazione senza site_kind
+        try {
+            $sqlLegacy = 'SELECT id, company_id, code, name, is_hq, status, address FROM branches WHERE company_id = ?';
+            if ($activeOnly) {
+                $sqlLegacy .= " AND status = 'active'";
+            }
+            $sqlLegacy .= ' ORDER BY is_hq DESC, name ASC';
+            $st = $pdo->prepare($sqlLegacy);
+            $st->execute($args);
+            $rows = $st->fetchAll() ?: [];
+        } catch (Throwable $e2) {
+            return [];
+        }
     }
     $out = [];
     foreach ($rows as $row) {
@@ -43,10 +55,104 @@ function hqLocalBranches(PDO $pdo, bool $activeOnly = true, ?int $companyId = nu
             'name' => (string) ($row['name'] ?? ''),
             'is_hq' => !empty($row['is_hq']),
             'status' => (string) ($row['status'] ?? 'active'),
+            'site_kind' => hqNormalizeSiteKind((string) ($row['site_kind'] ?? 'office')),
             'address' => (string) ($row['address'] ?? ''),
         ];
     }
     return $out;
+}
+
+function hqNormalizeSiteKind(string $kind): string
+{
+    return $kind === 'cantiere' ? 'cantiere' : 'office';
+}
+
+/**
+ * @param array<string,mixed>|string|null $branchOrKind
+ */
+function hqBranchSiteKind(array|string|null $branchOrKind): string
+{
+    if (is_string($branchOrKind)) {
+        return hqNormalizeSiteKind($branchOrKind);
+    }
+    if (is_array($branchOrKind)) {
+        return hqNormalizeSiteKind((string) ($branchOrKind['site_kind'] ?? 'office'));
+    }
+    return 'office';
+}
+
+/**
+ * Lessico contestuale ufficio/cantiere.
+ *
+ * @return array{
+ *   kind:string,place:string,place_cap:string,in_place:string,people_title:string,
+ *   guest_mail_title:string,entry_mail_title:string,already_in:string,not_in:string,
+ *   emergency_aria:string,branch_label:string
+ * }
+ */
+function hqSiteLexicon(string $kind): array
+{
+    if (hqNormalizeSiteKind($kind) === 'cantiere') {
+        return [
+            'kind' => 'cantiere',
+            'place' => 'cantiere',
+            'place_cap' => 'Cantiere',
+            'in_place' => 'in cantiere',
+            'people_title' => 'Persone in cantiere',
+            'guest_mail_title' => 'Ospite in cantiere',
+            'entry_mail_title' => 'Ingresso in cantiere',
+            'already_in' => 'già in cantiere',
+            'not_in' => 'non risulti in cantiere',
+            'emergency_aria' => 'Emergenza — persone in cantiere',
+            'branch_label' => 'Cantiere',
+        ];
+    }
+    return [
+        'kind' => 'office',
+        'place' => 'sede',
+        'place_cap' => 'Sede',
+        'in_place' => 'in sede',
+        'people_title' => 'Persone in sede',
+        'guest_mail_title' => 'Ospite in sede',
+        'entry_mail_title' => 'Ingresso in sede',
+        'already_in' => 'già in sede',
+        'not_in' => 'non risulti in sede',
+        'emergency_aria' => 'Emergenza — persone in sede',
+        'branch_label' => 'Ufficio',
+    ];
+}
+
+function hqSiteKindFromBranchId(PDO $pdo, int $branchId): string
+{
+    if ($branchId <= 0) {
+        return 'office';
+    }
+    try {
+        $st = $pdo->prepare('SELECT site_kind FROM branches WHERE id = ? LIMIT 1');
+        $st->execute([$branchId]);
+        $row = $st->fetch();
+        return hqNormalizeSiteKind((string) ($row['site_kind'] ?? 'office'));
+    } catch (Throwable $e) {
+        return 'office';
+    }
+}
+
+/**
+ * @param array<string,mixed> $gate
+ * @return array<string,string>
+ */
+function hqSiteLexiconForGate(PDO $pdo, array $gate): array
+{
+    return hqSiteLexicon(hqSiteKindFromBranchId($pdo, (int) ($gate['sd_branch_id'] ?? 0)));
+}
+
+/**
+ * @param array<string,mixed> $visit
+ * @return array<string,string>
+ */
+function hqSiteLexiconForVisit(PDO $pdo, array $visit): array
+{
+    return hqSiteLexicon(hqSiteKindFromBranchId($pdo, (int) ($visit['sd_branch_id'] ?? 0)));
 }
 
 function hqSaveBranch(PDO $pdo, array $in, ?int $id = null): int
@@ -57,6 +163,7 @@ function hqSaveBranch(PDO $pdo, array $in, ?int $id = null): int
     $address = trim((string) ($in['address'] ?? ''));
     $isHq = !empty($in['is_hq']) ? 1 : 0;
     $status = (($in['status'] ?? '') === 'inactive') ? 'inactive' : 'active';
+    $siteKind = hqNormalizeSiteKind((string) ($in['site_kind'] ?? 'office'));
     $companyId = (int) ($in['company_id'] ?? 0);
     if ($companyId <= 0 && function_exists('accWorkingCompanyId')) {
         $companyId = accWorkingCompanyId();
@@ -80,13 +187,13 @@ function hqSaveBranch(PDO $pdo, array $in, ?int $id = null): int
             throw new InvalidArgumentException('Sede non trovata per questa azienda.');
         }
         $pdo->prepare(
-            'UPDATE branches SET code = ?, name = ?, is_hq = ?, status = ?, address = ?, company_id = ? WHERE id = ? AND company_id = ?'
-        )->execute([$code, $name, $isHq, $status, $address, $companyId, $id, $companyId]);
+            'UPDATE branches SET code = ?, name = ?, is_hq = ?, status = ?, site_kind = ?, address = ?, company_id = ? WHERE id = ? AND company_id = ?'
+        )->execute([$code, $name, $isHq, $status, $siteKind, $address, $companyId, $id, $companyId]);
         return $id;
     }
     $pdo->prepare(
-        'INSERT INTO branches (company_id, code, name, is_hq, status, address) VALUES (?,?,?,?,?,?)'
-    )->execute([$companyId, $code, $name, $isHq, $status, $address]);
+        'INSERT INTO branches (company_id, code, name, is_hq, status, site_kind, address) VALUES (?,?,?,?,?,?,?)'
+    )->execute([$companyId, $code, $name, $isHq, $status, $siteKind, $address]);
     return (int) $pdo->lastInsertId();
 }
 

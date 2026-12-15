@@ -22,6 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'address' => $_POST['address'] ?? '',
                 'is_hq' => !empty($_POST['is_hq']),
                 'status' => $_POST['status'] ?? 'active',
+                'site_kind' => $_POST['site_kind'] ?? 'office',
             ], $id);
             accFlash($id ? 'Sede aggiornata.' : 'Sede creata.');
         }
@@ -48,7 +49,7 @@ accLayoutStart('Sedi', 'admin/branches.php');
     <header class="hq-panel-head hq-toolbar">
         <div>
             <h2>Sedi configurate</h2>
-            <p>Le sedi HostIQ sostituiscono le filiali di Prenotazione sale: sceglile in «Persone in sede» e negli ingressi. <?php echo count($branches); ?> sede/i</p>
+            <p>Ufficio o cantiere: stesso motore (RFID, riunioni, notify, emergenza), lessico e grafica kiosk diversi. <?php echo count($branches); ?> sede/i</p>
         </div>
         <div class="btn-row">
             <a class="btn" href="<?php echo e(accAppUrl('admin/auth_mail.php')); ?>">Autenticazione</a>
@@ -60,14 +61,17 @@ accLayoutStart('Sedi', 'admin/branches.php');
     <?php else: ?>
         <div class="hq-table-wrap">
             <table class="hq-table">
-                <thead><tr><th>Nome</th><th>Codice</th><th>HQ</th><th>Stato</th><th></th></tr></thead>
+                <thead><tr><th>Nome</th><th>Tipo</th><th>Codice</th><th>HQ</th><th>Stato</th><th></th></tr></thead>
                 <tbody>
-                <?php foreach ($branches as $b): ?>
+                <?php foreach ($branches as $b):
+                    $kindLabel = hqSiteLexicon((string) ($b['site_kind'] ?? 'office'))['branch_label'];
+                    ?>
                     <tr>
                         <td>
                             <strong><?php echo e($b['name']); ?></strong>
                             <?php if ($b['address'] !== ''): ?><div class="hq-muted"><?php echo e($b['address']); ?></div><?php endif; ?>
                         </td>
+                        <td><?php echo e($kindLabel); ?></td>
                         <td><?php echo e($b['code'] !== '' ? $b['code'] : '—'); ?></td>
                         <td><?php echo !empty($b['is_hq']) ? 'Sì' : '—'; ?></td>
                         <td><?php echo e($b['status']); ?></td>
@@ -102,6 +106,13 @@ accLayoutStart('Sedi', 'admin/branches.php');
                     </label>
                     <label>Indirizzo<?php echo hqFieldHelp('Indirizzo completo della sede (opzionale).'); ?>
                         <input name="address" maxlength="255" value="<?php echo e((string) ($edit['address'] ?? '')); ?>" placeholder="Opzionale">
+                    </label>
+                    <label>Tipo sede<?php echo hqFieldHelp('Ufficio = reception classica. Cantiere = stessi flussi con lessico e grafica totem dedicati.'); ?>
+                        <select name="site_kind">
+                            <?php $sk = (string) ($edit['site_kind'] ?? 'office'); ?>
+                            <option value="office" <?php echo $sk === 'office' ? 'selected' : ''; ?>>Ufficio</option>
+                            <option value="cantiere" <?php echo $sk === 'cantiere' ? 'selected' : ''; ?>>Cantiere</option>
+                        </select>
                     </label>
                     <label>Stato<?php echo hqFieldHelp('Se non attiva, la sede non è usabile per nuovi ingressi o operazioni.'); ?>
                         <select name="status">

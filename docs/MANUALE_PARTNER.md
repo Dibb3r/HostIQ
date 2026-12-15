@@ -45,6 +45,8 @@ Non far sparire Core-One: va citata come sub-responsabile.
 
 Dentro l’ambiente cliente usi le stesse schermate del responsabile azienda (console, sedi, ingressi, badge, posta, preventivi HW, emergenza). Guida operativa: `docs/MANUALE_COMPANY_ADMIN.md`.
 
+Per clienti **cantiere / RSPP**: in Sedi imposta **Tipo = Cantiere** (stessi flussi RFID/notify/emergenza, testi e tema totem diversi). Dettaglio in `MANUALE_COMPANY_ADMIN.md` §5b.
+
 ---
 
 ## 4. Anagrafica che compare nelle informative

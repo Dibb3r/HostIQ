@@ -62,6 +62,9 @@ function accBranches(): array
                     'code' => (string) ($b['code'] ?? ''),
                     'name' => (string) ($b['name'] ?? ''),
                     'is_hq' => !empty($b['is_hq']),
+                    'site_kind' => function_exists('hqNormalizeSiteKind')
+                        ? hqNormalizeSiteKind((string) ($b['site_kind'] ?? 'office'))
+                        : 'office',
                 ];
             }, $local);
         }
@@ -135,7 +138,11 @@ function accKioskWelcomeLead(int $branchId): string
         return 'Benvenuto in ' . $company;
     }
     $name = accBranchName($branchId);
-    return 'Benvenuto in ' . $company . ' - sede di ' . $name;
+    $kind = ($pdo instanceof PDO && function_exists('hqSiteKindFromBranchId'))
+        ? hqSiteKindFromBranchId($pdo, $branchId)
+        : 'office';
+    $place = function_exists('hqSiteLexicon') ? hqSiteLexicon($kind)['place'] : 'sede';
+    return 'Benvenuto in ' . $company . ' - ' . $place . ' di ' . $name;
 }
 
 function accDefaultBranchId(): int

@@ -453,6 +453,47 @@ body:has([name=area][value=warehouse]:checked) .when-office { display: none; }
         #eef1ef;
     min-height: 100vh;
 }
+/* Atmosfera cantiere: terra/acciaio, senza sovrascrivere --brand-* Pantone cliente */
+.kiosk.is-site-cantiere {
+    background:
+        radial-gradient(ellipse at 12% 0%, rgba(180, 120, 48, 0.16), transparent 46%),
+        radial-gradient(ellipse at 88% 18%, rgba(70, 78, 86, 0.14), transparent 42%),
+        linear-gradient(180deg, #ebe6df 0%, #e4e2dd 48%, #ddd9d2 100%);
+}
+.kiosk.is-site-cantiere:not(.is-welcome)::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.045;
+    background-image:
+        repeating-linear-gradient(
+            -18deg,
+            transparent,
+            transparent 10px,
+            rgba(40, 36, 30, 0.55) 10px,
+            rgba(40, 36, 30, 0.55) 11px
+        );
+}
+.kiosk.is-site-cantiere .kiosk-top,
+.kiosk.is-site-cantiere .kiosk-main {
+    position: relative;
+    z-index: 1;
+}
+.kiosk.is-site-cantiere .kiosk-top small {
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-size: 0.72rem;
+    opacity: 0.85;
+}
+.kiosk.is-site-cantiere .action {
+    border-color: rgba(120, 96, 64, 0.18);
+    box-shadow: 0 10px 28px rgba(40, 36, 30, 0.08);
+}
+.kiosk.is-site-cantiere.is-welcome {
+    background: #161412;
+}
 .kiosk-top {
     display: flex;
     justify-content: space-between;
@@ -1735,6 +1776,115 @@ body:has([name=area][value=warehouse]:checked) .when-office { display: none; }
     color: #9a3412;
 }
 .hq-tenant-banner a { color: #9a3412; font-weight: 700; }
+
+.hq-impersonate-banner {
+    position: sticky;
+    top: 0;
+    z-index: 400;
+    min-height: 2.65rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.45rem 1rem;
+    background: linear-gradient(90deg, #c2410c 0%, #ea580c 55%, #f59e0b 100%);
+    color: #fff7ed;
+    box-shadow: 0 2px 10px rgba(194, 65, 12, 0.35);
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+.hq-impersonate-banner-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.hq-impersonate-banner-text strong { font-weight: 800; }
+.hq-impersonate-exit-btn {
+    flex-shrink: 0;
+    border: 1px solid rgba(255, 247, 237, 0.55);
+    background: rgba(0, 0, 0, 0.18);
+    color: #fff7ed;
+    border-radius: 999px;
+    padding: 0.28rem 0.85rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.hq-impersonate-exit-btn:hover { background: rgba(0, 0, 0, 0.28); }
+body[data-impersonating="1"] .side {
+    top: 0;
+    height: calc(100vh - 2.65rem);
+}
+.hq-impersonate-list {
+    margin-top: 0.5rem;
+    max-height: 360px;
+    min-height: 200px;
+    overflow: auto;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card);
+    padding: 0.35rem;
+}
+.hq-impersonate-group {
+    padding: 0.55rem 0.55rem 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted, #6b7280);
+}
+.hq-impersonate-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    width: 100%;
+    margin: 0;
+    padding: 0.5rem 0.55rem;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+    font: inherit;
+}
+.hq-impersonate-row:hover,
+.hq-impersonate-row:focus-visible {
+    background: color-mix(in srgb, var(--brand-green, #52ae32) 12%, transparent);
+    outline: none;
+}
+.hq-impersonate-row.is-selected {
+    background: color-mix(in srgb, var(--brand-green, #52ae32) 18%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--brand-green, #52ae32) 35%, var(--line));
+}
+.hq-impersonate-check {
+    flex: 0 0 auto;
+    margin-top: 0.2rem;
+    accent-color: var(--brand-green, #52ae32);
+}
+.hq-impersonate-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+}
+.hq-impersonate-text strong {
+    font-weight: 600;
+    font-size: 0.92rem;
+    line-height: 1.25;
+}
+.hq-impersonate-text small {
+    color: var(--muted, #6b7280);
+    font-size: 0.8rem;
+    line-height: 1.3;
+    word-break: break-word;
+}
+.hq-impersonate-empty {
+    padding: 1rem 0.75rem;
+    color: var(--muted, #6b7280);
+    font-size: 0.9rem;
+}
 
 .hq-onboard-steps {
     display: flex;

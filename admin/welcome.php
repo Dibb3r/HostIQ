@@ -69,6 +69,7 @@ $phpUploadMb = (int) floor(min(
 $videoMaxMb = min(250, $phpUploadMb > 0 ? $phpUploadMb : 250);
 ?>
 <p class="lead">Foto, video file o link YouTube sullo schermo di ingresso. Tutti i <strong>video file e YouTube attivi</strong> entrano nella stessa playlist e ruotano in sequenza a fine clip (ordine della tabella). Se non ci sono motion, le foto scorrono in slideshow.</p>
+<p class="hint">Per sedi di tipo <strong>Cantiere</strong> il totem usa un tema dedicato: carica qui foto reali del cantiere (non stock generiche) per rafforzare il contesto RSPP/accoglienza.</p>
 
 <section class="hq-panel">
     <header class="hq-panel-head hq-toolbar">

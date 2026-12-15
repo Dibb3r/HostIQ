@@ -17,7 +17,7 @@ Non vedi: listino SaaS globale, altri tenant, area Platform, pagamenti multi-azi
 Se richiesto, il wizard `admin/onboarding.php` chiede:
 
 1. **Identità** — nome azienda (non lasciare «Azienda»), logo/colori  
-2. **Sede** — almeno una  
+2. **Sede** — almeno una (tipo **Ufficio** o **Cantiere**)  
 3. **Ingresso / totem** — almeno uno (token kiosk)  
 4. **Posta** — link a Autenticazione aziendale (consigliata, non sempre obbligatoria)
 
@@ -68,6 +68,22 @@ Stato «Attivo» + eventuale test (`MAIL_TEST_MODE` solo in lab).
 - RFID **dipendente**: bloccato al totem (timbratura aziendale).  
 - RFID **pool** già in uso: uscita visita.  
 - Pulsante **Usa**: codice a mano anche senza fotocamera.
+
+---
+
+## 5b. Modalità cantiere (RSPP)
+
+HostIQ gestisce anche i **cantieri** con gli stessi flussi dell’ufficio. In **Sedi** imposta **Tipo sede = Cantiere** (un’azienda può avere HQ ufficio + più cantieri).
+
+| Esigenza tipica RSPP | Come in HostIQ |
+|----------------------|----------------|
+| Ingresso con badge RFID | Badge permanenti / pool + totem |
+| Fornitori / riunioni | Inviti e check-in con referente |
+| Avviso a chi accoglie | Email automatica al responsabile (`notify_host`) — testo «Ospite in cantiere» |
+| Criticità e punti di raccolta | Modulo Emergenza + export CSV |
+
+Cosa cambia sul cantiere: **lessico** (in cantiere / persone in cantiere) e **tema grafico totem**. In **Schermo welcome** carica foto reali del cantiere.  
+Fuori scope in questa versione: checklist DPI, formatori obbligatori, app mobile capo cantiere.
 
 ---
 

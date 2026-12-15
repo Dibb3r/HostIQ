@@ -522,13 +522,14 @@ function accNotifyHost(PDO $pdo, array $visit): void
     if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         return;
     }
+    $lex = function_exists('hqSiteLexiconForVisit') ? hqSiteLexiconForVisit($pdo, $visit) : hqSiteLexicon('office');
     $where = trim((string) ($visit['place_label'] ?? ''));
     $area = accAreaLabel((string) ($visit['area'] ?? 'office'));
     $when = accFormatTime((string) ($visit['checked_in_at'] ?? accNow()));
     $name = accVisitorDisplayName($visit);
     $company = trim((string) ($visit['company'] ?? ''));
     $badgeNo = trim((string) ($visit['badge_code'] ?? ''));
-    $subject = 'Ospite in sede: ' . $name;
+    $subject = $lex['guest_mail_title'] . ': ' . $name;
     $text = $name
         . ($company !== '' ? ' (' . $company . ')' : '')
         . " è entrato.\n"
@@ -538,7 +539,7 @@ function accNotifyHost(PDO $pdo, array $visit): void
 
     $intro = '<p style="margin:0 0 10px"><strong>' . e($name) . '</strong>'
         . ($company !== '' ? ' <span style="color:#545857">(' . e($company) . ')</span>' : '')
-        . ' è entrato in sede.</p>'
+        . ' è entrato ' . e($lex['in_place']) . '.</p>'
         . '<p style="margin:0 0 14px;color:#545857">Ingresso registrato alle <strong style="color:#1a1f1c">' . e($when) . '</strong>.</p>';
     if ($badgeNo !== '') {
         $intro .= '<div style="margin:0 0 8px;padding:14px 16px;border-radius:12px;background:#eef8ea;border:1px solid #cfe9c4">'
@@ -559,7 +560,7 @@ function accNotifyHost(PDO $pdo, array $visit): void
         $details[] = ['label' => 'Appuntamento', 'value' => (string) $visit['title']];
     }
 
-    $html = accMailBrandedHtml('Ospite in sede', $intro, $details, 'Ricevi questa mail perché sei il referente dell’ingresso.');
+    $html = accMailBrandedHtml($lex['guest_mail_title'], $intro, $details, 'Ricevi questa mail perché sei il referente dell’ingresso.');
     $inline = [];
     $logo = accMailLogoPath();
     if ($logo !== '') {
@@ -703,7 +704,8 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
     }
     $open = accOpenVisitForPerson($pdo, $personId);
     if ($open && !$isRelocate) {
-        return ['ok' => false, 'error' => 'Questa persona risulta già in sede.', 'visit' => $open];
+        $lexOpen = function_exists('hqSiteLexiconForVisit') ? hqSiteLexiconForVisit($pdo, $open) : hqSiteLexicon('office');
+        return ['ok' => false, 'error' => 'Questa persona risulta già ' . $lexOpen['in_place'] . '.', 'visit' => $open];
     }
     if ($open && $isRelocate) {
         return accRelocate($pdo, (int) $open['id'], [
@@ -843,7 +845,8 @@ function accCheckInInvite(PDO $pdo, array $visit, ?array $gate, array $in): arra
         return ['ok' => false, 'error' => 'Questa visita è già chiusa.'];
     }
     if (($visit['status'] ?? '') === 'in') {
-        return ['ok' => true, 'visit' => $visit, 'warning' => 'Sei già registrato in sede.'];
+        $lexHere = function_exists('hqSiteLexiconForVisit') ? hqSiteLexiconForVisit($pdo, $visit) : hqSiteLexicon('office');
+        return ['ok' => true, 'visit' => $visit, 'warning' => 'Sei già registrato ' . $lexHere['in_place'] . '.'];
     }
     $privacy = accRequirePrivacyAck($in, true);
     if (empty($privacy['ok'])) {
@@ -1133,14 +1136,15 @@ function accSendInviteMail(PDO $mailPdo, array $visit): bool
     if (!empty($visit['expected_until'])) {
         $when .= ' – ' . date('H:i', strtotime((string) $visit['expected_until']));
     }
-    $subject = 'Ingresso in sede — ' . ($visit['title'] !== '' ? $visit['title'] : 'appuntamento');
+    $lexInvite = function_exists('hqSiteLexiconForVisit') ? hqSiteLexiconForVisit($mailPdo, $visit) : hqSiteLexicon('office');
+    $subject = $lexInvite['entry_mail_title'] . ' — ' . ($visit['title'] !== '' ? $visit['title'] : 'appuntamento');
     $greet = accVisitorDisplayName($visit, '');
     $hello = $greet !== '' ? ('Ciao ' . $greet) : 'Ciao';
     $text = "{$hello},\n\n"
         . "ti aspettiamo" . ($when !== '—' ? " il {$when}" : '') . ".\n"
         . "Sala: {$visit['place_label']}\n"
         . "Referente: {$visit['host_name']}\n\n"
-        . "All'ingresso in sede:\n"
+        . "All'ingresso " . $lexInvite['in_place'] . ":\n"
         . "- Pass (apri sul telefono e mostra il QR):\n{$url}\n"
         . ($code !== '' ? "- Codice invito (se il QR non si legge, digitalo al totem): {$code}\n" : '')
         . "- In alternativa usa l'allegato ingresso-qr.png\n";

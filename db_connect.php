@@ -36,6 +36,7 @@ require_once __DIR__ . '/includes/rfid_badges.php';
 require_once __DIR__ . '/includes/presenze.php';
 require_once __DIR__ . '/includes/emergency.php';
 require_once __DIR__ . '/includes/audit.php';
+require_once __DIR__ . '/includes/impersonate.php';
 require_once __DIR__ . '/includes/kiosk_media.php';
 
 date_default_timezone_set(accCfg('APP_TIMEZONE', 'Europe/Rome'));
@@ -128,6 +129,7 @@ if (
     if (
         function_exists('accMustForcePasswordChange')
         && accMustForcePasswordChange($fresh)
+        && !(function_exists('hqIsImpersonating') && hqIsImpersonating())
         && !in_array($script, ['profile.php', 'logout.php'], true)
     ) {
         header('Location: ' . accPasswordChangeRequiredUrl());

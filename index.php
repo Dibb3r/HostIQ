@@ -70,27 +70,35 @@ $filteredInside = match ($view) {
     'consultant' => $consultants,
     default => $inside,
 };
+$siteLex = function_exists('hqSiteLexicon')
+    ? hqSiteLexicon(hqSiteKindFromBranchId($pdo, $branchId))
+    : hqSiteLexicon('office');
 $listTitle = match ($view) {
-    'visitor' => 'Visitatori in sede',
-    'consultant' => 'Consulenti in sede',
+    'visitor' => 'Visitatori ' . $siteLex['in_place'],
+    'consultant' => 'Consulenti ' . $siteLex['in_place'],
     default => 'Dentro adesso',
 };
 
 require __DIR__ . '/includes/layout.php';
-accLayoutStart('Persone in sede', 'index.php');
+accLayoutStart($siteLex['people_title'], 'index.php');
 ?>
 <form class="filters" method="post">
     <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
     <input type="hidden" name="action" value="branch">
     <input type="hidden" name="view" value="<?php echo e($view); ?>">
-    <label>Sede in cui ti trovi
+    <label>Sede / cantiere in cui ti trovi
         <select name="branch" required onchange="this.form.submit()">
             <?php if (!accBranches()): ?>
                 <option value="">Nessuna sede configurata</option>
             <?php endif; ?>
             <?php foreach (accBranches() as $branch): ?>
                 <option value="<?php echo (int) $branch['id']; ?>" <?php echo $branchId === (int) $branch['id'] ? 'selected' : ''; ?>>
-                    <?php echo e($branch['name']); ?>
+                    <?php echo e($branch['name']); ?><?php
+                    $bk = (string) ($branch['site_kind'] ?? '');
+                    if ($bk === 'cantiere') {
+                        echo ' · Cantiere';
+                    }
+                    ?>
                 </option>
             <?php endforeach; ?>
         </select>
@@ -108,7 +116,7 @@ accLayoutStart('Persone in sede', 'index.php');
 <p class="hint">Stai vedendo solo <?php echo e(accBranchName($branchId)); ?>. Clicca un numero per filtrare l’elenco.</p>
 <div class="cards">
     <a class="stat<?php echo $view === 'all' ? ' is-on' : ''; ?>" href="<?php echo e(accAppUrl(accIndexUrl($branchId, 'all'))); ?>">
-        <b><?php echo count($inside); ?></b><span>In sede adesso</span>
+        <b><?php echo count($inside); ?></b><span><?php echo e(ucfirst($siteLex['in_place'])); ?> adesso</span>
     </a>
     <a class="stat<?php echo $view === 'visitor' ? ' is-on' : ''; ?>" href="<?php echo e(accAppUrl(accIndexUrl($branchId, 'visitor'))); ?>">
         <b><?php echo count($visitors); ?></b><span>Visitatori</span>
@@ -126,7 +134,13 @@ accLayoutStart('Persone in sede', 'index.php');
 
 <h2 id="elenco"><?php echo e($listTitle); ?></h2>
 <?php if (!$filteredInside): ?>
-    <p class="note"><?php echo $view === 'visitor' ? 'Nessun visitatore in sede.' : ($view === 'consultant' ? 'Nessun consulente in sede.' : 'Nessun ospite in sede in questa filiale.'); ?></p>
+    <p class="note"><?php
+        echo $view === 'visitor'
+            ? ('Nessun visitatore ' . $siteLex['in_place'] . '.')
+            : ($view === 'consultant'
+                ? ('Nessun consulente ' . $siteLex['in_place'] . '.')
+                : ('Nessun ospite ' . $siteLex['in_place'] . ' in questa sede.'));
+    ?></p>
 <?php else: ?>
 <div class="table-wrap">
 <table>

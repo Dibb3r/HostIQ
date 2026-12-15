@@ -77,6 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'address' => $_POST['address'] ?? '',
                 'is_hq' => true,
                 'status' => 'active',
+                'site_kind' => $_POST['site_kind'] ?? 'office',
             ]);
             accFlash('Sede creata.');
             accRedirect('admin/onboarding.php?step=gate');
@@ -248,7 +249,11 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
     <?php if ($status['branch_ok']): ?>
         <ul class="hq-onboard-list">
             <?php foreach ($branches as $b): ?>
-                <li><strong><?php echo e($b['name']); ?></strong><?php if ($b['address'] !== ''): ?> — <?php echo e($b['address']); ?><?php endif; ?></li>
+                <li>
+                    <strong><?php echo e($b['name']); ?></strong>
+                    · <?php echo e(hqSiteLexicon((string) ($b['site_kind'] ?? 'office'))['branch_label']); ?>
+                    <?php if ($b['address'] !== ''): ?> — <?php echo e($b['address']); ?><?php endif; ?>
+                </li>
             <?php endforeach; ?>
         </ul>
         <div class="btn-row">
@@ -259,11 +264,17 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
             <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
             <input type="hidden" name="action" value="save_branch">
             <div class="hq-form-grid">
-                <label>Nome sede<?php echo hqFieldHelp('Nome della sede principale da creare ora.'); ?>
-                    <input name="name" required maxlength="160" placeholder="Es. Sede Milano">
+                <label>Nome sede<?php echo hqFieldHelp('Nome della sede o del cantiere principale da creare ora.'); ?>
+                    <input name="name" required maxlength="160" placeholder="Es. Sede Milano / Cantiere Nord">
                 </label>
                 <label>Codice<?php echo hqFieldHelp('Sigla breve opzionale (es. MI).'); ?>
                     <input name="code" maxlength="32" placeholder="Opzionale">
+                </label>
+                <label>Tipo sede<?php echo hqFieldHelp('Ufficio o cantiere: stessi flussi, testi e grafica totem diversi.'); ?>
+                    <select name="site_kind">
+                        <option value="office">Ufficio</option>
+                        <option value="cantiere">Cantiere</option>
+                    </select>
                 </label>
                 <label>Indirizzo<?php echo hqFieldHelp('Indirizzo della sede (opzionale).'); ?>
                     <input name="address" maxlength="255" placeholder="Opzionale">

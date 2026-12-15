@@ -2,9 +2,9 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 15/12/2026 — policy git/deploy (bugfix auto vs feature da concordare)
+> **Ultimo aggiornamento:** 15/12/2026 — v0.6.1 cantiere + posta platform/log + filtri liste + UX tenant
 
-**Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One)  
+**Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio e cantiere**  
 **Licenziante:** Core-One  
 **Repo:** https://github.com/Dibb3r/HostIQ.git (`main`)  
 **Cartella locale:** `C:\Docker\HostIQ`  
@@ -18,7 +18,7 @@
 
 ## 1. Ruolo
 
-Stai sviluppando **HostIQ**: check-in/out totem, badge RFID, reception, emergenza, media welcome, identità cliente (nome/logo/Pantone), billing SaaS, canale partner.  
+Stai sviluppando **HostIQ**: check-in/out totem, badge RFID, reception, emergenza, media welcome, identità cliente (nome/logo/Pantone), billing SaaS, canale partner, **sedi Ufficio/Cantiere**.  
 Deployment **cloud Docker** e **on-premises** (stesso codice, env diversi).
 
 Devi:
@@ -126,6 +126,7 @@ Pannello admin: utenti, ruolo `company_admin|reception`, privilegi CSV:
 | Google Workspace | `includes/google_mail.php` — Gmail API |
 | SMTP | `includes/smtp_mail.php` |
 | Sedi / Sale / Agenda | `admin/branches.php`, `admin/rooms.php`, `rooms/*` |
+| Tipo sede | `branches.site_kind` = `office` \| `cantiere` — lessico + tema kiosk; stessi flussi RFID/notify/emergenza |
 
 ### 4.4 Ruoli (UI separate)
 
@@ -150,12 +151,13 @@ Seed demo: `tools/seed_demo_company.php` → **Demo SpA**.
 
 ### 4.6 Emergenza
 
-Presenti in sede (+ SW facciale se configurato). Email responsabili (`notify_managers`) via provider attivo. Export CSV raccolta.
+Presenti nella sede/cantiere del gate (+ SW facciale se configurato). Email responsabili (`notify_managers`) via provider attivo. Export CSV. Lessico FAB/titoli da `hqSiteLexicon*`.
 
 ### 4.7 Billing + preventivi HW
 
 Piani, initial/addon/renewal in `platform/billing.php`.  
-Cliente: `admin/quotes.php` → `requested` / `quoted` / `paid`.
+Cliente: `admin/quotes.php` → `requested` / `quoted` / `paid`.  
+Creazione tenant: **utenti fatturati / max utenti** da `included_users` del piano (non default legacy 100/10).
 
 ### 4.8 Partner / vendite indirette
 
@@ -170,12 +172,34 @@ Cliente: `admin/quotes.php` → `requested` / `quoted` / `paid`.
 
 - Privacy: ack kiosk, retention, anonymize — `includes/privacy.php`  
 - Legale bozza: `legal/`  
-- Onboarding: `admin/onboarding.php`  
+- Onboarding: `admin/onboarding.php` (tipo sede Ufficio/Cantiere)  
 - Audit + CSV: `includes/audit.php`, `admin/export_*.php`
 
 ### 4.10 On-prem
 
 `docs/ONPREM.md` + `docker-compose.onprem.yml`. Niente hardcode runtime a hostiq.core-one.eu.
+
+### 4.11 Modalità cantiere (RSPP)
+
+| Pezzo | Dettaglio |
+|-------|-----------|
+| Modello | **Per sede:** `branches.site_kind` = `office` \| `cantiere` (HQ ufficio + N cantieri ok) |
+| Helper | `hqSiteLexicon*` in `includes/rooms.php` |
+| UI | `admin/branches.php`, onboarding step sede |
+| Runtime | Mail host «Ospite in cantiere»; kiosk `body.is-site-cantiere`; presenti lessico |
+| Media | Stesso `kiosk_media` tenant; hint in `admin/welcome.php` |
+| Fuori scope ora | DPI, playlist welcome per-sede, assembly point per-branch, SMS |
+
+RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso RSPP.
+
+### 4.12 Platform ops (posta, log, filtri)
+
+| Pezzo | Path |
+|-------|------|
+| Posta Core-One | `platform/mail.php` + `includes/platform_mail.php` |
+| Log email | `includes/mail_log.php` → `email_logs`; UI `platform/email_logs.php` |
+| Log sistema | `platform/system_logs.php` su `audit_log` |
+| Filtri liste | `includes/list_filters.php` — utenti (per azienda), tenant, partner, log |
 
 ---
 
@@ -183,39 +207,41 @@ Cliente: `admin/quotes.php` → `requested` / `quoted` / `paid`.
 
 ### Fase
 
-**v0.6** — multi-azienda + RFID + billing + filoni Evolutive + **canale partner** + manuali operativi.
+**v0.6** — multi-azienda + RFID + billing + filoni Evolutive + **canale partner** + manuali.  
+**v0.6.1** — **cantiere** + posta/log platform + filtri liste + UX tenant (slug live, default piano).
 
 ### Completato
 
 | Area | Dettaglio |
 |------|-----------|
 | Mirror / Docker / Cloud | Accoglienza→HostIQ; locale `:8090`; prod Hetzner + NPM SSL |
-| Git | `main` → github.com/Dibb3r/HostIQ |
+| Git | `main` → github.com/Dibb3r/HostIQ · policy §1b |
 | Ruoli | platform / partner / company_admin / reception |
-| Mail | Microsoft / Google / SMTP unificati |
-| Sale | Prenotazioni + sync evento Graph (soft-fail) |
-| Billing + preventivi HW | Listino + quotes company→platform |
+| Mail tenant | Microsoft / Google / SMTP (`admin/auth_mail.php`) |
+| Sale | Prenotazioni + Graph soft-fail |
+| Billing + preventivi HW | Listino + quotes; default utenti da piano |
 | Privacy / audit / export | Ack, retention, anonymize, audit_log, CSV |
-| Onboarding | Wizard company_admin |
+| Onboarding | Wizard + tipo sede |
 | Partner | Vendite indirette + brand legale canale |
-| Posta Platform | `platform/mail.php` — email notifiche Core-One + SMTP; `hqPlatformNotify()` |
-| Log email / sistema | `platform/email_logs.php`, `platform/system_logs.php` (audit_log) |
-| On-prem doc | `docs/ONPREM.md` |
-| Manuali | Platform, company_admin, partner |
-| Security doc | `docs/SECURITY.md` (hardening + ambito pentest) |
-| Privilegi admin | `accCan` su gates/badges/media/company |
+| Posta Platform | `platform/mail.php` + `hqPlatformNotify()` |
+| Log email / sistema | `email_logs` + UI; `system_logs` |
+| Filtri platform | Widget live utenti/tenant/partner/log |
+| Cantiere | `site_kind`, lessico, tema kiosk, docs RSPP |
+| On-prem / Manuali / Security | ONPREM + tre manuali + SECURITY.md |
+| Privilegi admin | `accCan` gates/badges/media/company |
 
 ### Deploy
 
-Vedi **§1b** (procedura completa commit → push → pull prod). Bugfix in automatico; feature serie da concordare.
+Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 
 ### In corso / prossimo
 
-- Collaudo mail emergenza **in cloud** (manuale)  
+- Collaudo mail emergenza **in cloud**  
 - Google Calendar sale  
-- Validazione legale bozze (avvocato)  
-- Hardening / **penetration test** esterno (`docs/SECURITY.md`)  
-- CSP e gap sicurezza elencati in SECURITY §3  
+- Validazione legale (avvocato)  
+- Hardening / **pentest** esterno  
+- CSP (SECURITY §3)  
+- (Opz.) Cantiere v2: DPI / media-muster per sede  
 
 ### Bug / TODO
 
@@ -224,12 +250,15 @@ Vedi **§1b** (procedura completa commit → push → pull prod). Bugfix in auto
 | TODO-GOOGLE-CAL | Sync eventi Google Calendar sale |
 | TODO-MAIL-CLOUD | Collaudo `notify_managers` in prod |
 | TODO-LEGAL-REVIEW | Avvocato su `legal/` + DPA canale |
-| TODO-PENTEST | Commissionare web app pentest (staging); smoke interni in SECURITY §5 |
-| TODO-CSP | Valutare Content-Security-Policy |
-| TODO-SYNC-ACCOGLIENZA | Valutare backport da Accoglienza |
+| TODO-PENTEST | Pentest staging; smoke SECURITY §5 |
+| TODO-CSP | Content-Security-Policy |
+| TODO-SYNC-ACCOGLIENZA | Valutare backport Accoglienza |
+| TODO-CANTIERE-V2 | DPI / media per-sede / muster per-branch |
 | ~~TODO-O365-CAL~~ | Fatto |
 | ~~TODO-ONPREM-DOC~~ | Fatto |
 | ~~TODO-PRIV-ENFORCE~~ | Fatto |
+| ~~TODO-CANTIERE-V1~~ | Fatto |
+| ~~TODO-PLATFORM-MAIL-LOG~~ | Fatto |
 
 ---
 
@@ -238,35 +267,36 @@ Vedi **§1b** (procedura completa commit → push → pull prod). Bugfix in auto
 | Priorità | Voce |
 |----------|------|
 | **P1** | Collaudo email emergenza cloud |
-| **P1** | Smoke sicurezza interni + pianificazione pentest esterno |
+| **P1** | Smoke sicurezza + pianificazione pentest |
 | **P2** | Google Calendar sale |
-| **P2** | Validazione legale + placeholder DPO/sub-processors |
-| **P2** | CSP / hardening residuo (SECURITY §3) |
-| **P3** | MFA o mitigazioni equivalenti (VPN / IdP) |
-| Opz. | Multi-tenant DB vero; listino partner self-service |
+| **P2** | Validazione legale + DPO/sub-processors |
+| **P2** | CSP / hardening residuo |
+| **P3** | MFA o equivalenti |
+| **P3** | Cantiere v2 se richiesto RSPP |
+| Opz. | Multi-tenant DB; listino partner self-service |
 
-**Prossima ripartenza:** collaudo cloud mail emergenza; eseguire smoke SECURITY §5; poi preventivare pentest su staging.
+**Prossima ripartenza:** collaudo cloud mail emergenza; smoke SECURITY §5; pentest staging. Cantiere v1 in prodotto.
 
 ---
 
 ## 5c. Chat Cursor (filoni)
 
-**Evolutive** = indice. Prompt: agent store `hostiq-chats/*.prompt.md`.
+**Evolutive** = indice.
 
 | Chat | Cosa | Stato |
 |------|------|--------|
-| Evolutive | Roadmap / MASTER | attiva |
+| **Evolutive** | Roadmap / MASTER / cantiere / platform mail+log / filtri | **attiva** (v0.6.1 in codice) |
 | HQ-Preventivi | Preventivi HW | fatto |
-| HQ-Mail-Emergenza | notify_managers | codice fatto; collaudo cloud aperto |
+| HQ-Mail-Emergenza | notify_managers | codice ok; collaudo cloud aperto |
 | HQ-Privilegi | accCan admin | fatto |
 | HQ-Calendario | Graph sala | fatto (Google TODO) |
 | HQ-Privacy | Ack/retention | fatto |
 | HQ-Onboarding | Wizard | fatto |
 | HQ-Onprem | Docs compose | fatto |
 | HQ-Report-Audit | CSV/audit | fatto |
-| HQ-Legale | ToS/DPA | bozze fatte; review avvocato aperta |
+| HQ-Legale | ToS/DPA | bozze; review avvocato aperta |
 | HQ-Partner | Vendite indirette | fatto |
-| **HQ-Security** | Hardening + pentest prep | **prossimo** |
+| **HQ-Security** | Hardening + pentest | **prossimo** |
 
 ---
 
@@ -274,14 +304,17 @@ Vedi **§1b** (procedura completa commit → push → pull prod). Bugfix in auto
 
 | Area | Path |
 |------|------|
-| Docker | `Dockerfile`, `docker-compose.yml`, `docker-compose.prod.yml`, `docker-compose.onprem.yml`, `.env.example` |
+| Docker | `Dockerfile`, `docker-compose*.yml`, `.env.example` |
 | Bootstrap | `db_connect.php`, `includes/security/`, `includes/config_load.php` |
 | Partner | `includes/partners.php`, `platform/partners.php`, `partner/index.php` |
-| Auth posta | `admin/auth_mail.php`, `includes/mail_providers.php`, … |
+| Auth posta | `admin/auth_mail.php`, `includes/mail_providers.php` |
+| Posta / log platform | `platform/mail.php`, `includes/platform_mail.php`, `includes/mail_log.php`, `platform/email_logs.php`, `platform/system_logs.php` |
+| Filtri | `includes/list_filters.php` |
+| Sedi / cantiere | `includes/rooms.php`, `includes/rooms_schema.php`, `admin/branches.php` |
 | Billing | `includes/billing.php`, `platform/billing.php`, `admin/quotes.php` |
 | Privacy/legal | `includes/privacy.php`, `legal/` |
 | Docs | `docs/MANUALE_*.md`, `docs/ONPREM.md`, `docs/SECURITY.md` |
-| Kiosk / emergenza | `kiosk/*`, `api/emergency.php`, `js/emergency-board.js` |
+| Kiosk | `kiosk/*`, `api/emergency.php`, `css/app.css` (`.is-site-cantiere`) |
 
 ---
 
@@ -289,14 +322,14 @@ Vedi **§1b** (procedura completa commit → push → pull prod). Bugfix in auto
 
 1. HostIQ è il **prodotto**; Accoglienza resta installazione storica Prasco  
 2. Patch Accoglienza ≠ merge automatico  
-3. Cloud e on-prem condividono il codice; cambiano env/URL  
+3. Cloud e on-prem: stesso codice, env diversi  
 4. O365/Graph sale: soft-fail se non configurato  
-5. **Git:** bugfix → commit+push+pull prod automatici (§1b); modifiche serie → concordare prima  
-
+5. **Git:** bugfix → commit+push+pull prod (§1b); feature serie → concordare  
 6. **Dipendenti non check-inano al totem ospiti**  
 7. Emergenza = solo **già presenti**  
-8. **Canale partner:** Cliente = Titolare; Partner = fornitore commerciale/Responsabile tipico; Core-One = sub-responsabile infrastruttura (sempre citata)  
-9. Pentest: solo report/remediation in repo; **nessun** exploit/PoC offensivo nei commit HostIQ  
+8. **Canale partner:** Cliente = Titolare; Partner = fornitore commerciale; Core-One = sub-responsabile  
+9. Pentest: solo report/remediation; **nessun** exploit/PoC in repo  
+10. **Cantiere:** tipo a livello **sede**; v1 = lessico + tema; DPI solo su richiesta  
 
 ---
 
@@ -306,6 +339,7 @@ Vedi **§1b** (procedura completa commit → push → pull prod). Bugfix in auto
 Leggi C:\Docker\HostIQ\MASTER_PROMPT.md (§1b git/deploy, §5 / §5b, docs/SECURITY.md).
 Continua HostIQ (Docker). Italiano. Non toccare Accoglienza salvo richiesta.
 Bugfix: commit+push+pull prod automatici (§1b). Feature serie: concordare prima. Non avviare XAMPP.
+Cantiere = branches.site_kind; platform mail/log/filtri già in v0.6.1.
 ```
 
 ## 9. Allineamento Obsidian
@@ -318,10 +352,11 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
-| 15/12/2026 | Policy §1b: bugfix → commit/push/pull prod auto; modifiche serie da concordare; procedura git Windows+SSH |
-| 15/12/2026 | Help campi ?; dialog no-close backdrop; avviso piano; bootstrap mail 1° utente; Elimina persone/utenti |
-| 14/12/2026 | v0.6 docs: MASTER aggiornato; manuali Platform / company_admin / Partner; SECURITY hardening+piano pentest; gap P1 security |
-| 14/12/2026 | HQ-Partner: vendite indirette + legale/privacy canale |
-| 14/12/2026 | Evolutive filoni (preventivi, privilegi, privacy, Graph, mail, onboarding, onprem, report, legale) |
+| 15/12/2026 | MASTER allineato v0.6.1: §4.11 cantiere, §4.12 platform ops, filtri, TODO/roadmap |
+| 15/12/2026 | Modalità cantiere codice + docs RSPP |
+| 14/12/2026 | Posta Core-One + email/system logs; filtri liste; UX tenant (piano→utenti, slug) |
+| 15/12/2026 | Policy §1b git/deploy Windows+SSH |
+| 15/12/2026 | Help campi ?; dialog; avviso piano; bootstrap mail 1° utente; Elimina persone/utenti |
+| 14/12/2026 | v0.6 docs + SECURITY + partner + filoni Evolutive |
 | 14/12/2026 | Auth posta unificata Microsoft/Google/SMTP |
-| 10/12/2026 | Platform vs company_admin; kiosk RFID; billing listino; emergenza presenti |
+| 10/12/2026 | Platform vs company_admin; kiosk RFID; billing; emergenza |

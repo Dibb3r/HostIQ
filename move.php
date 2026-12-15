@@ -54,7 +54,8 @@ require __DIR__ . '/includes/layout.php';
 require __DIR__ . '/includes/visit_form.php';
 accLayoutStart('Aggiorna posizione', 'index.php');
 ?>
-<p class="lead"><?php echo e((string) $visit['visitor_name']); ?> è in sede.
+<?php $siteLexMove = function_exists('hqSiteLexiconForVisit') ? hqSiteLexiconForVisit($pdo, $visit) : hqSiteLexicon('office'); ?>
+<p class="lead"><?php echo e((string) $visit['visitor_name']); ?> è <?php echo e($siteLexMove['in_place']); ?>.
     <?php echo $isConsultant
         ? ' Aggiorna solo il luogo: il referente è fisso sul badge consulente.'
         : ' Aggiorna referente e luogo: la scheda emergenza usa questi dati.'; ?>

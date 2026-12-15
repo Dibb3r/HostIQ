@@ -18,6 +18,7 @@ function migrateHostIqRoomsSchema(PDO $pdo): void
           name VARCHAR(160) NOT NULL,
           is_hq TINYINT(1) NOT NULL DEFAULT 0,
           status ENUM('active','inactive') NOT NULL DEFAULT 'active',
+          site_kind ENUM('office','cantiere') NOT NULL DEFAULT 'office',
           address VARCHAR(255) NOT NULL DEFAULT '',
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -25,6 +26,18 @@ function migrateHostIqRoomsSchema(PDO $pdo): void
           INDEX idx_branches_status (status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
+
+    try {
+        $siteKindCol = $pdo->query("SHOW COLUMNS FROM branches LIKE 'site_kind'")->fetch();
+        if (!$siteKindCol) {
+            $pdo->exec(
+                "ALTER TABLE branches
+                 ADD COLUMN site_kind ENUM('office','cantiere') NOT NULL DEFAULT 'office' AFTER status"
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
 
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS meeting_rooms (

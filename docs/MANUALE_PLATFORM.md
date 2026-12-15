@@ -20,9 +20,9 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 | Voce | Path | Uso |
 |------|------|-----|
 | Dashboard | `platform/index.php` | KPI tenant / ultimi pagamenti |
-| Tenant | `platform/tenants.php` | Crea/modifica aziende, anagrafica fiscale, partner, Apri ambiente |
-| Vendite indirette | `platform/partners.php` | Partner/rivenditori, margine, login console partner |
-| Utenti | `platform/users.php` | Account platform e responsabili; password policy / reinvio credenziali |
+| Tenant | `platform/tenants.php` | Crea/modifica aziende (filtri live), anagrafica fiscale, partner, Apri ambiente |
+| Vendite indirette | `platform/partners.php` | Partner/rivenditori (filtri), margine, login console partner |
+| Utenti | `platform/users.php` | Account platform e responsabili; **filtri** (azienda/ruolo/stato) + elenco **raggruppato per azienda** |
 | Piani e listino | `platform/plans.php` | €/utente, antenna, badge, minimi |
 | Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti |
 | **Posta Core-One** | `platform/mail.php` | **Tua** email notifiche (`support@…`) + SMTP invio (Aruba). Non è la posta del cliente. |
@@ -37,9 +37,12 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 2. Sezione **Dove ricevo le notifiche**: `support@core-one.eu` → Salva.  
 3. Sezione **SMTP**: Aruba (`smtps.aruba.it` / 465 / ssl) con la stessa casella → Verifica → Attiva.  
 4. **Salva e invia prova a me** → leggi la mail in Webmail Aruba.  
+5. Controlla **Log email** (`platform/email_logs.php`) per stato/orario invio; **Log sistema** per audit login/azioni.
 
 Da lì HostIQ ti avvisa su preventivi HW, alert piano, ecc.  
 La **ricezione** resta su Aruba/Outlook: HostIQ non ha inbox.
+
+Le liste lunghe (utenti, tenant, partner, log) hanno **filtri live** in cima (come Repair Tracker): testo con debounce, select al change.
 
 ---
 
@@ -50,7 +53,7 @@ La **ricezione** resta su Aruba/Outlook: HostIQ non ha inbox.
 2. **Subito dopo: Pagamenti e rinnovi** → registra l’**acquisto iniziale** (offerta che il cliente riceve via email e deve accettare). HostIQ ti porta lì automaticamente alla creazione.  
 3. **Partner di canale** = «Vendita diretta Core-One» (vuoto) oppure collega un partner.  
 4. Crea o assegna un `company_admin` (Platform → Utenti oppure dopo Aver aperto l’ambiente → Console).  
-5. **Apri ambiente cliente** → completa onboarding (brand, sede, ingresso, posta).  
+5. **Apri ambiente cliente** → completa onboarding (brand, sede Ufficio/Cantiere, ingresso, posta).  
 6. Collauda kiosk e, se serve, email emergenza.
 
 ---
@@ -113,7 +116,8 @@ docker restart hostiq_app
 
 - [ ] Tenant attivo, piano e utenti fatturati  
 - [ ] Admin cliente creato / credenziali inviate  
-- [ ] Onboarding: brand ≠ «Azienda», ≥1 sede, ≥1 ingresso  
+- [ ] Onboarding: brand ≠ «Azienda», ≥1 sede (Ufficio o **Cantiere**), ≥1 ingresso  
+- [ ] Se cantiere: tipo sede + foto welcome contestuali + prova mail «Ospite in cantiere»  
 - [ ] Provider posta Attivo (Microsoft / Google / SMTP)  
 - [ ] Ordine iniziale HW se previsto  
 - [ ] Prova check-in kiosk + informativa privacy  
