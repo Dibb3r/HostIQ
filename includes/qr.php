@@ -17,10 +17,26 @@ function accQrBadgePayload(string $token): string
     return accAppUrl('t.php?b=' . rawurlencode($token));
 }
 
+/** Percorsi candidati per TCPDF2DBarcode (vendored HostIQ + legacy RepairTracker). */
+function accQrTcpdfLibPath(): ?string
+{
+    $candidates = [
+        __DIR__ . '/lib/tcpdf/tcpdf_barcodes_2d.php',
+        dirname(__DIR__, 2) . '/RepairTracker/includes/tcpdf/tcpdf_barcodes_2d.php',
+        dirname(__DIR__) . '/../RepairTracker/includes/tcpdf/tcpdf_barcodes_2d.php',
+    ];
+    foreach ($candidates as $path) {
+        if (is_file($path)) {
+            return $path;
+        }
+    }
+    return null;
+}
+
 function accQrMatrix(string $payload): ?array
 {
-    $lib = dirname(__DIR__, 2) . '/RepairTracker/includes/tcpdf/tcpdf_barcodes_2d.php';
-    if (!is_file($lib)) {
+    $lib = accQrTcpdfLibPath();
+    if ($lib === null) {
         return null;
     }
     require_once $lib;

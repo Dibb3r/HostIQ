@@ -215,7 +215,7 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
                             <?php endif; ?>
                             <?php if ($digitalToken !== ''): ?>
                                 <a class="btn" target="_blank" rel="noopener"
-                                   href="<?php echo e(accAppUrl('qr.php?b=' . urlencode($digitalToken))); ?>">QR</a>
+                                   href="<?php echo e(accAppUrl('badge.php?b=' . urlencode($digitalToken))); ?>">QR</a>
                             <?php endif; ?>
                             <?php if (($row['status'] ?? '') !== 'in_use'): ?>
                                 <form method="post" onsubmit="return confirm('Eliminare il badge n° <?php echo (int) $row['badge_number']; ?>?');">

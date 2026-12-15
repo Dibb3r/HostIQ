@@ -17,11 +17,19 @@ if ($payload === '') {
     exit;
 }
 $png = accQrPng($payload);
-if ($png === null) {
-    header('Content-Type: image/svg+xml; charset=UTF-8');
-    echo accQrSvg($payload);
+if ($png !== null) {
+    header('Content-Type: image/png');
+    header('Cache-Control: private, max-age=3600');
+    echo $png;
     exit;
 }
-header('Content-Type: image/png');
-header('Cache-Control: private, max-age=3600');
-echo $png;
+$svg = accQrSvg($payload);
+if ($svg !== '') {
+    header('Content-Type: image/svg+xml; charset=UTF-8');
+    header('Cache-Control: private, max-age=3600');
+    echo $svg;
+    exit;
+}
+http_response_code(503);
+header('Content-Type: text/plain; charset=UTF-8');
+echo 'Generazione QR non disponibile.';
