@@ -149,13 +149,13 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
             $included = max(1, (int) ($bp['included_users'] ?? 1));
             $billedPosted = array_key_exists('billed_users', $in) && (string) $in['billed_users'] !== '';
             $maxPosted = array_key_exists('max_users', $in) && (string) $in['max_users'] !== '';
-            // Nuovo tenant: allinea a utenti del piano (non ai default legacy 100/10).
+            // Nuovo tenant: default = utenti del piano (non i legacy 100/10).
             if (!$id) {
                 if (!$billedPosted || $billedUsers < $included) {
                     $billedUsers = $included;
                 }
-                if (!$maxPosted || $maxUsers < $billedUsers) {
-                    $maxUsers = $billedUsers;
+                if (!$maxPosted || $maxUsers < $included) {
+                    $maxUsers = $included;
                 }
             } else {
                 if (!$billedPosted) {
@@ -165,12 +165,23 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
                     $maxUsers = $billedUsers;
                 }
             }
-            if ($maxUsers < $billedUsers) {
-                $maxUsers = $billedUsers;
+            // Posti attivati = posti fatturati: si paga il massimo tra i due campi.
+            // Es. max 25 e fatturati 20 → canone su 25 (come in attivazione).
+            $seats = max($billedUsers, $maxUsers);
+            if (!$id) {
+                $seats = max($seats, $included);
             }
+            $billedUsers = $seats;
+            $maxUsers = $seats;
         } else {
             $planId = 0;
         }
+    }
+    // Senza piano listino: allinea comunque i due campi al maggiore.
+    if ($planId <= 0) {
+        $seats = max($billedUsers, $maxUsers);
+        $billedUsers = $seats;
+        $maxUsers = $seats;
     }
     if (!in_array($plan, ['trial', 'starter', 'business', 'enterprise'], true)) {
         $plan = 'trial';

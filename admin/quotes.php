@@ -17,7 +17,11 @@ if (!$company) {
 $planId = (int) ($company['plan_id'] ?? 0);
 $plan = $planId > 0 ? hqBillingPlanById($pdo, $planId) : hqBillingDefaultPlan($pdo);
 
-$haveUsers = (int) ($company['billed_users'] ?? ($company['max_users'] ?? ($plan['included_users'] ?? 0)));
+// Posti attivati/fatturati: se max e billed divergono (dati legacy), mostra il maggiore.
+$haveUsers = max((int) ($company['billed_users'] ?? 0), (int) ($company['max_users'] ?? 0));
+if ($haveUsers <= 0) {
+    $haveUsers = (int) ($plan['included_users'] ?? 0);
+}
 $haveAntennas = (int) ($company['antennas_qty'] ?? 0);
 $haveBadges = (int) ($company['badges_qty'] ?? 0);
 $antennaUnit = $plan ? (int) ($plan['antenna_cents'] ?? 0) : 0;

@@ -236,15 +236,15 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                         </select>
                     </label>
                     <input type="hidden" name="plan" value="<?php echo e((string) ($form['plan'] ?? 'trial')); ?>">
-                    <label>Utenti fatturati<?php echo hqFieldHelp('Quanti utenti fatturabili sono nel canone (di default = utenti del piano).'); ?>
+                    <label>Utenti fatturati<?php echo hqFieldHelp('Posti nel canone mensile. Si allinea al max utenti: chi attiva 25 posti ne paga 25.'); ?>
                         <input name="billed_users" id="tenant-billed-users" type="number" min="1" max="100000"
-                               value="<?php echo e((string) $defaultBilled); ?>"
-                               title="Canone mensile: di default = utenti del piano">
+                               value="<?php echo e((string) max($defaultBilled, $defaultMax)); ?>"
+                               title="Canone mensile = posti attivati">
                     </label>
-                    <label>Max utenti<?php echo hqFieldHelp('Limite account nel tenant (≥ utenti fatturati).'); ?>
+                    <label>Max utenti<?php echo hqFieldHelp('Limite account nel tenant. Coincide con gli utenti fatturati (posti attivati).'); ?>
                         <input name="max_users" id="tenant-max-users" type="number" min="1" max="500"
-                               value="<?php echo e((string) $defaultMax); ?>"
-                               title="Limite account nel tenant (≥ utenti fatturati)">
+                               value="<?php echo e((string) max($defaultBilled, $defaultMax)); ?>"
+                               title="Limite account = utenti fatturati">
                     </label>
                     <p class="banner is-warn" id="tenant-plan-upsell-warn" hidden role="status" style="grid-column:1/-1;margin:0"></p>
                     <label>Modalità<?php echo hqFieldHelp('Cloud SaaS oppure installazione on-premises presso il cliente.'); ?>
@@ -430,12 +430,24 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
     return best;
   }
 
+  function syncSeats(from) {
+    var billedVal = parseInt(billed.value, 10) || 0;
+    var maxVal = parseInt(maxUsers.value, 10) || 0;
+    var seats = Math.max(1, billedVal, maxVal);
+    if (from === 'billed' && billedVal > 0) {
+      seats = Math.max(1, billedVal);
+    } else if (from === 'max' && maxVal > 0) {
+      seats = Math.max(1, maxVal);
+    }
+    billed.value = String(seats);
+    maxUsers.value = String(seats);
+    return seats;
+  }
+
   function updateUpsellWarn() {
     if (!warn) return;
     var cur = planMeta(plan.options[plan.selectedIndex]);
-    var billedVal = parseInt(billed.value, 10) || 0;
-    var maxVal = parseInt(maxUsers.value, 10) || 0;
-    var users = Math.max(billedVal, maxVal);
+    var users = Math.max(parseInt(billed.value, 10) || 0, parseInt(maxUsers.value, 10) || 0);
     if (!cur || users <= 0 || users <= cur.included) {
       warn.hidden = true;
       warn.textContent = '';
@@ -486,28 +498,30 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
     var opt = plan.options[plan.selectedIndex];
     var included = parseInt((opt && opt.getAttribute('data-included')) || '0', 10) || 0;
     if (included <= 0) {
+      syncSeats();
       updateUpsellWarn();
       return;
     }
     var billedVal = parseInt(billed.value, 10) || 0;
     var maxVal = parseInt(maxUsers.value, 10) || 0;
-    if (force || billedVal === lastIncluded || billedVal <= 0) {
+    if (force || billedVal === lastIncluded || billedVal <= 0 || maxVal === lastIncluded || maxVal <= 0) {
       billed.value = String(included);
-    }
-    if (force || maxVal === lastIncluded || maxVal <= 0 || maxVal < included) {
-      maxUsers.value = String(Math.max(included, parseInt(billed.value, 10) || included));
+      maxUsers.value = String(included);
+    } else {
+      syncSeats();
     }
     lastIncluded = included;
     updateUpsellWarn();
   }
   plan.addEventListener('change', function () { syncFromPlan(false); });
+  billed.addEventListener('change', function () { syncSeats('billed'); updateUpsellWarn(); });
+  maxUsers.addEventListener('change', function () { syncSeats('max'); updateUpsellWarn(); });
   billed.addEventListener('input', updateUpsellWarn);
-  billed.addEventListener('change', updateUpsellWarn);
   maxUsers.addEventListener('input', updateUpsellWarn);
-  maxUsers.addEventListener('change', updateUpsellWarn);
   <?php if (!$isExisting): ?>
   syncFromPlan(true);
   <?php else: ?>
+  syncSeats();
   updateUpsellWarn();
   <?php endif; ?>
 })();
