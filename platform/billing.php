@@ -121,6 +121,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
+        if ($action === 'order') {
+            $_SESSION['hq_billing_form_draft'] = $_POST;
+            $keepCid = (int) ($_POST['company_id'] ?? $cid ?? 0);
+            accRedirect('platform/billing.php?company_id=' . $keepCid . '&new=1');
+        }
+    }
+    if ($action === 'order') {
+        unset($_SESSION['hq_billing_form_draft']);
     }
     accRedirect('platform/billing.php?company_id=' . (int) ($_POST['company_id'] ?? $cid ?? $companyId));
 }
@@ -137,7 +145,27 @@ if ($employeesDefault <= 0 && $companyId > 0) {
 }
 $minBadges = $plan ? hqBillingMinBadges($plan, $employeesDefault) : 20;
 $usersDefault = (int) ($company['billed_users'] ?? ($plan['included_users'] ?? 100));
-$openBillingForm = isset($_GET['new']) && $company && $plan;
+$billingDraft = [];
+if (!empty($_SESSION['hq_billing_form_draft']) && is_array($_SESSION['hq_billing_form_draft'])) {
+    $draftCid = (int) ($_SESSION['hq_billing_form_draft']['company_id'] ?? 0);
+    if ($draftCid === $companyId || $companyId <= 0) {
+        $billingDraft = $_SESSION['hq_billing_form_draft'];
+        unset($_SESSION['hq_billing_form_draft']);
+    }
+}
+$openBillingForm = (isset($_GET['new']) || $billingDraft !== []) && $company && $plan;
+$formKind = (string) ($billingDraft['kind'] ?? 'initial');
+$formEmployees = (int) ($billingDraft['employees_declared'] ?? $employeesDefault);
+$formUsers = (int) ($billingDraft['users_qty'] ?? $usersDefault);
+$formAntennas = (int) ($billingDraft['antennas_qty'] ?? 1);
+$formBadges = (int) ($billingDraft['badges_qty'] ?? $minBadges);
+$formPeriod = (string) ($billingDraft['period_label'] ?? date('Y-m'));
+$formStatus = (string) ($billingDraft['status'] ?? 'paid');
+$formNote = (string) ($billingDraft['note'] ?? '');
+$formPlanId = (int) ($billingDraft['plan_id'] ?? ($plan['id'] ?? 0));
+if ($formKind === 'initial') {
+    $minBadges = $plan ? hqBillingMinBadges($plan, $formEmployees) : $minBadges;
+}
 $hasInitialPaid = false;
 if ($orders) {
     foreach ($orders as $o) {
@@ -409,19 +437,20 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="order">
                 <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
+                <p class="banner is-err" id="billing-form-error" hidden role="alert"></p>
                 <div class="hq-form-grid">
                     <label>Tipo<?php echo hqFieldHelp('initial = avvio; addon = extras; renewal = rinnovo mensile utenti.'); ?>
                         <select name="kind" id="billing-kind">
-                            <option value="initial">Acquisto iniziale</option>
-                            <option value="addon">Add-on (nuovi utenti / antenne / badge)</option>
-                            <option value="renewal">Rinnovo mensile (solo utenti)</option>
+                            <option value="initial" <?php echo $formKind === 'initial' ? 'selected' : ''; ?>>Acquisto iniziale</option>
+                            <option value="addon" <?php echo $formKind === 'addon' ? 'selected' : ''; ?>>Add-on (nuovi utenti / antenne / badge)</option>
+                            <option value="renewal" <?php echo $formKind === 'renewal' ? 'selected' : ''; ?>>Rinnovo mensile (solo utenti)</option>
                         </select>
                     </label>
                     <label>Piano listino<?php echo hqFieldHelp('Piano usato per prezzi unitari di questa registrazione.'); ?>
                         <select name="plan_id" id="billing-plan">
                             <?php foreach ($plans as $p): ?>
                                 <option value="<?php echo (int) $p['id']; ?>"
-                                    <?php echo (int) $p['id'] === (int) $plan['id'] ? 'selected' : ''; ?>
+                                    <?php echo (int) $p['id'] === $formPlanId ? 'selected' : ''; ?>
                                     data-user-cents="<?php echo (int) $p['user_month_cents']; ?>"
                                     data-antenna-cents="<?php echo (int) $p['antenna_cents']; ?>"
                                     data-badge-cents="<?php echo (int) $p['badge_cents']; ?>"
@@ -432,34 +461,36 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label class="billing-field-employees">Dipendenti (dichiarati)<?php echo hqFieldHelp('Dipendenti dichiarati dal cliente (base per minimo badge).'); ?>
+                    <label class="billing-field-employees">Dipendenti (dichiarati)<?php echo hqFieldHelp('Dipendenti dichiarati dal cliente (base per minimo badge). Non confondere con gli utenti fatturati.'); ?>
                         <input name="employees_declared" id="billing-employees" type="number" min="0"
-                               value="<?php echo (int) $employeesDefault; ?>">
+                               value="<?php echo (int) $formEmployees; ?>">
                     </label>
                     <label class="billing-field-users">Utenti<?php echo hqFieldHelp('In iniziale/rinnovo = utenti fatturati; in add-on = utenti aggiuntivi.'); ?>
                         <input name="users_qty" id="billing-users" type="number" min="0"
-                               value="<?php echo (int) $usersDefault; ?>">
+                               value="<?php echo (int) $formUsers; ?>">
                         <span class="hint billing-hint-users">In iniziale/rinnovo = utenti fatturati. In add-on = utenti aggiuntivi.</span>
                     </label>
                     <label class="billing-field-antennas">Antenne RFID (punti di raccolta)<?php echo hqFieldHelp('Quantità antenne RFID in questa registrazione.'); ?>
-                        <input name="antennas_qty" id="billing-antennas" type="number" min="0" value="1">
+                        <input name="antennas_qty" id="billing-antennas" type="number" min="0" value="<?php echo (int) $formAntennas; ?>">
                     </label>
                     <label class="billing-field-badges">Badge (dipendenti + esterni)<?php echo hqFieldHelp('Quantità badge; in iniziale rispetta il minimo = dipendenti + extra piano.'); ?>
-                        <input name="badges_qty" id="billing-badges" type="number" min="0" value="<?php echo (int) $minBadges; ?>">
+                        <input name="badges_qty" id="billing-badges" type="number" min="0" value="<?php echo (int) $formBadges; ?>">
                         <span class="hint">Minimo iniziale: <span id="billing-min-badges"><?php echo (int) $minBadges; ?></span></span>
                     </label>
                     <label>Periodo<?php echo hqFieldHelp('Etichetta periodo (es. 2026-12) per rinnovi e report.'); ?>
-                        <input name="period_label" maxlength="64" value="<?php echo e(date('Y-m')); ?>" placeholder="2026-12">
+                        <input name="period_label" maxlength="64" value="<?php echo e($formPeriod); ?>" placeholder="2026-12">
                     </label>
                     <label>Stato<?php echo hqFieldHelp('paid = registrato come saldato; pending = in attesa; draft = bozza.'); ?>
                         <select name="status">
-                            <option value="paid">paid</option>
-                            <option value="pending">pending</option>
-                            <option value="draft">draft</option>
+                            <option value="paid" <?php echo $formStatus === 'paid' ? 'selected' : ''; ?>>paid</option>
+                            <option value="pending" <?php echo $formStatus === 'pending' ? 'selected' : ''; ?>>pending</option>
+                            <option value="draft" <?php echo $formStatus === 'draft' ? 'selected' : ''; ?>>draft</option>
                         </select>
                     </label>
                 </div>
-                <label>Nota<?php echo hqFieldHelp('Nota interna sulla registrazione billing.'); ?> <input name="note" maxlength="255"></label>
+                <label>Nota<?php echo hqFieldHelp('Nota interna sulla registrazione billing.'); ?>
+                    <input name="note" maxlength="255" value="<?php echo e($formNote); ?>">
+                </label>
 
                 <div class="hq-stat-grid" id="billing-totals">
                     <article class="hq-stat"><span>Antenne</span><strong id="sum-antennas">0,00 EUR</strong></article>
@@ -489,6 +520,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
     var badEl = document.getElementById('billing-badges');
     var minEl = document.getElementById('billing-min-badges');
     var summary = document.getElementById('billing-summary');
+    var errEl = document.getElementById('billing-form-error');
 
     function euros(cents) {
         return (cents / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' EUR';
@@ -508,6 +540,47 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             el.style.display = on ? '' : 'none';
             el.querySelectorAll('input').forEach(function (inp) { inp.disabled = !on; });
         });
+    }
+    function showError(msg) {
+        if (!errEl) return;
+        if (!msg) {
+            errEl.hidden = true;
+            errEl.textContent = '';
+            return;
+        }
+        errEl.hidden = false;
+        errEl.textContent = msg;
+    }
+    function validateInitial() {
+        var u = units();
+        var kind = kindEl.value;
+        if (kind !== 'initial') {
+            badEl.setCustomValidity('');
+            antEl.setCustomValidity('');
+            showError('');
+            return true;
+        }
+        var emp = Math.max(0, Number(empEl.value || 0));
+        var ant = Math.max(0, Number(antEl.value || 0));
+        var bad = Math.max(0, Number(badEl.value || 0));
+        var minBad = emp + u.extra;
+        if (ant < 1) {
+            var antMsg = 'Indica almeno 1 antenna RFID (punto di raccolta).';
+            antEl.setCustomValidity(antMsg);
+            badEl.setCustomValidity('');
+            showError(antMsg);
+            return false;
+        }
+        antEl.setCustomValidity('');
+        if (bad < minBad) {
+            var msg = 'Badge minimi: dipendenti (' + emp + ') + ' + u.extra + ' = ' + minBad + '.';
+            badEl.setCustomValidity(msg);
+            showError(msg);
+            return false;
+        }
+        badEl.setCustomValidity('');
+        showError('');
+        return true;
     }
     function recalc() {
         var u = units();
@@ -531,12 +604,13 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             userAmt = users * u.user;
             total = antAmt + badAmt;
             msg = 'Totale iniziale (antenne + badge): ' + euros(total)
-                + '. Canone mensile previsto: ' + euros(userAmt) + ' (' + users + ' utenti).'
-                + (bad < minBad ? ' Attenzione: badge sotto il minimo ' + minBad + '.' : '');
+                + '. Canone mensile previsto: ' + euros(userAmt) + ' (' + users + ' utenti).';
+            validateInitial();
         } else if (kind === 'renewal') {
             userAmt = users * u.user;
             total = userAmt;
             msg = 'Rinnovo mensile: solo utenti → ' + euros(total) + '.';
+            validateInitial();
         } else {
             antAmt = ant * u.antenna;
             badAmt = bad * u.badge;
@@ -546,6 +620,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             if (users > 0) {
                 msg += ' Nuovi utenti: canone mensile +' + euros(userAmt) + ' (nessun addebito one-shot).';
             }
+            validateInitial();
         }
         document.getElementById('sum-antennas').textContent = euros(antAmt);
         document.getElementById('sum-badges').textContent = euros(badAmt);
@@ -553,6 +628,19 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         document.getElementById('sum-total').textContent = euros(total);
         summary.textContent = msg;
     }
+    form.addEventListener('submit', function (ev) {
+        if (!validateInitial()) {
+            ev.preventDefault();
+            if (badEl.validationMessage) {
+                badEl.reportValidity();
+            } else if (antEl.validationMessage) {
+                antEl.reportValidity();
+            }
+            if (errEl && !errEl.hidden) {
+                errEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            }
+        }
+    });
     ['change', 'input'].forEach(function (ev) {
         form.addEventListener(ev, recalc);
     });
