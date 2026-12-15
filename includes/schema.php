@@ -352,8 +352,8 @@ function migrateAccoglienzaSchema(PDO $pdo): void
           notes VARCHAR(255) NOT NULL DEFAULT '',
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-          UNIQUE KEY uq_rfid_number (badge_number),
-          UNIQUE KEY uq_rfid_code (rfid_code),
+          UNIQUE KEY uq_rfid_company_number (company_id, badge_number),
+          UNIQUE KEY uq_rfid_company_code (company_id, rfid_code),
           INDEX idx_rfid_status (status, badge_number),
           INDEX idx_rfid_kind (holder_kind, status, badge_number),
           INDEX idx_rfid_visit (visit_id),
@@ -404,6 +404,37 @@ function migrateAccoglienzaSchema(PDO $pdo): void
             $pdo->exec(
                 "ALTER TABLE rfid_badges
                  MODIFY COLUMN holder_kind ENUM('pool','employee','consultant','supplier','client') NOT NULL DEFAULT 'pool'"
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+    // Unicità numero/codice per azienda (non globale): valgono in tutte le sedi/cantieri del tenant
+    try {
+        $idx = $pdo->query("SHOW INDEX FROM rfid_badges WHERE Key_name = 'uq_rfid_company_number'")->fetch();
+        if (!$idx) {
+            try {
+                $pdo->exec('ALTER TABLE rfid_badges DROP INDEX uq_rfid_number');
+            } catch (Throwable $e) {
+                // già assente
+            }
+            $pdo->exec(
+                'ALTER TABLE rfid_badges ADD UNIQUE KEY uq_rfid_company_number (company_id, badge_number)'
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+    try {
+        $idx = $pdo->query("SHOW INDEX FROM rfid_badges WHERE Key_name = 'uq_rfid_company_code'")->fetch();
+        if (!$idx) {
+            try {
+                $pdo->exec('ALTER TABLE rfid_badges DROP INDEX uq_rfid_code');
+            } catch (Throwable $e) {
+                // già assente
+            }
+            $pdo->exec(
+                'ALTER TABLE rfid_badges ADD UNIQUE KEY uq_rfid_company_code (company_id, rfid_code)'
             );
         }
     } catch (Throwable $e) {

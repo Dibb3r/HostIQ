@@ -152,7 +152,8 @@ Seed demo: `tools/seed_demo_company.php` → **Demo SpA**.
 | RFID pool in uso | Uscita visita |
 | Manuale «Usa» | RFID + invito anche senza fotocamera |
 
-**Stock:** `companies.badges_qty` (acquistati) − badge registrati = **liberi**. Form Nuovo: ospite (campi liberi) · dipendente/consulente/fornitore/cliente (picker anagrafica) · referente sempre da menù dipendenti (email/tel dal referente).
+**Stock:** `companies.badges_qty` (acquistati) − badge registrati = **liberi**. Form Nuovo: ospite (campi liberi) · dipendente/consulente/fornitore/cliente (picker anagrafica) · referente sempre da menù dipendenti (email/tel dal referente).  
+**Unicità per azienda:** `badge_number` / `rfid_code` unici su `(company_id, …)`; QR token univoco; una persona → un RFID attivo (tutte le sedi/cantieri).
 
 ### 4.6 Emergenza
 
@@ -370,6 +371,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 15/12/2026 | Badge: unicità per azienda (numero/RFID/QR/persona); QR pagina HTML + TCPDF vendored |
 | 15/12/2026 | Badge: stock da badges_qty; form Nuovo ospite/anagrafica/referente; people_search API |
 | 15/12/2026 | Anagrafiche permessi+H&S; Zone unificate+cantiere; mail preventivo al cliente; billing UI |
 | 15/12/2026 | WhatsApp allerta emergenza per sede + manuali aggiornati; deploy cloud |

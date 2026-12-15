@@ -159,8 +159,9 @@ function accRfidIntegrityWarnings(PDO $pdo, int $companyId = 0): array
         );
         $st->execute($scopeArgs);
         foreach ($st->fetchAll() ?: [] as $row) {
-            $warnings[] = 'Numero badge duplicato: n° ' . (int) $row['badge_number']
-                . ' usato da ' . (int) $row['c'] . ' badge (id ' . (string) $row['ids'] . ').';
+            $warnings[] = 'Numero badge duplicato in azienda: n° ' . (int) $row['badge_number']
+                . ' usato da ' . (int) $row['c'] . ' badge (id ' . (string) $row['ids']
+                . '). Vale per tutte le sedi/cantieri.';
         }
 
         $st = $pdo->prepare(
@@ -170,8 +171,23 @@ function accRfidIntegrityWarnings(PDO $pdo, int $companyId = 0): array
         );
         $st->execute($scopeArgs);
         foreach ($st->fetchAll() ?: [] as $row) {
-            $warnings[] = 'Codice RFID duplicato: «' . (string) $row['rfid_code'] . '»'
-                . ' su ' . (int) $row['c'] . ' badge (id ' . (string) $row['ids'] . ').';
+            $warnings[] = 'Codice RFID duplicato in azienda: «' . (string) $row['rfid_code'] . '»'
+                . ' su ' . (int) $row['c'] . ' badge (id ' . (string) $row['ids']
+                . '). Vale per tutte le sedi/cantieri.';
+        }
+
+        // Stessa persona con più badge RFID attivi nella stessa azienda
+        $st = $pdo->prepare(
+            "SELECT person_id, COUNT(*) AS c, GROUP_CONCAT(id ORDER BY id) AS ids
+             FROM rfid_badges
+             WHERE person_id IS NOT NULL AND status <> 'retired'{$scopeSql}
+             GROUP BY person_id HAVING c > 1"
+        );
+        $st->execute($scopeArgs);
+        foreach ($st->fetchAll() ?: [] as $row) {
+            $warnings[] = 'La stessa persona (anagrafica id ' . (int) $row['person_id']
+                . ') ha ' . (int) $row['c'] . ' badge RFID attivi (id ' . (string) $row['ids']
+                . '). Un solo badge per persona in azienda (vale per tutte le sedi).';
         }
 
         // Stesso badge digitale (stesso QR) collegato a più RFID
@@ -672,31 +688,80 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
         }
     }
 
-    $dupN = $pdo->prepare(
-        'SELECT id, badge_number FROM rfid_badges WHERE badge_number = ? AND id <> ? LIMIT 1'
-    );
-    $dupN->execute([$number, $id]);
+    // Unicità per azienda (tutte le sedi/filiali/cantieri condividono lo stesso stock)
+    if ($companyId > 0) {
+        $dupN = $pdo->prepare(
+            'SELECT id, badge_number FROM rfid_badges
+             WHERE badge_number = ? AND id <> ? AND (company_id = ? OR company_id IS NULL)
+             LIMIT 1'
+        );
+        $dupN->execute([$number, $id, $companyId]);
+    } else {
+        $dupN = $pdo->prepare(
+            'SELECT id, badge_number FROM rfid_badges WHERE badge_number = ? AND id <> ? LIMIT 1'
+        );
+        $dupN->execute([$number, $id]);
+    }
     $dupNumber = $dupN->fetch();
     if ($dupNumber) {
         return [
             'ok' => false,
-            'error' => 'Numero badge già assegnato: il n° ' . $number
+            'error' => 'Numero badge già assegnato in questa azienda: il n° ' . $number
                 . ' è già usato da un altro badge (id ' . (int) $dupNumber['id']
-                . '). Scegli un numero diverso.',
+                . '). Vale per tutte le sedi e i cantieri: scegli un numero diverso.',
         ];
     }
-    $dupR = $pdo->prepare(
-        'SELECT id, rfid_code FROM rfid_badges WHERE rfid_code = ? AND id <> ? LIMIT 1'
-    );
-    $dupR->execute([$rfid, $id]);
+
+    if ($companyId > 0) {
+        $dupR = $pdo->prepare(
+            'SELECT id, rfid_code FROM rfid_badges
+             WHERE rfid_code = ? AND id <> ? AND (company_id = ? OR company_id IS NULL)
+             LIMIT 1'
+        );
+        $dupR->execute([$rfid, $id, $companyId]);
+    } else {
+        $dupR = $pdo->prepare(
+            'SELECT id, rfid_code FROM rfid_badges WHERE rfid_code = ? AND id <> ? LIMIT 1'
+        );
+        $dupR->execute([$rfid, $id]);
+    }
     $dupRfid = $dupR->fetch();
     if ($dupRfid) {
         return [
             'ok' => false,
-            'error' => 'Codice RFID già assegnato: «' . $rfid
+            'error' => 'Codice RFID già assegnato in questa azienda: «' . $rfid
                 . '» è già usato da un altro badge (id ' . (int) $dupRfid['id']
-                . '). Ogni chip deve avere un codice univoco.',
+                . '). Ogni chip deve essere univoco per l’azienda (tutte le sedi/cantieri).',
         ];
+    }
+
+    // Una sola persona → un solo badge RFID attivo in azienda (indipendente dalla sede)
+    if ($personId > 0 && $kind !== 'pool') {
+        if ($companyId > 0) {
+            $dupP = $pdo->prepare(
+                "SELECT id, badge_number FROM rfid_badges
+                 WHERE person_id = ? AND id <> ? AND status <> 'retired'
+                   AND (company_id = ? OR company_id IS NULL)
+                 LIMIT 1"
+            );
+            $dupP->execute([$personId, $id, $companyId]);
+        } else {
+            $dupP = $pdo->prepare(
+                "SELECT id, badge_number FROM rfid_badges
+                 WHERE person_id = ? AND id <> ? AND status <> 'retired'
+                 LIMIT 1"
+            );
+            $dupP->execute([$personId, $id]);
+        }
+        $dupPerson = $dupP->fetch();
+        if ($dupPerson) {
+            return [
+                'ok' => false,
+                'error' => 'Questa persona ha già un badge RFID attivo in azienda (n° '
+                    . (int) $dupPerson['badge_number'] . ', id ' . (int) $dupPerson['id']
+                    . '). Un solo badge per persona: vale per uffici, filiali e cantieri.',
+            ];
+        }
     }
 
     // QR digitale: se in modifica e già collegato, il token deve restare univoco
@@ -786,11 +851,11 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
             ]);
         } catch (PDOException $e) {
             $msg = $e->getMessage();
-            if (stripos($msg, 'uq_rfid_number') !== false || stripos($msg, 'badge_number') !== false) {
-                return ['ok' => false, 'error' => 'Numero badge già assegnato a un altro badge. Scegli un numero diverso.'];
+            if (stripos($msg, 'uq_rfid_company_number') !== false || stripos($msg, 'uq_rfid_number') !== false || stripos($msg, 'badge_number') !== false) {
+                return ['ok' => false, 'error' => 'Numero badge già assegnato in questa azienda (vale per tutte le sedi/cantieri). Scegli un numero diverso.'];
             }
-            if (stripos($msg, 'uq_rfid_code') !== false || stripos($msg, 'rfid_code') !== false) {
-                return ['ok' => false, 'error' => 'Codice RFID già assegnato a un altro badge. Ogni chip deve essere univoco.'];
+            if (stripos($msg, 'uq_rfid_company_code') !== false || stripos($msg, 'uq_rfid_code') !== false || stripos($msg, 'rfid_code') !== false) {
+                return ['ok' => false, 'error' => 'Codice RFID già assegnato in questa azienda (vale per tutte le sedi/cantieri). Ogni chip deve essere univoco.'];
             }
             throw $e;
         }
@@ -823,11 +888,11 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
         ]);
     } catch (PDOException $e) {
         $msg = $e->getMessage();
-        if (stripos($msg, 'uq_rfid_number') !== false || stripos($msg, 'badge_number') !== false) {
-            return ['ok' => false, 'error' => 'Numero badge già assegnato a un altro badge. Scegli un numero diverso.'];
+        if (stripos($msg, 'uq_rfid_company_number') !== false || stripos($msg, 'uq_rfid_number') !== false || stripos($msg, 'badge_number') !== false) {
+            return ['ok' => false, 'error' => 'Numero badge già assegnato in questa azienda (vale per tutte le sedi/cantieri). Scegli un numero diverso.'];
         }
-        if (stripos($msg, 'uq_rfid_code') !== false || stripos($msg, 'rfid_code') !== false) {
-            return ['ok' => false, 'error' => 'Codice RFID già assegnato a un altro badge. Ogni chip deve essere univoco.'];
+        if (stripos($msg, 'uq_rfid_company_code') !== false || stripos($msg, 'uq_rfid_code') !== false || stripos($msg, 'rfid_code') !== false) {
+            return ['ok' => false, 'error' => 'Codice RFID già assegnato in questa azienda (vale per tutte le sedi/cantieri). Ogni chip deve essere univoco.'];
         }
         throw $e;
     }

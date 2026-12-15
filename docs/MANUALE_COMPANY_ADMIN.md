@@ -89,7 +89,8 @@ Senza template Meta approvato l’invio business-initiated non parte.
 - Pulsante **Usa**: codice a mano anche senza fotocamera.
 
 In **Badge** vedi: **acquistati** (billing) · **registrati** · **liberi** (acquistati − registrati) · pool ospiti disponibili.  
-Crea badge fisici fino agli slot liberi; associali a dipendenti / ospiti / consulenti / fornitori / clienti e al referente.
+Crea badge fisici fino agli slot liberi; associali a dipendenti / ospiti / consulenti / fornitori / clienti e al referente.  
+**Unicità in azienda:** numero badge, codice RFID e QR non si ripetono nello stesso tenant (vale per tutte le sedi, filiali e cantieri). Una persona = un solo badge RFID attivo.
 
 ---
 
