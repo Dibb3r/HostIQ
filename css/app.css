@@ -1465,6 +1465,68 @@ body:has([name=area][value=warehouse]:checked) .when-office { display: none; }
 }
 .hq-stat span { display: block; font-size: 0.78rem; color: rgba(244, 247, 245, 0.65); margin-bottom: 6px; }
 .hq-stat strong { font-size: 1.15rem; }
+/* Stats dentro pannelli chiari (non hero scuro): etichette leggibili */
+.hq-panel .hq-stat {
+    border-color: var(--line);
+    background: #fff;
+}
+.hq-panel .hq-stat span { color: var(--muted); }
+.hq-panel .hq-stat strong { color: var(--ink); }
+
+.hq-quote-matrix th:nth-child(n+2),
+.hq-quote-matrix td:nth-child(n+2) {
+    text-align: center;
+    width: 7.5rem;
+}
+.hq-quote-matrix td:first-child { min-width: 12rem; }
+.hq-quote-qty {
+    display: flex;
+    justify-content: center;
+    margin: 0;
+    font-weight: 600;
+}
+.hq-quote-qty input {
+    width: 5.5rem;
+    min-height: 44px;
+    text-align: center;
+}
+.sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+.hq-quote-summary {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 4px 0 0;
+}
+.hq-quote-summary > div {
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px 16px;
+    background: #fff;
+}
+.hq-quote-summary span {
+    display: block;
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-bottom: 6px;
+}
+.hq-quote-summary strong {
+    font-size: 1.15rem;
+}
+@media (max-width: 720px) {
+    .hq-quote-summary { grid-template-columns: 1fr; }
+    .hq-quote-matrix th:nth-child(n+2),
+    .hq-quote-matrix td:nth-child(n+2) { width: auto; }
+}
 .hq-swatch::before {
     content: "";
     display: inline-block;

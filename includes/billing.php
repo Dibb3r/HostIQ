@@ -529,16 +529,23 @@ function hqBillingOrderById(PDO $pdo, int $orderId): ?array
 }
 
 /**
- * Richiesta preventivo hardware dal company_admin (antenne e/o badge).
+ * Richiesta preventivo add-on dal company_admin (utenti / antenne / badge).
  *
  * @return array{ok:bool,error?:string,order_id?:int,quote?:array}
  */
-function hqBillingRequestHardware(PDO $pdo, int $companyId, int $antennas, int $badges, string $note = ''): array
-{
+function hqBillingRequestHardware(
+    PDO $pdo,
+    int $companyId,
+    int $antennas,
+    int $badges,
+    string $note = '',
+    int $users = 0
+): array {
     $antennas = max(0, $antennas);
     $badges = max(0, $badges);
-    if ($antennas < 1 && $badges < 1) {
-        return ['ok' => false, 'error' => 'Indica almeno 1 antenna o 1 badge.'];
+    $users = max(0, $users);
+    if ($antennas < 1 && $badges < 1 && $users < 1) {
+        return ['ok' => false, 'error' => 'Indica almeno 1 utente, 1 antenna o 1 badge da aggiungere.'];
     }
 
     return hqBillingPlaceOrder(
@@ -548,12 +555,12 @@ function hqBillingRequestHardware(PDO $pdo, int $companyId, int $antennas, int $
         [
             'antennas_qty' => $antennas,
             'badges_qty' => $badges,
-            'users_qty' => 0,
+            'users_qty' => $users,
             'source' => 'company',
         ],
         'requested',
         date('Y-m'),
-        $note !== '' ? $note : 'Richiesta preventivo hardware'
+        $note !== '' ? $note : 'Richiesta preventivo add-on'
     );
 }
 
