@@ -17,6 +17,7 @@ require_once __DIR__ . '/includes/o365.php';
 require_once __DIR__ . '/includes/google_mail.php';
 require_once __DIR__ . '/includes/smtp_mail.php';
 require_once __DIR__ . '/includes/mail_providers.php';
+require_once __DIR__ . '/includes/whatsapp.php';
 require_once __DIR__ . '/includes/mail_log.php';
 require_once __DIR__ . '/includes/rooms.php';
 require_once __DIR__ . '/includes/tenant_schema.php';
@@ -92,7 +93,7 @@ try {
 
 $script = basename($_SERVER['SCRIPT_NAME'] ?? '');
 $dir = basename(dirname($_SERVER['SCRIPT_NAME'] ?? ''));
-$public = in_array($script, ['login.php', 'qr.php', 'pass.php', 'badge.php', 'media.php', 'logo.php', 't.php', 'referents.php', 'shift.php'], true)
+$public = in_array($script, ['login.php', 'qr.php', 'pass.php', 'badge.php', 'media.php', 'logo.php', 'muster.php', 't.php', 'referents.php', 'shift.php'], true)
     || $dir === 'kiosk'
     || $dir === 'api'
     || $dir === 'legal';

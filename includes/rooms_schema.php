@@ -39,6 +39,25 @@ function migrateHostIqRoomsSchema(PDO $pdo): void
         // ignore
     }
 
+    // Allerta WhatsApp / punto raccolta per sede
+    $branchAlertCols = [
+        'assembly_point' => "ALTER TABLE branches ADD COLUMN assembly_point VARCHAR(255) NOT NULL DEFAULT '' AFTER address",
+        'alert_message' => "ALTER TABLE branches ADD COLUMN alert_message TEXT NULL AFTER assembly_point",
+        'assembly_photo_path' => "ALTER TABLE branches ADD COLUMN assembly_photo_path VARCHAR(255) NOT NULL DEFAULT '' AFTER alert_message",
+        'assembly_photo_token' => "ALTER TABLE branches ADD COLUMN assembly_photo_token VARCHAR(64) NOT NULL DEFAULT '' AFTER assembly_photo_path",
+        'alert_mode' => "ALTER TABLE branches ADD COLUMN alert_mode ENUM('button','auto') NOT NULL DEFAULT 'button' AFTER assembly_photo_token",
+    ];
+    foreach ($branchAlertCols as $col => $sql) {
+        try {
+            $exists = $pdo->query('SHOW COLUMNS FROM branches LIKE ' . $pdo->quote($col))->fetch();
+            if (!$exists) {
+                $pdo->exec($sql);
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
+
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS meeting_rooms (
           id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

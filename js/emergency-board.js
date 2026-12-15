@@ -319,9 +319,14 @@
                 + '<input name="company" data-extra-company maxlength="160" placeholder="Azienda (opzionale)" autocomplete="off" value="' + esc(extraCompany) + '">'
                 + '<button type="submit" class="em-btn em-btn-safe">Segna al sicuro</button>'
                 + '</form></details>';
+            var wa = state.whatsapp || {};
+            var waReady = !!wa.ready;
             html += '<div class="em-footer">'
                 + '<button type="button" class="em-btn em-btn-ghost" data-close>Chiudi raccolta</button>'
                 + '<button type="button" class="em-btn em-btn-safe" data-notify>Invia e-mail ai responsabili</button>'
+                + (waReady
+                    ? '<button type="button" class="em-btn em-btn-safe" data-notify-wa>Invia allerta WhatsApp ai presenti</button>'
+                    : '<button type="button" class="em-btn em-btn-ghost" disabled title="Configura WhatsApp in Autenticazione aziendale">WhatsApp non configurato</button>')
                 + (exportUrl
                     ? '<a class="em-btn em-btn-ghost" href="' + esc(exportUrl) + '">Scarica report raccolta</a>'
                     : '')
@@ -408,6 +413,13 @@
             notifyBtn.addEventListener('click', function () {
                 if (!confirm('Inviare ai responsabili lo stato attuale (punto di raccolta, presenti e assenti)?')) return;
                 post('notify_managers');
+            });
+        }
+        var notifyWa = root.querySelector('[data-notify-wa]');
+        if (notifyWa) {
+            notifyWa.addEventListener('click', function () {
+                if (!confirm('Inviare l’allerta WhatsApp (messaggio + foto punto raccolta di questa sede) a tutti i presenti con telefono?')) return;
+                post('notify_onsite_whatsapp');
             });
         }
         root.querySelectorAll('[data-mark]').forEach(function (btn) {

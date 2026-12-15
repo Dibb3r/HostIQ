@@ -92,7 +92,9 @@ function accEmergencyStart(PDO $pdo, int $branchId, string $startedBy = ''): arr
         }
     }
 
-    $point = accAssemblyPoint($pdo);
+    $point = function_exists('hqBranchAssemblyPoint')
+        ? hqBranchAssemblyPoint($pdo, $branchId)
+        : accAssemblyPoint($pdo);
     $now = accNow();
     $pdo->prepare(
         'INSERT INTO emergency_events (sd_branch_id, status, assembly_point, started_by, started_at)
@@ -103,21 +105,25 @@ function accEmergencyStart(PDO $pdo, int $branchId, string $startedBy = ''): arr
     $seenRfid = [];
     $insert = $pdo->prepare(
         'INSERT INTO emergency_people (
-            event_id, person_key, kind, display_name, company, host_name, host_phone,
+            event_id, person_key, kind, display_name, company, host_name, host_phone, phone,
             place_label, area, badge_number, rfid_code, visit_id, rfid_badge_id
-         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)'
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
     );
 
     foreach (accInside($pdo, $branchId) as $visit) {
         $rfidId = (int) ($visit['rfid_badge_id'] ?? 0);
         $rfidCode = '';
         $badgeNo = trim((string) ($visit['badge_code'] ?? ''));
+        $phone = trim((string) ($visit['visitor_phone'] ?? ''));
         if ($rfidId > 0) {
             $badge = accRfidBadgeById($pdo, $rfidId);
             if ($badge) {
                 $rfidCode = (string) ($badge['rfid_code'] ?? '');
                 if ($badgeNo === '') {
                     $badgeNo = (string) (int) ($badge['badge_number'] ?? 0);
+                }
+                if ($phone === '') {
+                    $phone = accEmergencyPhoneFromBadge($pdo, $badge);
                 }
                 $seenRfid[$rfidId] = true;
             }
@@ -131,6 +137,7 @@ function accEmergencyStart(PDO $pdo, int $branchId, string $startedBy = ''): arr
             (string) ($visit['company'] ?? ''),
             (string) ($visit['host_name'] ?? ''),
             (string) ($visit['host_phone'] ?? ''),
+            mb_substr($phone, 0, 60),
             (string) ($visit['place_label'] ?? ''),
             (string) ($visit['area'] ?? ''),
             $badgeNo,
@@ -169,6 +176,13 @@ function accEmergencyStart(PDO $pdo, int $branchId, string $startedBy = ''): arr
             if ($company === '' && ($person['email'] ?? '') !== '') {
                 $company = (string) $person['email'];
             }
+            $empPhone = '';
+            if ($badge) {
+                $empPhone = accEmergencyPhoneFromBadge($pdo, $badge);
+            }
+            if ($empPhone === '' && !empty($person['email'])) {
+                $empPhone = accEmergencyPhoneFromEmail($pdo, (string) $person['email']);
+            }
             $insert->execute([
                 $eventId,
                 'presenze:' . $extId,
@@ -177,6 +191,7 @@ function accEmergencyStart(PDO $pdo, int $branchId, string $startedBy = ''): arr
                 mb_substr($company, 0, 160),
                 '',
                 '',
+                mb_substr($empPhone, 0, 60),
                 mb_substr($place, 0, 191),
                 '',
                 $badge ? (string) (int) $badge['badge_number'] : '',
@@ -199,6 +214,200 @@ function accEmergencyStart(PDO $pdo, int $branchId, string $startedBy = ''): arr
         'ok' => true,
         'event' => $event ?: ['id' => $eventId],
         'presenze' => $presenzeMeta,
+    ];
+    if ($warning !== '') {
+        $out['warning'] = $warning;
+    }
+
+    // Allerta WhatsApp automatica per sede (soft-fail)
+    if (function_exists('hqBranchAlertMode') && hqBranchAlertMode($pdo, $branchId) === 'auto') {
+        $wa = accEmergencyNotifyOnsiteWhatsApp($pdo, $branchId, $startedBy);
+        if (empty($wa['ok'])) {
+            $waErr = (string) ($wa['error'] ?? 'Allerta WhatsApp non inviata.');
+            $out['warning'] = trim(($out['warning'] ?? '') !== '' ? ($out['warning'] . ' · ' . $waErr) : $waErr);
+            $out['whatsapp'] = $wa;
+        } else {
+            $out['whatsapp'] = $wa;
+            if (!empty($wa['warning'])) {
+                $out['warning'] = trim(($out['warning'] ?? '') !== '' ? ($out['warning'] . ' · ' . $wa['warning']) : (string) $wa['warning']);
+            }
+        }
+    }
+
+    return $out;
+}
+
+/** Telefono da anagrafica people via email badge/SW. */
+function accEmergencyPhoneFromEmail(PDO $pdo, string $email): string
+{
+    $email = strtolower(trim($email));
+    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return '';
+    }
+    try {
+        $st = $pdo->prepare('SELECT phone FROM people WHERE LOWER(email) = ? AND phone <> \'\' ORDER BY id DESC LIMIT 1');
+        $st->execute([$email]);
+        return trim((string) ($st->fetchColumn() ?: ''));
+    } catch (Throwable $e) {
+        return '';
+    }
+}
+
+/**
+ * @param array<string,mixed> $badge
+ */
+function accEmergencyPhoneFromBadge(PDO $pdo, array $badge): string
+{
+    $email = trim((string) ($badge['holder_email'] ?? ''));
+    if ($email !== '') {
+        $phone = accEmergencyPhoneFromEmail($pdo, $email);
+        if ($phone !== '') {
+            return $phone;
+        }
+    }
+    // digital badge → people
+    $digitalId = (int) ($badge['digital_badge_id'] ?? 0);
+    if ($digitalId > 0) {
+        try {
+            $st = $pdo->prepare(
+                'SELECT p.phone FROM badges d
+                 INNER JOIN people p ON p.id = d.person_id
+                 WHERE d.id = ? AND p.phone <> \'\' LIMIT 1'
+            );
+            $st->execute([$digitalId]);
+            $phone = trim((string) ($st->fetchColumn() ?: ''));
+            if ($phone !== '') {
+                return $phone;
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
+    return '';
+}
+
+/**
+ * Broadcast WhatsApp ai presenti (snapshot emergenza) della sede.
+ *
+ * @return array{
+ *   ok:bool,error?:string,warning?:string,sent?:int,failed?:int,skipped?:int,
+ *   last_error?:string,message?:string
+ * }
+ */
+function accEmergencyNotifyOnsiteWhatsApp(PDO $pdo, int $branchId, string $actor = ''): array
+{
+    if ($branchId <= 0) {
+        return ['ok' => false, 'error' => 'Seleziona una sede.'];
+    }
+    if (!function_exists('hqWhatsAppIsReady') || !hqWhatsAppIsReady($pdo)) {
+        return [
+            'ok' => false,
+            'error' => 'WhatsApp non configurato: apri Console → Autenticazione aziendale → WhatsApp.',
+        ];
+    }
+    $event = accEmergencyActive($pdo, $branchId);
+    if (!$event) {
+        return ['ok' => false, 'error' => 'Nessuna raccolta attiva per questa sede.'];
+    }
+
+    $alertMessage = function_exists('hqBranchAlertMessage') ? hqBranchAlertMessage($pdo, $branchId) : '';
+    if ($alertMessage === '') {
+        $alertMessage = 'ALLERTA EMERGENZA — raggiungi immediatamente il punto di raccolta.';
+    }
+    $assembly = trim((string) ($event['assembly_point'] ?? ''));
+    if ($assembly === '' && function_exists('hqBranchAssemblyPoint')) {
+        $assembly = hqBranchAssemblyPoint($pdo, $branchId);
+    }
+    $imageUrl = function_exists('hqBranchMusterPhotoPublicUrl')
+        ? hqBranchMusterPhotoPublicUrl($pdo, $branchId)
+        : '';
+
+    $people = accEmergencyPeople($pdo, (int) $event['id']);
+    $sent = 0;
+    $failed = 0;
+    $skipped = 0;
+    $lastError = '';
+    $seenPhones = [];
+
+    foreach ($people as $p) {
+        $rawPhone = trim((string) ($p['phone'] ?? ''));
+        if ($rawPhone === '') {
+            // fallback: host_phone solo se manca il cellulare personale (meglio skip)
+            $skipped++;
+            continue;
+        }
+        $norm = function_exists('hqWhatsAppNormalizePhone')
+            ? hqWhatsAppNormalizePhone($rawPhone)
+            : preg_replace('/\D+/', '', $rawPhone);
+        if ($norm === '' || $norm === null) {
+            $skipped++;
+            continue;
+        }
+        $norm = (string) $norm;
+        if (isset($seenPhones[$norm])) {
+            $skipped++;
+            continue;
+        }
+        $seenPhones[$norm] = true;
+
+        $res = hqWhatsAppSendEmergencyTemplate($pdo, $norm, $alertMessage, $assembly, $imageUrl);
+        if (!empty($res['ok'])) {
+            $sent++;
+        } else {
+            $failed++;
+            $err = trim((string) ($res['error'] ?? ''));
+            if ($err !== '') {
+                $lastError = $err;
+            }
+        }
+    }
+
+    if ($sent === 0 && $failed === 0) {
+        return [
+            'ok' => false,
+            'error' => 'Nessun presente con telefono valido nello snapshot. Aggiorna i cellulari in Anagrafiche / check-in.',
+            'sent' => 0,
+            'failed' => 0,
+            'skipped' => $skipped,
+        ];
+    }
+    if ($sent === 0 && $failed > 0) {
+        return [
+            'ok' => false,
+            'error' => 'Invio WhatsApp fallito' . ($lastError !== '' ? ': ' . $lastError : '.'),
+            'sent' => 0,
+            'failed' => $failed,
+            'skipped' => $skipped,
+            'last_error' => $lastError,
+        ];
+    }
+
+    $msg = $sent === 1
+        ? 'Allerta WhatsApp inviata a 1 presente.'
+        : ('Allerta WhatsApp inviata a ' . $sent . ' presenti.');
+    $warning = '';
+    if ($failed > 0 || $skipped > 0) {
+        $bits = [];
+        if ($failed > 0) {
+            $bits[] = $failed . ' falliti';
+        }
+        if ($skipped > 0) {
+            $bits[] = $skipped . ' senza telefono/duplicati';
+        }
+        $warning = implode(', ', $bits);
+        if ($lastError !== '') {
+            $warning .= ' · ' . $lastError;
+        }
+    }
+
+    $out = [
+        'ok' => true,
+        'sent' => $sent,
+        'failed' => $failed,
+        'skipped' => $skipped,
+        'last_error' => $lastError,
+        'message' => $msg,
+        'actor' => mb_substr(trim($actor), 0, 160),
     ];
     if ($warning !== '') {
         $out['warning'] = $warning;
@@ -394,7 +603,9 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
     $branchName = accBranchName($branchId);
     $assembly = trim((string) ($event['assembly_point'] ?? ''));
     if ($assembly === '') {
-        $assembly = accAssemblyPoint($pdo);
+        $assembly = function_exists('hqBranchAssemblyPoint')
+            ? hqBranchAssemblyPoint($pdo, $branchId)
+            : accAssemblyPoint($pdo);
     }
     $startedBy = trim((string) ($event['started_by'] ?? ''));
     $startedAt = accFormatTime((string) ($event['started_at'] ?? ''));
@@ -757,7 +968,9 @@ function accEmergencyState(PDO $pdo, int $branchId): array
         'branch_name' => $branchId > 0 ? accBranchName($branchId) : '',
         'assembly_point' => $event
             ? (string) ($event['assembly_point'] ?? '')
-            : accAssemblyPoint($pdo),
+            : (function_exists('hqBranchAssemblyPoint')
+                ? hqBranchAssemblyPoint($pdo, $branchId)
+                : accAssemblyPoint($pdo)),
         'active' => (bool) $event,
         'event' => $event,
         'counts' => [
@@ -772,6 +985,12 @@ function accEmergencyState(PDO $pdo, int $branchId): array
         'safe' => $safe,
         'preview' => $preview,
         'presenze' => $presenzeMeta,
+        'whatsapp' => [
+            'ready' => function_exists('hqWhatsAppIsReady') && hqWhatsAppIsReady($pdo),
+            'alert_mode' => function_exists('hqBranchAlertMode') ? hqBranchAlertMode($pdo, $branchId) : 'button',
+            'has_photo' => function_exists('hqBranchMusterPhotoPath') && hqBranchMusterPhotoPath($pdo, $branchId) !== '',
+            'has_message' => function_exists('hqBranchAlertMessage') && hqBranchAlertMessage($pdo, $branchId) !== '',
+        ],
         'server_time' => date('H:i:s'),
     ];
 }

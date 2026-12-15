@@ -70,6 +70,7 @@ Da affrontare o accettare consapevolmente:
 | Secrets rotation | Procedura manuale da documentare |
 | Bug bounty / monitoring | Non strutturato |
 | Collaudo mail emergenza cloud | Ancora test manuale |
+| Collaudo WhatsApp emergenza | Template Meta + numeri reali; foto via `muster.php` tokenizzato |
 | Validazione legale bozze | Avvocato |
 
 ---

@@ -43,9 +43,10 @@ Non far sparire Core-One: va citata come sub-responsabile.
 | Anteprima legale | Link Legale / `legal/?company_id=…` |
 | Uscire dal tenant | «Torna alla console partner» |
 
-Dentro l’ambiente cliente usi le stesse schermate del responsabile azienda (console, sedi, ingressi, badge, posta, preventivi HW, emergenza). Guida operativa: `docs/MANUALE_COMPANY_ADMIN.md`.
+Dentro l’ambiente cliente usi le stesse schermate del responsabile azienda (console, sedi, ingressi, badge, posta/WhatsApp, preventivi HW, emergenza). Guida operativa: `docs/MANUALE_COMPANY_ADMIN.md`.
 
-Per clienti **cantiere / RSPP**: in Sedi imposta **Tipo = Cantiere** (stessi flussi RFID/notify/emergenza, testi e tema totem diversi). Dettaglio in `MANUALE_COMPANY_ADMIN.md` §5b.
+Per clienti **cantiere / RSPP**: in Sedi imposta **Tipo = Cantiere** (stessi flussi RFID/notify/emergenza, testi e tema totem diversi). Dettaglio in `MANUALE_COMPANY_ADMIN.md` §5b.  
+Allerte WhatsApp e **punto di raccolta sono per sede** (messaggio + foto + modalità Con tasto/Automatico): vedi §5c e §6 del manuale company admin.
 
 ---
 

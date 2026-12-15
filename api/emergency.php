@@ -74,7 +74,7 @@ try {
         exit;
     }
 
-    if (in_array($action, ['start', 'close', 'mark', 'unmark', 'add_extra', 'notify_managers'], true)) {
+    if (in_array($action, ['start', 'close', 'mark', 'unmark', 'add_extra', 'notify_managers', 'notify_onsite_whatsapp'], true)) {
         $csrf = (string) ($in['csrf'] ?? '');
         if ($user && !accVerifyCsrf($csrf)) {
             http_response_code(400);
@@ -111,6 +111,16 @@ try {
             }
         } elseif (!empty($result['last_error']) && empty($result['error'])) {
             // Difesa: last_error provider sempre visibile in UI board / auth_mail.
+            $result['error'] = (string) $result['last_error'];
+        }
+        echo json_encode($result, JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if ($action === 'notify_onsite_whatsapp') {
+        $result = accEmergencyNotifyOnsiteWhatsApp($pdo, $branchId, $actor);
+        if (!empty($result['ok'])) {
+            $result['state'] = accEmergencyState($pdo, $branchId);
+        } elseif (!empty($result['last_error']) && empty($result['error'])) {
             $result['error'] = (string) $result['last_error'];
         }
         echo json_encode($result, JSON_UNESCAPED_UNICODE);

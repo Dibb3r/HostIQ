@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 15/12/2026 — v0.6.1 cantiere + posta platform/log + filtri liste + UX tenant
+> **Ultimo aggiornamento:** 15/12/2026 — v0.6.2 WhatsApp allerta emergenza per sede
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio e cantiere**  
 **Licenziante:** Core-One  
@@ -78,7 +78,7 @@ Rispondi in chat con: hash commit, conferma push, hash in produzione.
 
 Un’unica web app vendibile a più aziende: totem immersivo, desk reception, badge, raccolta emergenza, brand cliente.  
 Canale **diretto** (Core-One) e **indiretto** (partner rivende; Core-One fattura il partner).  
-**Autenticazione / posta aziendale:** UI unica `admin/auth_mail.php` — Microsoft 365 / Google Workspace / SMTP. Un provider attivo. Sale ancora legate a Microsoft Graph; Google Calendar = TODO. **Non** Mailgun/PrascoSD in console.
+**Autenticazione aziendale:** UI `admin/auth_mail.php` — posta (Microsoft / Google / SMTP, un provider attivo) + **WhatsApp Business** (Meta Cloud API) per allerte emergenza. Sale ancora legate a Microsoft Graph; Google Calendar = TODO. **Non** Mailgun/PrascoSD in console.
 
 ---
 
@@ -120,12 +120,14 @@ Pannello admin: utenti, ruolo `company_admin|reception`, privilegi CSV:
 
 | Pezzo | Path |
 |-------|------|
-| UI provider | `admin/auth_mail.php` (tab Microsoft / Google / SMTP); `admin/o365.php` → redirect |
+| UI provider | `admin/auth_mail.php` (tab Microsoft / Google / SMTP / WhatsApp); `admin/o365.php` → redirect |
 | Dispatch mail | `includes/mail_providers.php` → `hqMailSend` / `hqMailIsReady` |
 | Microsoft | `includes/o365.php` — Entra + Graph (anche create/delete evento sala) |
 | Google Workspace | `includes/google_mail.php` — Gmail API |
 | SMTP | `includes/smtp_mail.php` |
+| WhatsApp | `includes/whatsapp.php` — Meta Cloud API, template emergenza |
 | Sedi / Sale / Agenda | `admin/branches.php`, `admin/rooms.php`, `rooms/*` |
+| Allerta per sede | `branches.assembly_point`, `alert_message`, foto (`muster.php`), `alert_mode` button\|auto |
 | Tipo sede | `branches.site_kind` = `office` \| `cantiere` — lessico + tema kiosk; stessi flussi RFID/notify/emergenza |
 
 ### 4.4 Ruoli (UI separate)
@@ -151,7 +153,10 @@ Seed demo: `tools/seed_demo_company.php` → **Demo SpA**.
 
 ### 4.6 Emergenza
 
-Presenti nella sede/cantiere del gate (+ SW facciale se configurato). Email responsabili (`notify_managers`) via provider attivo. Export CSV. Lessico FAB/titoli da `hqSiteLexicon*`.
+Presenti nella sede/cantiere del gate (+ SW facciale se configurato).  
+- Email responsabili (`notify_managers`) via provider posta attivo.  
+- **WhatsApp** ai presenti (`notify_onsite_whatsapp`): messaggio + foto punto raccolta **della sede**; modalità `button` (default, tasto board) o `auto` all’avvio.  
+- Snapshot `emergency_people.phone`; foto pubblica `muster.php?b=&k=`. Export CSV. Lessico da `hqSiteLexicon*`.
 
 ### 4.7 Billing + preventivi HW
 
@@ -188,7 +193,7 @@ Creazione tenant: **utenti fatturati / max utenti** da `included_users` del pian
 | UI | `admin/branches.php`, onboarding step sede |
 | Runtime | Mail host «Ospite in cantiere»; kiosk `body.is-site-cantiere`; presenti lessico |
 | Media | Stesso `kiosk_media` tenant; hint in `admin/welcome.php` |
-| Fuori scope ora | DPI, playlist welcome per-sede, assembly point per-branch, SMS |
+| Fuori scope ora | DPI, playlist welcome per-sede, SMS (dopo WhatsApp) |
 
 RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso RSPP.
 
@@ -208,7 +213,8 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 ### Fase
 
 **v0.6** — multi-azienda + RFID + billing + filoni Evolutive + **canale partner** + manuali.  
-**v0.6.1** — **cantiere** + posta/log platform + filtri liste + UX tenant (slug live, default piano).
+**v0.6.1** — **cantiere** + posta/log platform + filtri liste + UX tenant (slug live, default piano).  
+**v0.6.2** — WhatsApp allerta emergenza **per sede** (template Meta + foto muster + auto/button).
 
 ### Completato
 
@@ -218,6 +224,7 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 | Git | `main` → github.com/Dibb3r/HostIQ · policy §1b |
 | Ruoli | platform / partner / company_admin / reception |
 | Mail tenant | Microsoft / Google / SMTP (`admin/auth_mail.php`) |
+| WhatsApp emergenza | Meta Cloud API; messaggio/foto/mode per sede; board + auto |
 | Sale | Prenotazioni + Graph soft-fail |
 | Billing + preventivi HW | Listino + quotes; default utenti da piano |
 | Privacy / audit / export | Ack, retention, anonymize, audit_log, CSV |
@@ -253,7 +260,9 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | TODO-PENTEST | Pentest staging; smoke SECURITY §5 |
 | TODO-CSP | Content-Security-Policy |
 | TODO-SYNC-ACCOGLIENZA | Valutare backport Accoglienza |
-| TODO-CANTIERE-V2 | DPI / media per-sede / muster per-branch |
+| TODO-CANTIERE-V2 | DPI / media welcome per-sede |
+| TODO-WA-TEMPLATE | Collaudo template Meta + numeri reali (locale/cloud) |
+| TODO-SMS | Canale SMS opzionale dopo WhatsApp |
 | ~~TODO-O365-CAL~~ | Fatto |
 | ~~TODO-ONPREM-DOC~~ | Fatto |
 | ~~TODO-PRIV-ENFORCE~~ | Fatto |
@@ -267,6 +276,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | Priorità | Voce |
 |----------|------|
 | **P1** | Collaudo email emergenza cloud |
+| **P1** | Collaudo WhatsApp allerta (template Meta + foto sede) |
 | **P1** | Smoke sicurezza + pianificazione pentest |
 | **P2** | Google Calendar sale |
 | **P2** | Validazione legale + DPO/sub-processors |
@@ -275,7 +285,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | **P3** | Cantiere v2 se richiesto RSPP |
 | Opz. | Multi-tenant DB; listino partner self-service |
 
-**Prossima ripartenza:** collaudo cloud mail emergenza; smoke SECURITY §5; pentest staging. Cantiere v1 in prodotto.
+**Prossima ripartenza:** collaudo locale WhatsApp (credenziali Meta + template); poi cloud mail/WA emergenza; smoke SECURITY §5.
 
 ---
 
@@ -307,7 +317,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | Docker | `Dockerfile`, `docker-compose*.yml`, `.env.example` |
 | Bootstrap | `db_connect.php`, `includes/security/`, `includes/config_load.php` |
 | Partner | `includes/partners.php`, `platform/partners.php`, `partner/index.php` |
-| Auth posta | `admin/auth_mail.php`, `includes/mail_providers.php` |
+| Auth posta / WA | `admin/auth_mail.php`, `mail_providers.php`, `whatsapp.php`, `muster.php` |
 | Posta / log platform | `platform/mail.php`, `includes/platform_mail.php`, `includes/mail_log.php`, `platform/email_logs.php`, `platform/system_logs.php` |
 | Filtri | `includes/list_filters.php` |
 | Sedi / cantiere | `includes/rooms.php`, `includes/rooms_schema.php`, `admin/branches.php` |
@@ -352,6 +362,8 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 15/12/2026 | WhatsApp allerta emergenza per sede + manuali aggiornati; deploy cloud |
+| 15/12/2026 | WhatsApp allerta emergenza per sede (auth_mail tab, branches muster, board notify) |
 | 15/12/2026 | MASTER allineato v0.6.1: §4.11 cantiere, §4.12 platform ops, filtri, TODO/roadmap |
 | 15/12/2026 | Modalità cantiere codice + docs RSPP |
 | 14/12/2026 | Posta Core-One + email/system logs; filtri liste; UX tenant (piano→utenti, slug) |

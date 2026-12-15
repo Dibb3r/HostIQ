@@ -10,22 +10,65 @@ if (!accIsAdmin() && !accCan('meetings')) {
 hqRequireTenantOps();
 hqEnsureTenantSchema($pdo);
 
+$allowedTabs = array_merge(hqMailProviderIds(), ['whatsapp']);
 $tab = strtolower(trim((string) ($_GET['tab'] ?? hqMailProvider($pdo) ?: 'microsoft')));
-if (!in_array($tab, hqMailProviderIds(), true)) {
+if (!in_array($tab, $allowedTabs, true)) {
     $tab = 'microsoft';
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
     $action = (string) ($_POST['action'] ?? 'save');
     $provider = strtolower(trim((string) ($_POST['provider'] ?? $tab)));
-    if (!in_array($provider, hqMailProviderIds(), true)) {
+    if (!in_array($provider, $allowedTabs, true)) {
         $provider = 'microsoft';
+    }
+
+    if ($provider === 'whatsapp') {
+        if ($action === 'disable_wa') {
+            accSetSetting($pdo, 'whatsapp_enabled', '0');
+            accFlash('WhatsApp disattivato.');
+            accRedirect('admin/auth_mail.php?tab=whatsapp');
+        }
+        $arm = in_array($action, ['test', 'activate'], true);
+        hqWhatsAppSave($pdo, [
+            'phone_number_id' => $_POST['phone_number_id'] ?? '',
+            'waba_id' => $_POST['waba_id'] ?? '',
+            'access_token' => $_POST['access_token'] ?? '',
+            'app_secret' => $_POST['app_secret'] ?? '',
+            'template_name' => $_POST['template_name'] ?? '',
+            'template_lang' => $_POST['template_lang'] ?? 'it',
+            'enabled' => $arm || hqWhatsAppIsReady($pdo),
+        ], true);
+        if ($action === 'test') {
+            $test = hqWhatsAppTestConnection($pdo);
+            if ($test['ok']) {
+                accSetSetting($pdo, 'whatsapp_enabled', '1');
+                accFlash('Connessione WhatsApp OK: ' . ($test['display_name'] ?? 'numero verificato') . '.');
+            } else {
+                accFlash((string) ($test['error'] ?? 'Test fallito'), 'err');
+            }
+        } elseif ($action === 'activate') {
+            $cfg = hqWhatsAppConfig($pdo);
+            if (!$cfg['configured']) {
+                accFlash('Compila Phone Number ID, Access Token e nome template.', 'err');
+            } else {
+                accSetSetting($pdo, 'whatsapp_enabled', '1');
+                accFlash('WhatsApp attivato per le allerte emergenza.');
+            }
+        } else {
+            accFlash('Configurazione WhatsApp salvata.');
+        }
+        accRedirect('admin/auth_mail.php?tab=whatsapp');
     }
 
     if ($action === 'disable_all') {
         hqMailDeactivateAll($pdo);
-        accFlash('Autenticazione aziendale disattivata.');
+        accFlash('Provider posta disattivato.');
         accRedirect('admin/auth_mail.php?tab=' . rawurlencode($provider));
+    }
+
+    if (!in_array($provider, hqMailProviderIds(), true)) {
+        $provider = 'microsoft';
     }
 
     $arm = in_array($action, ['test', 'activate', 'send_test'], true);
@@ -160,13 +203,16 @@ $status = hqMailProviderStatus($pdo);
 $o365 = hqO365Config($pdo);
 $google = hqGoogleMailConfig($pdo);
 $smtp = hqSmtpMailConfig($pdo);
+$wa = hqWhatsAppConfig($pdo);
 $product = accProductName();
 $activeErr = '';
 if ($tab === 'microsoft') {
     $activeErr = $o365['last_error'];
 } elseif ($tab === 'google') {
     $activeErr = $google['last_error'];
-} else {
+} elseif ($tab === 'whatsapp') {
+    $activeErr = $wa['last_error'];
+} elseif ($tab === 'smtp') {
     $activeErr = $smtp['last_error'];
 }
 
@@ -175,26 +221,25 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
 ?>
 <section class="hq-hero o365-hero">
     <div>
-        <p class="hq-kicker"><?php echo e($product); ?> · Posta aziendale</p>
+        <p class="hq-kicker"><?php echo e($product); ?> · Canali aziendali</p>
         <h2 class="hq-title">Autenticazione aziendale</h2>
         <p class="hq-lead">
-            Configura la posta <strong>di questa azienda</strong> (Microsoft 365, Google Workspace o SMTP del cliente).
-            Non usare l’SMTP Core-One: quello resta in Platform → Posta Core-One.
-            Un solo provider attivo: inviti, emergenza e notifiche del tenant partono da qui.
+            Posta (Microsoft / Google / SMTP) e WhatsApp Business per allerte emergenza ai presenti in sede.
+            La posta Core-One resta in Platform. Messaggio e foto punto raccolta si impostano <strong>per sede</strong>.
         </p>
     </div>
     <div class="hq-stat-grid">
         <article class="hq-stat">
-            <span>Provider</span>
-            <strong><?php echo e($status['label']); ?></strong>
+            <span>Posta</span>
+            <strong><?php echo e($status['label']); ?> · <?php echo e($status['status']); ?></strong>
         </article>
         <article class="hq-stat">
-            <span>Stato</span>
-            <strong><?php echo e($status['status']); ?></strong>
+            <span>WhatsApp</span>
+            <strong><?php echo $wa['enabled'] && $wa['configured'] ? 'Attivo' : ($wa['configured'] ? 'Configurato' : 'Da collegare'); ?></strong>
         </article>
         <article class="hq-stat">
             <span>Dettaglio</span>
-            <strong><?php echo e($status['detail']); ?></strong>
+            <strong><?php echo e($tab === 'whatsapp' ? ($wa['template_name'] !== '' ? $wa['template_name'] : '—') : $status['detail']); ?></strong>
         </article>
     </div>
 </section>
@@ -203,7 +248,7 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
     <p class="banner is-err"><?php echo e($activeErr); ?></p>
 <?php endif; ?>
 
-<nav class="auth-mail-tabs" aria-label="Provider posta">
+<nav class="auth-mail-tabs" aria-label="Canali aziendali">
     <?php foreach (hqMailProviderIds() as $id): ?>
         <a class="btn<?php echo $tab === $id ? ' btn-primary' : ''; ?>" href="<?php echo e(accAppUrl('admin/auth_mail.php?tab=' . rawurlencode($id))); ?>">
             <?php echo e(hqMailProviderLabel($id)); ?>
@@ -212,9 +257,77 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
             <?php endif; ?>
         </a>
     <?php endforeach; ?>
+    <a class="btn<?php echo $tab === 'whatsapp' ? ' btn-primary' : ''; ?>" href="<?php echo e(accAppUrl('admin/auth_mail.php?tab=whatsapp')); ?>">
+        WhatsApp
+        <?php if ($wa['enabled'] && $wa['configured']): ?>
+            <span class="hq-chip">attivo</span>
+        <?php endif; ?>
+    </a>
 </nav>
 
-<?php if ($tab === 'microsoft'): ?>
+<?php if ($tab === 'whatsapp'): ?>
+<section class="hq-panel o365-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2>WhatsApp Business (Meta Cloud API)</h2>
+            <p>
+                Credenziali dal Meta Developer / WhatsApp Business. L’allerta usa un <strong>template approvato</strong>
+                con header immagine (foto punto raccolta) e body: <code>{{1}}</code> messaggio pericolo, <code>{{2}}</code> punto raccolta.
+                Modalità Automatico / Con tasto si imposta in ogni sede.
+            </p>
+        </div>
+    </header>
+    <form class="stack o365-form" method="post" autocomplete="off">
+        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+        <input type="hidden" name="provider" value="whatsapp">
+        <div class="hq-form-grid">
+            <label>Phone Number ID<?php echo hqFieldHelp('ID del numero WhatsApp Business in Meta (Phone number ID).'); ?>
+                <input name="phone_number_id" required maxlength="64" value="<?php echo e($wa['phone_number_id']); ?>" placeholder="123456789012345" spellcheck="false">
+            </label>
+            <label>WhatsApp Business Account ID<?php echo hqFieldHelp('WABA ID (opzionale, utile per riferimento admin).'); ?>
+                <input name="waba_id" maxlength="64" value="<?php echo e($wa['waba_id']); ?>" placeholder="Opzionale" spellcheck="false">
+            </label>
+            <label>Access Token<?php echo hqFieldHelp('Token permanente (system user) con permesso whatsapp_business_messaging.'); ?>
+                <input name="access_token" type="password" maxlength="512" value="" autocomplete="new-password" placeholder="<?php echo $wa['access_token'] !== '' ? 'Lascia vuoto per mantenere il token attuale' : 'Incolla il token'; ?>">
+                <?php if ($wa['access_token'] !== ''): ?>
+                    <span class="hq-muted">Salvato: <?php echo e(hqWhatsAppMaskToken($wa['access_token'])); ?></span>
+                <?php endif; ?>
+            </label>
+            <label>App Secret<?php echo hqFieldHelp('Opzionale; utile per webhook futuri.'); ?>
+                <input name="app_secret" type="password" maxlength="255" value="" autocomplete="new-password" placeholder="<?php echo $wa['app_secret'] !== '' ? 'Lascia vuoto per mantenere' : 'Opzionale'; ?>">
+            </label>
+            <label>Nome template emergenza<?php echo hqFieldHelp('Nome esatto del template Meta approvato (es. hostiq_emergenza).'); ?>
+                <input name="template_name" required maxlength="120" value="<?php echo e($wa['template_name']); ?>" placeholder="hostiq_emergenza" spellcheck="false">
+            </label>
+            <label>Lingua template<?php echo hqFieldHelp('Codice lingua del template (es. it).'); ?>
+                <input name="template_lang" required maxlength="12" value="<?php echo e($wa['template_lang']); ?>" placeholder="it">
+            </label>
+        </div>
+        <div class="btn-row">
+            <button class="btn btn-primary" type="submit" name="action" value="save">Salva</button>
+            <button class="btn" type="submit" name="action" value="test">Salva e verifica</button>
+            <button class="btn" type="submit" name="action" value="activate">Attiva WhatsApp</button>
+            <?php if ($wa['enabled']): ?>
+                <button class="btn" type="submit" name="action" value="disable_wa">Disattiva</button>
+            <?php endif; ?>
+            <a class="btn" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Configura sedi (messaggio/foto)</a>
+        </div>
+    </form>
+</section>
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Come funziona</h2>
+            <p>All’avvio raccolta (se Automatico) o col tasto sulla board, HostIQ invia il template a tutti i presenti in sede con telefono valido.</p>
+        </div>
+    </header>
+    <ul class="o365-list">
+        <li>Ultimo test: <?php echo $wa['last_ok_at'] !== '' ? e(accFormatWhen($wa['last_ok_at'])) : '—'; ?></li>
+        <li>Messaggio e foto sono <strong>per sede</strong> (Sedi → modifica).</li>
+        <li>Senza template Meta approvato l’invio business-initiated non parte.</li>
+    </ul>
+</section>
+<?php elseif ($tab === 'microsoft'): ?>
 <section class="hq-panel o365-panel">
     <header class="hq-panel-head">
         <div>
@@ -287,7 +400,7 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
         </div>
     </form>
 </section>
-<?php else: ?>
+<?php elseif ($tab === 'smtp'): ?>
 <section class="hq-panel o365-panel">
     <header class="hq-panel-head">
         <div>
@@ -354,18 +467,19 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
             <h2>Note</h2>
             <p>I secret restano solo lato server. Gli utenti reception non li vedono.</p>
         </div>
-        <?php if ($status['ready']): ?>
+        <?php if ($tab !== 'whatsapp' && $status['ready']): ?>
             <form method="post" class="btn-row">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="provider" value="<?php echo e($tab); ?>">
-                <button class="btn" type="submit" name="action" value="disable_all">Disattiva provider attivo</button>
+                <button class="btn" type="submit" name="action" value="disable_all">Disattiva provider posta</button>
             </form>
         <?php endif; ?>
     </header>
     <ul class="o365-list">
         <li><strong>Microsoft 365</strong> — mail Graph + (futuro) eventi calendario sulle resource mailbox.</li>
-        <li><strong>Google Workspace</strong> — mail Gmail API ora; sync Calendar sale in un secondo step.</li>
+        <li><strong>Google Workspace</strong> — mail Gmail API; sync Calendar sale in un secondo step.</li>
         <li><strong>SMTP</strong> — solo consegna messaggi (inviti, emergenza, notifiche host).</li>
+        <li><strong>WhatsApp</strong> — allerta presenti in sede (template Meta + foto punto raccolta per sede).</li>
         <li>Mailgun resta eventuale fallback da env HostIQ, non dalla console cliente.</li>
     </ul>
     <div class="btn-row" style="margin-top:1rem">

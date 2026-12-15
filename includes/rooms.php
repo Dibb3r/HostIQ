@@ -164,6 +164,9 @@ function hqSaveBranch(PDO $pdo, array $in, ?int $id = null): int
     $isHq = !empty($in['is_hq']) ? 1 : 0;
     $status = (($in['status'] ?? '') === 'inactive') ? 'inactive' : 'active';
     $siteKind = hqNormalizeSiteKind((string) ($in['site_kind'] ?? 'office'));
+    $assemblyPoint = mb_substr(trim((string) ($in['assembly_point'] ?? '')), 0, 255);
+    $alertMessage = trim((string) ($in['alert_message'] ?? ''));
+    $alertMode = (($in['alert_mode'] ?? '') === 'auto') ? 'auto' : 'button';
     $companyId = (int) ($in['company_id'] ?? 0);
     if ($companyId <= 0 && function_exists('accWorkingCompanyId')) {
         $companyId = accWorkingCompanyId();
@@ -187,14 +190,204 @@ function hqSaveBranch(PDO $pdo, array $in, ?int $id = null): int
             throw new InvalidArgumentException('Sede non trovata per questa azienda.');
         }
         $pdo->prepare(
-            'UPDATE branches SET code = ?, name = ?, is_hq = ?, status = ?, site_kind = ?, address = ?, company_id = ? WHERE id = ? AND company_id = ?'
-        )->execute([$code, $name, $isHq, $status, $siteKind, $address, $companyId, $id, $companyId]);
+            'UPDATE branches SET code = ?, name = ?, is_hq = ?, status = ?, site_kind = ?, address = ?,
+             assembly_point = ?, alert_message = ?, alert_mode = ?, company_id = ?
+             WHERE id = ? AND company_id = ?'
+        )->execute([
+            $code, $name, $isHq, $status, $siteKind, $address,
+            $assemblyPoint, $alertMessage, $alertMode, $companyId,
+            $id, $companyId,
+        ]);
         return $id;
     }
     $pdo->prepare(
-        'INSERT INTO branches (company_id, code, name, is_hq, status, site_kind, address) VALUES (?,?,?,?,?,?,?)'
-    )->execute([$companyId, $code, $name, $isHq, $status, $siteKind, $address]);
+        'INSERT INTO branches (company_id, code, name, is_hq, status, site_kind, address, assembly_point, alert_message, alert_mode)
+         VALUES (?,?,?,?,?,?,?,?,?,?)'
+    )->execute([
+        $companyId, $code, $name, $isHq, $status, $siteKind, $address,
+        $assemblyPoint, $alertMessage, $alertMode,
+    ]);
     return (int) $pdo->lastInsertId();
+}
+
+/** Cartella upload foto punto raccolta sedi. */
+function hqBranchMusterDir(): string
+{
+    return dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'branches';
+}
+
+function hqBranchMusterDirReady(): bool
+{
+    $dir = hqBranchMusterDir();
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+    }
+    return is_dir($dir) && is_writable($dir);
+}
+
+/** @return array<string,mixed>|null */
+function hqBranchById(PDO $pdo, int $branchId): ?array
+{
+    if ($branchId <= 0) {
+        return null;
+    }
+    hqEnsureRoomsSchema($pdo);
+    $st = $pdo->prepare('SELECT * FROM branches WHERE id = ? LIMIT 1');
+    $st->execute([$branchId]);
+    $row = $st->fetch();
+    return $row ?: null;
+}
+
+function hqBranchAssemblyPoint(PDO $pdo, int $branchId): string
+{
+    $b = hqBranchById($pdo, $branchId);
+    if (!$b) {
+        return function_exists('accAssemblyPoint') ? accAssemblyPoint($pdo) : '';
+    }
+    $point = trim((string) ($b['assembly_point'] ?? ''));
+    if ($point !== '') {
+        return $point;
+    }
+    return function_exists('accAssemblyPoint') ? accAssemblyPoint($pdo) : '';
+}
+
+function hqBranchAlertMessage(PDO $pdo, int $branchId): string
+{
+    $b = hqBranchById($pdo, $branchId);
+    if (!$b) {
+        return '';
+    }
+    return trim((string) ($b['alert_message'] ?? ''));
+}
+
+function hqBranchAlertMode(PDO $pdo, int $branchId): string
+{
+    $b = hqBranchById($pdo, $branchId);
+    $mode = (string) ($b['alert_mode'] ?? 'button');
+    return $mode === 'auto' ? 'auto' : 'button';
+}
+
+/**
+ * Path assoluto file foto punto raccolta, o ''.
+ */
+function hqBranchMusterPhotoPath(PDO $pdo, int $branchId): string
+{
+    $b = hqBranchById($pdo, $branchId);
+    if (!$b) {
+        return '';
+    }
+    $rel = trim((string) ($b['assembly_photo_path'] ?? ''));
+    if ($rel === '' || !preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $rel)) {
+        return '';
+    }
+    $path = hqBranchMusterDir() . DIRECTORY_SEPARATOR . $rel;
+    return is_file($path) ? $path : '';
+}
+
+/**
+ * URL pubblico (senza sessione) per Meta WhatsApp header image.
+ */
+function hqBranchMusterPhotoPublicUrl(PDO $pdo, int $branchId): string
+{
+    $b = hqBranchById($pdo, $branchId);
+    if (!$b) {
+        return '';
+    }
+    $token = trim((string) ($b['assembly_photo_token'] ?? ''));
+    $path = hqBranchMusterPhotoPath($pdo, $branchId);
+    if ($token === '' || $path === '') {
+        return '';
+    }
+    $v = (string) (@filemtime($path) ?: time());
+    return accAppUrl('muster.php?b=' . $branchId . '&k=' . rawurlencode($token) . '&v=' . $v);
+}
+
+/**
+ * @param array<string,mixed> $file $_FILES elemento
+ * @return array{ok:bool,error?:string}
+ */
+function hqBranchSaveMusterPhoto(PDO $pdo, int $branchId, array $file): array
+{
+    if ($branchId <= 0) {
+        return ['ok' => false, 'error' => 'Sede non valida.'];
+    }
+    $err = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($err === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => true];
+    }
+    if ($err !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'error' => 'Upload foto non riuscito.'];
+    }
+    $tmp = (string) ($file['tmp_name'] ?? '');
+    if ($tmp === '' || !is_uploaded_file($tmp)) {
+        return ['ok' => false, 'error' => 'File upload non valido.'];
+    }
+    $size = (int) ($file['size'] ?? 0);
+    if ($size <= 0 || $size > 5 * 1024 * 1024) {
+        return ['ok' => false, 'error' => 'Foto troppo grande (max 5 MB).'];
+    }
+    $mime = '';
+    if (function_exists('finfo_open')) {
+        $fi = finfo_open(FILEINFO_MIME_TYPE);
+        if ($fi) {
+            $mime = (string) finfo_file($fi, $tmp);
+            finfo_close($fi);
+        }
+    }
+    if ($mime === '') {
+        $info = @getimagesize($tmp);
+        $mime = is_array($info) ? (string) ($info['mime'] ?? '') : '';
+    }
+    $map = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+    ];
+    if (!isset($map[$mime])) {
+        return ['ok' => false, 'error' => 'Formato foto non supportato (JPG/PNG/WebP).'];
+    }
+    if (!hqBranchMusterDirReady()) {
+        return ['ok' => false, 'error' => 'Cartella uploads/branches non scrivibile.'];
+    }
+    $b = hqBranchById($pdo, $branchId);
+    if (!$b) {
+        return ['ok' => false, 'error' => 'Sede non trovata.'];
+    }
+    $prev = trim((string) ($b['assembly_photo_path'] ?? ''));
+    $stored = bin2hex(random_bytes(16)) . '.' . $map[$mime];
+    $token = bin2hex(random_bytes(16));
+    $dest = hqBranchMusterDir() . DIRECTORY_SEPARATOR . $stored;
+    if (!@move_uploaded_file($tmp, $dest) || !is_file($dest)) {
+        return ['ok' => false, 'error' => 'Salvataggio foto non riuscito.'];
+    }
+    $pdo->prepare(
+        'UPDATE branches SET assembly_photo_path = ?, assembly_photo_token = ? WHERE id = ?'
+    )->execute([$stored, $token, $branchId]);
+    if ($prev !== '' && $prev !== $stored && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $prev)) {
+        $old = hqBranchMusterDir() . DIRECTORY_SEPARATOR . $prev;
+        if (is_file($old)) {
+            @unlink($old);
+        }
+    }
+    return ['ok' => true];
+}
+
+function hqBranchClearMusterPhoto(PDO $pdo, int $branchId): void
+{
+    $b = hqBranchById($pdo, $branchId);
+    if (!$b) {
+        return;
+    }
+    $prev = trim((string) ($b['assembly_photo_path'] ?? ''));
+    $pdo->prepare(
+        "UPDATE branches SET assembly_photo_path = '', assembly_photo_token = '' WHERE id = ?"
+    )->execute([$branchId]);
+    if ($prev !== '' && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $prev)) {
+        $old = hqBranchMusterDir() . DIRECTORY_SEPARATOR . $prev;
+        if (is_file($old)) {
+            @unlink($old);
+        }
+    }
 }
 
 /** @return list<array<string,mixed>> */

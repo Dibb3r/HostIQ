@@ -37,7 +37,7 @@ Poi entri in **Console azienda**.
 | **Badge** | Stock RFID / permanenti |
 | **Ingressi** | Totem, token, sede, fotocamera |
 | **Sedi / Sale riunioni** | Struttura |
-| **Autenticazione aziendale** | Microsoft / Google / SMTP (un provider attivo) |
+| **Autenticazione aziendale** | Posta (Microsoft / Google / SMTP) + **WhatsApp** allerte emergenza |
 | **Identità cliente** | Nome, logo, Pantone/hex + privacy retention |
 | **Preventivi hardware** | Richiesta antenne / badge a Core-One |
 | **Schermo welcome** | Media kiosk |
@@ -46,9 +46,11 @@ I privilegi CSV (`meetings`, `badges`, `company`, `gates`, `media`, `emergency`)
 
 ---
 
-## 4. Posta aziendale
+## 4. Autenticazione aziendale (posta + WhatsApp)
 
-In **Autenticazione aziendale** scegli **un solo** provider attivo:
+### 4.1 Posta
+
+Scegli **un solo** provider posta attivo:
 
 | Provider | Tipico uso |
 |----------|------------|
@@ -58,6 +60,16 @@ In **Autenticazione aziendale** scegli **un solo** provider attivo:
 
 Serve per inviti riunione e **email responsabili emergenza**.  
 Stato «Attivo» + eventuale test (`MAIL_TEST_MODE` solo in lab).
+
+### 4.2 WhatsApp (allerta presenti)
+
+Tab **WhatsApp** in Autenticazione aziendale (Meta Cloud API):
+
+1. Phone Number ID + Access Token (system user) + nome template approvato Meta.  
+2. Template consigliato: header **immagine** + body con `{{1}}` = messaggio pericolo, `{{2}}` = punto di raccolta.  
+3. **Salva e verifica** / **Attiva**.
+
+Senza template Meta approvato l’invio business-initiated non parte.
 
 ---
 
@@ -80,20 +92,40 @@ HostIQ gestisce anche i **cantieri** con gli stessi flussi dell’ufficio. In **
 | Ingresso con badge RFID | Badge permanenti / pool + totem |
 | Fornitori / riunioni | Inviti e check-in con referente |
 | Avviso a chi accoglie | Email automatica al responsabile (`notify_host`) — testo «Ospite in cantiere» |
-| Criticità e punti di raccolta | Modulo Emergenza + export CSV |
+| Criticità e punti di raccolta | Emergenza **per sede** (testo + foto) + WhatsApp/email + export CSV |
 
 Cosa cambia sul cantiere: **lessico** (in cantiere / persone in cantiere) e **tema grafico totem**. In **Schermo welcome** carica foto reali del cantiere.  
 Fuori scope in questa versione: checklist DPI, formatori obbligatori, app mobile capo cantiere.
 
 ---
 
+## 5c. Sedi: punto di raccolta e allerta
+
+In **Sedi → Modifica**, per **ogni** sede (ufficio o cantiere):
+
+| Campo | Uso |
+|-------|-----|
+| **Punto di raccolta (testo)** | Indicazione di *questa* sede (non riusare un testo unico per tutte) |
+| **Messaggio di pericolo** | Testo WhatsApp ai presenti (`{{1}}`) |
+| **Foto punto di raccolta** | Mappa/foto inviata come header template WhatsApp |
+| **Allerta WhatsApp** | **Con tasto** (default, consigliato per i test) oppure **Automatico** all’avvio raccolta |
+
+I presenti ricevono solo i contenuti della **sede della raccolta**, così non si mescolano messaggi tra sedi diverse.
+
+Assicurati che in **Anagrafiche** / check-in i cellulari siano valorizzati: senza telefono valido il destinatario viene saltato.
+
+---
+
 ## 6. Emergenza
 
-1. Avvia raccolta sul punto configurato.  
-2. Segna presenti al sicuro / da recuperare.  
-3. **Invia e-mail ai responsabili** → admin azienda + privilegio `emergency`.  
+1. Configura WhatsApp (se usi l’allerta) e, per la sede, messaggio + foto + modalità (§5c).  
+2. Avvia raccolta sulla sede corretta.  
+3. Segna presenti al sicuro / da recuperare.  
+4. **Invia e-mail ai responsabili** → admin azienda + privilegio `emergency` (posta aziendale).  
+5. **Invia allerta WhatsApp ai presenti** (se modalità *Con tasto*) → cellulare dei presenti nello snapshot.  
+   Se la sede è in modalità *Automatico*, il broadcast parte già all’avvio (soft-fail: la raccolta resta attiva anche se WhatsApp fallisce).
 
-Se fallisce: controlla provider posta e messaggio errore in Autenticazione aziendale.
+Se fallisce: controlla Autenticazione aziendale (posta e/o WhatsApp) e i numeri in anagrafica.
 
 Export CSV: link in pagina emergenza (raccolta attiva) e presenti dalla home.
 

@@ -229,6 +229,7 @@ Usa questa lista prima di consegnare l’ambiente al cliente.
 - [ ] URL kiosk apre correttamente (token gate, stesso host di `APP_BASE_URL`)
 - [ ] Check-in / check-out ospite di prova ok
 - [ ] Posta aziendale configurata se servono notifiche (Admin → Autenticazione aziendale); test invio
+- [ ] Se allerte emergenza WhatsApp: tab WhatsApp attivo + template Meta; messaggio/foto/mode per ogni sede; `APP_BASE_URL` pubblico così Meta può scaricare la foto (`muster.php`)
 - [ ] Utenti reception / company_admin creati con privilegi minimi necessari
 - [ ] `install.php` non raggiungibile da Internet (403 da remoto)
 

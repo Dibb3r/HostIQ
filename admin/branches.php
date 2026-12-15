@@ -16,15 +16,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
     try {
         if ($action === 'save') {
             $id = (int) ($_POST['id'] ?? 0) ?: null;
-            hqSaveBranch($pdo, [
+            $savedId = hqSaveBranch($pdo, [
                 'name' => $_POST['name'] ?? '',
                 'code' => $_POST['code'] ?? '',
                 'address' => $_POST['address'] ?? '',
                 'is_hq' => !empty($_POST['is_hq']),
                 'status' => $_POST['status'] ?? 'active',
                 'site_kind' => $_POST['site_kind'] ?? 'office',
+                'assembly_point' => $_POST['assembly_point'] ?? '',
+                'alert_message' => $_POST['alert_message'] ?? '',
+                'alert_mode' => $_POST['alert_mode'] ?? 'button',
             ], $id);
+            if (!empty($_POST['clear_muster_photo'])) {
+                hqBranchClearMusterPhoto($pdo, $savedId);
+            } elseif (!empty($_FILES['muster_photo']) && is_array($_FILES['muster_photo'])) {
+                $up = hqBranchSaveMusterPhoto($pdo, $savedId, $_FILES['muster_photo']);
+                if (empty($up['ok'])) {
+                    throw new InvalidArgumentException((string) ($up['error'] ?? 'Upload foto fallito.'));
+                }
+            }
             accFlash($id ? 'Sede aggiornata.' : 'Sede creata.');
+            accRedirect('admin/branches.php?edit=' . $savedId);
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
@@ -61,18 +73,23 @@ accLayoutStart('Sedi', 'admin/branches.php');
     <?php else: ?>
         <div class="hq-table-wrap">
             <table class="hq-table">
-                <thead><tr><th>Nome</th><th>Tipo</th><th>Codice</th><th>HQ</th><th>Stato</th><th></th></tr></thead>
+                <thead><tr><th>Nome</th><th>Tipo</th><th>Allerta WA</th><th>HQ</th><th>Stato</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($branches as $b):
                     $kindLabel = hqSiteLexicon((string) ($b['site_kind'] ?? 'office'))['branch_label'];
+                    $mode = (($b['alert_mode'] ?? '') === 'auto') ? 'Automatico' : 'Con tasto';
+                    $hasPhoto = trim((string) ($b['assembly_photo_path'] ?? '')) !== '';
                     ?>
                     <tr>
                         <td>
                             <strong><?php echo e($b['name']); ?></strong>
                             <?php if ($b['address'] !== ''): ?><div class="hq-muted"><?php echo e($b['address']); ?></div><?php endif; ?>
+                            <?php if (trim((string) ($b['assembly_point'] ?? '')) !== ''): ?>
+                                <div class="hq-muted">Raccolta: <?php echo e((string) $b['assembly_point']); ?></div>
+                            <?php endif; ?>
                         </td>
                         <td><?php echo e($kindLabel); ?></td>
-                        <td><?php echo e($b['code'] !== '' ? $b['code'] : '—'); ?></td>
+                        <td><?php echo e($mode); ?><?php echo $hasPhoto ? ' · foto' : ''; ?></td>
                         <td><?php echo !empty($b['is_hq']) ? 'Sì' : '—'; ?></td>
                         <td><?php echo e($b['status']); ?></td>
                         <td><a class="btn" href="<?php echo e(accAppUrl('admin/branches.php?edit=' . (int) $b['id'])); ?>">Modifica</a></td>
@@ -93,7 +110,7 @@ accLayoutStart('Sedi', 'admin/branches.php');
             <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
         </header>
         <div class="hq-glass-body">
-            <form class="stack" method="post">
+            <form class="stack" method="post" enctype="multipart/form-data">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
@@ -120,7 +137,34 @@ accLayoutStart('Sedi', 'admin/branches.php');
                             <option value="inactive" <?php echo (($edit['status'] ?? '') === 'inactive') ? 'selected' : ''; ?>>Non attiva</option>
                         </select>
                     </label>
+                    <label>Allerta WhatsApp<?php echo hqFieldHelp('Automatico = invio all’avvio raccolta. Con tasto = solo dalla board emergenza (consigliato per i test).'); ?>
+                        <?php $am = (string) ($edit['alert_mode'] ?? 'button'); ?>
+                        <select name="alert_mode">
+                            <option value="button" <?php echo $am !== 'auto' ? 'selected' : ''; ?>>Con tasto (manuale)</option>
+                            <option value="auto" <?php echo $am === 'auto' ? 'selected' : ''; ?>>Automatico all’avvio</option>
+                        </select>
+                    </label>
                 </div>
+                <label>Punto di raccolta (testo)<?php echo hqFieldHelp('Indicazione specifica di questa sede. Non usare un testo unico per tutte le sedi.'); ?>
+                    <input name="assembly_point" maxlength="255" value="<?php echo e((string) ($edit['assembly_point'] ?? '')); ?>" placeholder="Es. Parcheggio nord · cancello B">
+                </label>
+                <label>Messaggio di pericolo<?php echo hqFieldHelp('Testo inviato via WhatsApp ai presenti in questa sede (variabile template {{1}}).'); ?>
+                    <textarea name="alert_message" rows="3" maxlength="900" placeholder="ALLERTA — Evacuare subito. Raggiungere il punto di raccolta indicato."><?php echo e((string) ($edit['alert_message'] ?? '')); ?></textarea>
+                </label>
+                <label>Foto punto di raccolta<?php echo hqFieldHelp('Immagine inviata come header del template WhatsApp (JPG/PNG/WebP, max 5 MB).'); ?>
+                    <input type="file" name="muster_photo" accept="image/jpeg,image/png,image/webp">
+                </label>
+                <?php
+                $editId = (int) ($edit['id'] ?? 0);
+                $photoUrl = $editId > 0 ? hqBranchMusterPhotoPublicUrl($pdo, $editId) : '';
+                if ($photoUrl !== ''):
+                    ?>
+                    <p class="hq-muted">Foto attuale: <a href="<?php echo e($photoUrl); ?>" target="_blank" rel="noopener">anteprima</a></p>
+                    <label class="choice">
+                        <input type="checkbox" name="clear_muster_photo" value="1">
+                        <span>Rimuovi foto punto di raccolta</span>
+                    </label>
+                <?php endif; ?>
                 <label class="choice">
                     <input type="checkbox" name="is_hq" value="1" <?php echo !empty($edit['is_hq']) ? 'checked' : ''; ?>>
                     <span>Sede principale (HQ)<?php echo hqFieldHelp('Indica la sede principale dell’azienda. Di solito ne esiste una sola.'); ?></span>

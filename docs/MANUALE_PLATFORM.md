@@ -54,7 +54,7 @@ Le liste lunghe (utenti, tenant, partner, log) hanno **filtri live** in cima (co
 3. **Partner di canale** = «Vendita diretta Core-One» (vuoto) oppure collega un partner.  
 4. Crea o assegna un `company_admin` (Platform → Utenti oppure dopo Aver aperto l’ambiente → Console).  
 5. **Apri ambiente cliente** → completa onboarding (brand, sede Ufficio/Cantiere, ingresso, posta).  
-6. Collauda kiosk e, se serve, email emergenza.
+6. Collauda kiosk e, se serve, email emergenza + allerta WhatsApp (template Meta + foto/messaggio per sede).
 
 ---
 
@@ -119,7 +119,8 @@ docker restart hostiq_app
 - [ ] Onboarding: brand ≠ «Azienda», ≥1 sede (Ufficio o **Cantiere**), ≥1 ingresso  
 - [ ] Se cantiere: tipo sede + foto welcome contestuali + prova mail «Ospite in cantiere»  
 - [ ] Provider posta Attivo (Microsoft / Google / SMTP)  
+- [ ] Se allerte WA: WhatsApp Attivo + template Meta; per ogni sede messaggio, foto punto raccolta, modalità Con tasto/Automatico  
 - [ ] Ordine iniziale HW se previsto  
 - [ ] Prova check-in kiosk + informativa privacy  
-- [ ] Prova emergenza (email in test mode o cloud)  
+- [ ] Prova emergenza (email responsabili + eventuale WhatsApp ai presenti)  
 - [ ] Se canale: partner collegato e anteprima legale ok  

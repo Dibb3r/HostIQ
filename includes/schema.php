@@ -399,6 +399,17 @@ function migrateAccoglienzaSchema(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
 
+    try {
+        $epPhone = $pdo->query("SHOW COLUMNS FROM emergency_people LIKE 'phone'")->fetch();
+        if (!$epPhone) {
+            $pdo->exec(
+                "ALTER TABLE emergency_people ADD COLUMN phone VARCHAR(60) NOT NULL DEFAULT '' AFTER host_phone"
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS audit_log (
           id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
