@@ -252,6 +252,19 @@ function migrateHostIqTenantSchema(PDO $pdo): void
         // ignore
     }
 
+    // Ruoli sicurezza / responsabilità (RLS, RSPP, …) sull’anagrafica
+    try {
+        $srCol = $pdo->query("SHOW COLUMNS FROM people LIKE 'safety_roles'")->fetch();
+        if (!$srCol) {
+            $pdo->exec(
+                "ALTER TABLE people
+                 ADD COLUMN safety_roles VARCHAR(255) NOT NULL DEFAULT '' AFTER status"
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+
     // Ensure at least one company from settings.company_name
     $count = (int) $pdo->query('SELECT COUNT(*) FROM companies')->fetchColumn();
     if ($count === 0) {

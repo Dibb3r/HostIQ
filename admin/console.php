@@ -316,7 +316,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                         <strong><?php echo e((string) $u['full_name']); ?></strong>
                         <div class="hq-muted"><?php echo e((string) $u['username']); ?><?php echo !empty($u['email']) ? ' · ' . e((string) $u['email']) : ''; ?></div>
                     </td>
-                    <td><?php echo e((string) $u['role']); ?></td>
+                    <td><?php echo e(accRoleLabel((string) $u['role'])); ?></td>
                     <td>
                         <?php if (accNormalizeRole((string) ($u['role'] ?? '')) === 'company_admin'): ?>
                             <span class="hq-chip">tutti</span>
@@ -363,10 +363,10 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                             <div class="hq-form-grid">
                                 <label>Nome<?php echo hqFieldHelp('Nome e cognome visualizzato in console.'); ?> <input name="full_name" required value="<?php echo e((string) $u['full_name']); ?>"></label>
                                 <label>Email<?php echo hqFieldHelp('Email per notifiche e reinvio credenziali.'); ?> <input name="email" type="email" value="<?php echo e((string) ($u['email'] ?? '')); ?>"></label>
-                                <label>Ruolo<?php echo hqFieldHelp('reception = desk operativo; responsabile azienda = amministrazione tenant.'); ?>
+                                <label>Ruolo<?php echo hqFieldHelp('Receptionist = desk operativo; Amministratore azienda = piena gestione del tenant.'); ?>
                                     <select name="role">
-                                        <option value="reception" <?php echo accNormalizeRole((string) $u['role']) === 'reception' ? 'selected' : ''; ?>>reception</option>
-                                        <option value="company_admin" <?php echo accNormalizeRole((string) $u['role']) === 'company_admin' ? 'selected' : ''; ?>>responsabile azienda</option>
+                                        <option value="reception" <?php echo accNormalizeRole((string) $u['role']) === 'reception' ? 'selected' : ''; ?>>Receptionist</option>
+                                        <option value="company_admin" <?php echo accNormalizeRole((string) $u['role']) === 'company_admin' ? 'selected' : ''; ?>>Amministratore azienda</option>
                                     </select>
                                 </label>
                                 <label>Stato<?php echo hqFieldHelp('inactive disabilita l’accesso senza cancellare l’utente.'); ?>
@@ -418,10 +418,10 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
             <label>Password (opzionale)<?php echo hqFieldHelp('Vuoto = genera Pwd.{utente}1!. Al primo accesso dovrà cambiarla.'); ?>
                 <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Vuoto = Pwd.{utente}1!">
             </label>
-            <label>Ruolo<?php echo hqFieldHelp('reception = desk; responsabile azienda = piena gestione del tenant.'); ?>
+            <label>Ruolo<?php echo hqFieldHelp('Receptionist = desk; Amministratore azienda = piena gestione del tenant.'); ?>
                 <select name="role">
-                    <option value="reception">reception</option>
-                    <option value="company_admin">responsabile azienda</option>
+                    <option value="reception">Receptionist</option>
+                    <option value="company_admin">Amministratore azienda</option>
                 </select>
             </label>
         </div>

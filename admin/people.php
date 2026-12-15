@@ -49,9 +49,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         accAudit($pdo, $id ? 'person.update' : 'person.create', 'person', $savedId, [
             'full_name' => trim((string) ($_POST['full_name'] ?? '')),
             'category' => (string) ($_POST['category'] ?? ''),
+            'safety_roles' => hqSafetyRolesToCsv($_POST['safety_roles'] ?? []),
         ]);
         $msg = $id ? 'Persona aggiornata.' : 'Persona creata.';
         $cid = (int) ($_POST['company_id'] ?? 0);
+        $appAccess = (string) ($_POST['app_access'] ?? '');
+        if ($appAccess !== '' && $cid > 0 && function_exists('hqPersonSyncAppAccess')) {
+            $sync = hqPersonSyncAppAccess($pdo, $savedId, $appAccess, $cid);
+            if (empty($sync['ok'])) {
+                throw new RuntimeException((string) ($sync['error'] ?? 'Accesso app non configurato.'));
+            }
+            if (!empty($sync['message'])) {
+                $msg .= ' ' . $sync['message'];
+            }
+        }
         if ($cid > 0 && function_exists('hqNotifyUsersOverageIfNeeded')) {
             // Re-legge esito (già eseguito in hqSavePerson; qui solo messaggio UI).
             $ov = [
@@ -124,6 +135,7 @@ if ($companyId > 0 && function_exists('hqPeopleBillableCount') && function_exist
     }
 }
 $editId = (int) ($_GET['edit'] ?? 0);
+$openNew = isset($_GET['new']);
 $edit = null;
 foreach ($people as $p) {
     if ((int) $p['id'] === $editId) {
@@ -136,6 +148,14 @@ if ($editId > 0 && !$edit) {
     $st->execute([$editId]);
     $edit = $st->fetch() ?: null;
 }
+$editSafety = $edit ? hqParseSafetyRoles((string) ($edit['safety_roles'] ?? '')) : [];
+$editAppAccess = '';
+if ($edit && $companyId > 0) {
+    $linked = hqPersonLinkedUser($pdo, $companyId, (string) ($edit['email'] ?? ''));
+    $editAppAccess = hqPersonAppAccessFromUser($linked);
+}
+$safetyDefs = hqSafetyRoleList();
+$appAccessDefs = hqPersonAppAccessList();
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Anagrafiche', 'admin/people.php');
@@ -168,13 +188,31 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
     <?php else: ?>
         <div class="hq-table-wrap">
             <table class="hq-table">
-                <thead><tr><th>Nome</th><th>Tipo</th><th>Stato</th><th>Ente</th><th>Contatti</th><th></th></tr></thead>
+                <thead><tr><th>Nome</th><th>Tipo</th><th>Ruoli</th><th>Stato</th><th>Ente</th><th>Contatti</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($people as $p): ?>
-                    <?php $isBlocked = (($p['status'] ?? 'active') === 'blocked'); ?>
+                    <?php
+                    $isBlocked = (($p['status'] ?? 'active') === 'blocked');
+                    $roles = hqParseSafetyRoles((string) ($p['safety_roles'] ?? ''));
+                    $linkedUser = ($companyId > 0 && !empty($p['email']))
+                        ? hqPersonLinkedUser($pdo, $companyId, (string) $p['email'])
+                        : null;
+                    $appProfile = hqPersonAppAccessFromUser($linkedUser);
+                    ?>
                     <tr>
                         <td><strong><?php echo e((string) $p['full_name']); ?></strong></td>
                         <td><span class="hq-chip"><?php echo e(hqPersonCategoryLabel((string) $p['category'])); ?></span></td>
+                        <td>
+                            <?php if ($appProfile !== ''): ?>
+                                <span class="hq-chip"><?php echo e($appAccessDefs[$appProfile] ?? $appProfile); ?></span>
+                            <?php endif; ?>
+                            <?php foreach ($roles as $rk): ?>
+                                <span class="hq-chip"><?php echo e($safetyDefs[$rk] ?? $rk); ?></span>
+                            <?php endforeach; ?>
+                            <?php if ($appProfile === '' && !$roles): ?>
+                                <span class="hq-muted">—</span>
+                            <?php endif; ?>
+                        </td>
                         <td>
                             <?php if ($isBlocked): ?>
                                 <span class="hq-chip">Bloccata (piano)</span>
@@ -206,12 +244,12 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
     <?php endif; ?>
 </section>
 
-<div class="hq-glass-overlay" id="person-form" hidden data-hq-dialog<?php echo $edit ? ' data-hq-dialog-open-on-load' : ''; ?>>
+<div class="hq-glass-overlay" id="person-form" hidden data-hq-dialog<?php echo ($edit || $openNew) ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="person-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
                 <h2 id="person-form-title"><?php echo $edit ? 'Modifica persona' : 'Nuova persona'; ?></h2>
-                <p class="hq-muted">Dipendenti, fornitori, clienti e ospiti dell’azienda attiva.</p>
+                <p class="hq-muted">Anagrafica, ruoli sicurezza e (opzionale) accesso all’app HostIQ.</p>
             </div>
             <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
         </header>
@@ -239,13 +277,33 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                     <label>Azienda / ente<?php echo hqFieldHelp('Azienda o ente di appartenenza (opzionale), utile per visitatori e fornitori.'); ?>
                         <input name="company" maxlength="160" value="<?php echo e((string) ($edit['company'] ?? '')); ?>" placeholder="Opzionale">
                     </label>
-                    <label>Email<?php echo hqFieldHelp('Indirizzo email per comunicazioni e inviti.'); ?>
+                    <label>Email<?php echo hqFieldHelp('Obbligatoria se assegni un accesso app (credenziali e notifiche).'); ?>
                         <input name="email" type="email" maxlength="190" value="<?php echo e((string) ($edit['email'] ?? '')); ?>">
                     </label>
                     <label>Telefono<?php echo hqFieldHelp('Numero di telefono di contatto (opzionale).'); ?>
                         <input name="phone" maxlength="60" value="<?php echo e((string) ($edit['phone'] ?? '')); ?>">
                     </label>
+                    <label>Accesso HostIQ<?php echo hqFieldHelp('Crea o aggiorna l’utente di login collegato a questa email. Amministratore = tutto; Receptionist = desk; Assistente sicurezza = desk + punto di raccolta.'); ?>
+                        <select name="app_access">
+                            <?php foreach ($appAccessDefs as $ak => $alabel): ?>
+                                <option value="<?php echo e($ak); ?>" <?php echo $editAppAccess === $ak ? 'selected' : ''; ?>>
+                                    <?php echo e($alabel); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
                 </div>
+                <fieldset class="hq-priv">
+                    <legend>Ruoli sicurezza<?php echo hqFieldHelp('Responsabilità H&S sull’anagrafica (RLS, RSPP, …). Non sostituiscono l’accesso app; servono per emergenza e organizzazione.'); ?></legend>
+                    <?php foreach ($safetyDefs as $sk => $slabel): ?>
+                        <label class="choice">
+                            <input type="checkbox" name="safety_roles[<?php echo e($sk); ?>]" value="1"
+                                <?php echo in_array($sk, $editSafety, true) ? 'checked' : ''; ?>>
+                            <span><?php echo e($slabel); ?></span>
+                        </label>
+                    <?php endforeach; ?>
+                </fieldset>
+                <p class="hint">L’accesso app usa l’email dell’anagrafica. Se crei un nuovo accesso, viene generata la password temporanea e (se possibile) inviata via mail. I ruoli sicurezza RLS/RSPP ricevono anche le mail di emergenza.</p>
                 <div class="btn-row">
                     <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva' : 'Aggiungi'; ?></button>
                     <?php if ($edit): ?>

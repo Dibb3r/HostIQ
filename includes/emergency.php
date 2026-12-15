@@ -477,6 +477,40 @@ function accEmergencyManagerRecipients(PDO $pdo, int $branchId): array
             'full_name' => (string) ($row['full_name'] ?? ''),
         ];
     }
+
+    // Anagrafiche con ruoli H&S (RSPP / ASPP / RLS / preposto / addetti)
+    try {
+        $stP = $pdo->prepare(
+            "SELECT full_name, email, safety_roles
+             FROM people
+             WHERE company_id = ?
+               AND (status IS NULL OR status = 'active')
+               AND email <> ''
+               AND safety_roles <> ''"
+        );
+        $stP->execute([$companyId]);
+        $notifyRoles = ['rspp', 'aspp', 'rls', 'preposto', 'antincendio', 'primo_soccorso', 'evacuazione'];
+        foreach ($stP->fetchAll() ?: [] as $row) {
+            $email = strtolower(trim((string) ($row['email'] ?? '')));
+            if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || isset($seen[$email])) {
+                continue;
+            }
+            $roles = function_exists('hqParseSafetyRoles')
+                ? hqParseSafetyRoles((string) ($row['safety_roles'] ?? ''))
+                : [];
+            if (!$roles || !array_intersect($roles, $notifyRoles)) {
+                continue;
+            }
+            $seen[$email] = true;
+            $out[] = [
+                'email' => $email,
+                'full_name' => (string) ($row['full_name'] ?? ''),
+            ];
+        }
+    } catch (Throwable $e) {
+        // colonna safety_roles assente su installazioni non migrate
+    }
+
     return $out;
 }
 

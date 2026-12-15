@@ -147,8 +147,8 @@ function accRoleLabel(string $role): string
     return match (accNormalizeRole($role)) {
         'platform' => 'Platform (Core-One)',
         'partner' => 'Partner di canale',
-        'company_admin' => 'Responsabile azienda',
-        'reception' => 'Reception',
+        'company_admin' => 'Amministratore azienda',
+        'reception' => 'Receptionist',
         default => $role,
     };
 }
@@ -162,7 +162,7 @@ function accPrivilegeList(): array
         'company' => 'Identità aziendale (logo, Pantone)',
         'gates' => 'Ingressi / totem',
         'media' => 'Schermo welcome',
-        'emergency' => 'Punto di raccolta',
+        'emergency' => 'Assistente sicurezza / punto di raccolta',
     ];
 }
 

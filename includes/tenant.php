@@ -447,12 +447,14 @@ function hqPeople(PDO $pdo, int $companyId = 0, string $category = ''): array
 
 function hqSavePerson(PDO $pdo, array $in, ?int $id = null): int
 {
+    hqEnsureTenantSchema($pdo);
     $companyId = (int) ($in['company_id'] ?? accWorkingCompanyId());
     $name = trim((string) ($in['full_name'] ?? ''));
     $company = trim((string) ($in['company'] ?? ''));
     $email = strtolower(trim((string) ($in['email'] ?? '')));
     $phone = trim((string) ($in['phone'] ?? ''));
     $cat = (string) ($in['category'] ?? 'visitor');
+    $safetyCsv = hqSafetyRolesToCsv($in['safety_roles'] ?? ($in['safety'] ?? []));
     if ($name === '') {
         throw new InvalidArgumentException('Nome obbligatorio.');
     }
@@ -461,13 +463,13 @@ function hqSavePerson(PDO $pdo, array $in, ?int $id = null): int
     }
     if ($id) {
         $pdo->prepare(
-            'UPDATE people SET company_id=?, full_name=?, company=?, email=?, phone=?, category=? WHERE id=?'
-        )->execute([$companyId ?: null, $name, $company, $email, $phone, $cat, $id]);
+            'UPDATE people SET company_id=?, full_name=?, company=?, email=?, phone=?, category=?, safety_roles=? WHERE id=?'
+        )->execute([$companyId ?: null, $name, $company, $email, $phone, $cat, $safetyCsv, $id]);
         $savedId = $id;
     } else {
         $pdo->prepare(
-            'INSERT INTO people (company_id, full_name, company, email, phone, category) VALUES (?,?,?,?,?,?)'
-        )->execute([$companyId ?: null, $name, $company, $email, $phone, $cat]);
+            'INSERT INTO people (company_id, full_name, company, email, phone, category, safety_roles) VALUES (?,?,?,?,?,?,?)'
+        )->execute([$companyId ?: null, $name, $company, $email, $phone, $cat, $safetyCsv]);
         $savedId = (int) $pdo->lastInsertId();
     }
     if ($companyId > 0 && function_exists('hqNotifyUsersOverageIfNeeded')) {
@@ -553,4 +555,277 @@ function hqPersonCategoryLabel(string $cat): string
         'visitor' => 'Visitatore',
         default => $cat,
     };
+}
+
+/** Ruoli sicurezza / responsabilità sull’anagrafica (non sono login). */
+function hqSafetyRoleList(): array
+{
+    return [
+        'rspp' => 'RSPP',
+        'aspp' => 'ASPP',
+        'rls' => 'RLS',
+        'preposto' => 'Preposto',
+        'antincendio' => 'Addetto antincendio',
+        'primo_soccorso' => 'Addetto primo soccorso',
+        'evacuazione' => 'Addetto evacuazione',
+    ];
+}
+
+/**
+ * @return list<string>
+ */
+function hqParseSafetyRoles(string $raw): array
+{
+    $parts = preg_split('/[\s,;]+/', strtolower(trim($raw))) ?: [];
+    $allowed = array_keys(hqSafetyRoleList());
+    $out = [];
+    foreach ($parts as $p) {
+        $p = trim((string) $p);
+        if ($p !== '' && in_array($p, $allowed, true)) {
+            $out[] = $p;
+        }
+    }
+    return array_values(array_unique($out));
+}
+
+/**
+ * @param mixed $raw CSV string, list, or checkbox map
+ */
+function hqSafetyRolesToCsv(mixed $raw): string
+{
+    if (is_array($raw)) {
+        $keys = [];
+        $isMap = false;
+        foreach ($raw as $k => $v) {
+            if (!is_int($k)) {
+                $isMap = true;
+                break;
+            }
+        }
+        if ($isMap) {
+            foreach ($raw as $k => $v) {
+                if ($v) {
+                    $keys[] = (string) $k;
+                }
+            }
+        } else {
+            foreach ($raw as $v) {
+                $keys[] = (string) $v;
+            }
+        }
+        return implode(',', hqParseSafetyRoles(implode(',', $keys)));
+    }
+    return implode(',', hqParseSafetyRoles((string) $raw));
+}
+
+/**
+ * Profili accesso HostIQ collegabili all’anagrafica (creano/aggiornano users).
+ *
+ * @return array<string,string>
+ */
+function hqPersonAppAccessList(): array
+{
+    return [
+        '' => 'Nessun accesso app',
+        'company_admin' => 'Amministratore azienda',
+        'reception' => 'Receptionist',
+        'security' => 'Assistente sicurezza',
+    ];
+}
+
+/**
+ * @return array{role:string,privileges:string}
+ */
+function hqPersonAppAccessResolve(string $profile): array
+{
+    $profile = strtolower(trim($profile));
+    $allPriv = implode(',', array_keys(function_exists('accPrivilegeList') ? accPrivilegeList() : []));
+    return match ($profile) {
+        'company_admin', 'admin' => ['role' => 'company_admin', 'privileges' => $allPriv],
+        'security' => ['role' => 'reception', 'privileges' => 'emergency'],
+        'reception' => ['role' => 'reception', 'privileges' => ''],
+        default => ['role' => '', 'privileges' => ''],
+    };
+}
+
+/** Profilo accesso ricavato dall’utente login collegato (stessa email + company). */
+function hqPersonAppAccessFromUser(?array $user): string
+{
+    if (!$user) {
+        return '';
+    }
+    $role = function_exists('accNormalizeRole')
+        ? accNormalizeRole((string) ($user['role'] ?? ''))
+        : (string) ($user['role'] ?? '');
+    if ($role === 'company_admin') {
+        return 'company_admin';
+    }
+    if ($role !== 'reception') {
+        return '';
+    }
+    $privs = function_exists('accParsePrivileges')
+        ? accParsePrivileges((string) ($user['privileges'] ?? ''))
+        : [];
+    if (in_array('emergency', $privs, true)) {
+        return 'security';
+    }
+    return 'reception';
+}
+
+/** Utente login della stessa azienda con la stessa email dell’anagrafica. */
+function hqPersonLinkedUser(PDO $pdo, int $companyId, string $email): ?array
+{
+    $email = strtolower(trim($email));
+    if ($companyId <= 0 || $email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return null;
+    }
+    $st = $pdo->prepare(
+        "SELECT id, username, full_name, email, role, privileges, status, company_id
+         FROM users
+         WHERE company_id = ? AND LOWER(email) = ? AND role IN ('company_admin','admin','reception')
+         ORDER BY id ASC LIMIT 1"
+    );
+    $st->execute([$companyId, $email]);
+    $row = $st->fetch();
+    return $row ?: null;
+}
+
+function hqSuggestUsernameFromEmail(PDO $pdo, string $email): string
+{
+    $local = strtolower((string) (explode('@', strtolower(trim($email)))[0] ?? 'user'));
+    $local = preg_replace('/[^a-z0-9._-]+/', '', $local) ?: 'user';
+    $base = substr($local, 0, 60);
+    $candidate = $base;
+    $n = 1;
+    while (true) {
+        $st = $pdo->prepare('SELECT id FROM users WHERE username = ? LIMIT 1');
+        $st->execute([$candidate]);
+        if (!$st->fetch()) {
+            return $candidate;
+        }
+        $candidate = substr($base, 0, 55) . $n;
+        $n++;
+        if ($n > 999) {
+            return $base . substr((string) time(), -4);
+        }
+    }
+}
+
+/**
+ * Crea o aggiorna l’utente login in base al profilo accesso scelto sull’anagrafica.
+ *
+ * @return array{ok:bool,skipped?:bool,created?:bool,updated?:bool,message?:string,error?:string,username?:string,password?:string}
+ */
+function hqPersonSyncAppAccess(PDO $pdo, int $personId, string $appAccess, int $companyId): array
+{
+    $appAccess = strtolower(trim($appAccess));
+    if ($appAccess === '' || $appAccess === 'none') {
+        return ['ok' => true, 'skipped' => true];
+    }
+    if (!isset(hqPersonAppAccessList()[$appAccess]) || $appAccess === '') {
+        return ['ok' => false, 'error' => 'Profilo accesso non valido.'];
+    }
+    if ($companyId <= 0) {
+        return ['ok' => false, 'error' => 'Azienda non valida per l’accesso app.'];
+    }
+    $st = $pdo->prepare('SELECT id, full_name, email, company_id FROM people WHERE id = ? LIMIT 1');
+    $st->execute([$personId]);
+    $person = $st->fetch();
+    if (!$person) {
+        return ['ok' => false, 'error' => 'Anagrafica non trovata.'];
+    }
+    $email = strtolower(trim((string) ($person['email'] ?? '')));
+    if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'error' => 'Per l’accesso app serve un’email valida sull’anagrafica.'];
+    }
+    $resolved = hqPersonAppAccessResolve($appAccess);
+    $role = $resolved['role'];
+    $privCsv = $resolved['privileges'];
+    $name = trim((string) ($person['full_name'] ?? ''));
+    if ($name === '') {
+        $name = $email;
+    }
+
+    $existing = hqPersonLinkedUser($pdo, $companyId, $email);
+    if ($existing) {
+        $pdo->prepare(
+            'UPDATE users SET full_name = ?, role = ?, privileges = ?, status = \'active\' WHERE id = ?'
+        )->execute([$name, $role, $privCsv, (int) $existing['id']]);
+        if (function_exists('accAudit')) {
+            accAudit($pdo, 'user.update', 'user', (int) $existing['id'], [
+                'source' => 'people',
+                'person_id' => $personId,
+                'role' => $role,
+                'app_access' => $appAccess,
+            ]);
+        }
+        $label = hqPersonAppAccessList()[$appAccess] ?? $appAccess;
+        return [
+            'ok' => true,
+            'updated' => true,
+            'username' => (string) $existing['username'],
+            'message' => 'Accesso app aggiornato (' . $label . ') per ' . (string) $existing['username'] . '.',
+        ];
+    }
+
+    if (!function_exists('accCredentialsForNewLocalUser')) {
+        return ['ok' => false, 'error' => 'Modulo password non disponibile.'];
+    }
+    if (function_exists('hqEnsurePasswordPolicySchema')) {
+        hqEnsurePasswordPolicySchema($pdo);
+    }
+    $username = hqSuggestUsernameFromEmail($pdo, $email);
+    $creds = accCredentialsForNewLocalUser($username, '');
+    try {
+        $pdo->prepare(
+            'INSERT INTO users (username, password, must_change_password, full_name, email, role, privileges, company_id, status)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'active\')'
+        )->execute([
+            $username,
+            $creds['hash'],
+            $creds['must_change'],
+            $name,
+            $email,
+            $role,
+            $privCsv,
+            $companyId,
+        ]);
+    } catch (Throwable $e) {
+        return ['ok' => false, 'error' => 'Impossibile creare l’utente login (username già usato?).'];
+    }
+    $newId = (int) $pdo->lastInsertId();
+    if (function_exists('accAudit')) {
+        accAudit($pdo, 'user.create', 'user', $newId, [
+            'username' => $username,
+            'role' => $role,
+            'source' => 'people',
+            'person_id' => $personId,
+            'app_access' => $appAccess,
+        ]);
+    }
+    $mailMsg = '';
+    if (function_exists('hqNotifyNewAccountCredentials')) {
+        $mail = hqNotifyNewAccountCredentials(
+            $pdo,
+            $email,
+            $name,
+            $username,
+            (string) $creds['password'],
+            'welcome',
+            $companyId
+        );
+        if (function_exists('hqAppendCredentialEmailNotice')) {
+            $mailMsg = hqAppendCredentialEmailNotice('', $mail, 'welcome');
+        }
+    }
+    $label = hqPersonAppAccessList()[$appAccess] ?? $appAccess;
+    return [
+        'ok' => true,
+        'created' => true,
+        'username' => $username,
+        'password' => (string) $creds['password'],
+        'message' => 'Accesso app creato (' . $label . '): utente '
+            . $username . ', password temporanea ' . $creds['password'] . '.'
+            . $mailMsg,
+    ];
 }

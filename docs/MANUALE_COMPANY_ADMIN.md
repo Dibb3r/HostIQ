@@ -33,7 +33,7 @@ Poi entri in **Console azienda**.
 | **Sale** | Prenotazioni (se privilegio / piano) |
 | **Emergenza** | Punto di raccolta e notifiche |
 | **Console** | Utenti reception + link moduli |
-| **Anagrafiche** | Persone (dipendenti, fornitori, …) |
+| **Anagrafiche** | Persone (dipendenti, fornitori, …) + ruoli sicurezza (RLS/RSPP/…) e accesso app |
 | **Badge** | Stock RFID / permanenti |
 | **Ingressi** | Totem, token, sede, fotocamera |
 | **Sedi / Sale riunioni** | Struttura |
@@ -43,6 +43,10 @@ Poi entri in **Console azienda**.
 | **Schermo welcome** | Media kiosk |
 
 I privilegi CSV (`meetings`, `badges`, `company`, `gates`, `media`, `emergency`) limitano cosa vede la **reception**.
+
+In **Anagrafiche** puoi anche:
+- assegnare **ruoli sicurezza** (RSPP, ASPP, RLS, preposto, addetti antincendio / primo soccorso / evacuazione);
+- creare/aggiornare l’**accesso HostIQ** (Amministratore azienda, Receptionist, Assistente sicurezza) collegato all’email dell’anagrafica.
 
 ---
 

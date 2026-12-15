@@ -128,12 +128,25 @@ function migrateAccoglienzaSchema(PDO $pdo): void
           email VARCHAR(190) NOT NULL DEFAULT '',
           phone VARCHAR(60) NOT NULL DEFAULT '',
           category ENUM('visitor','consultant','employee','supplier','client') NOT NULL DEFAULT 'visitor',
+          status ENUM('active','blocked') NOT NULL DEFAULT 'active',
+          safety_roles VARCHAR(255) NOT NULL DEFAULT '',
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
           INDEX idx_people_email (email),
           INDEX idx_people_name (full_name)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
+    try {
+        $srCol = $pdo->query("SHOW COLUMNS FROM people LIKE 'safety_roles'")->fetch();
+        if (!$srCol) {
+            $pdo->exec(
+                "ALTER TABLE people
+                 ADD COLUMN safety_roles VARCHAR(255) NOT NULL DEFAULT '' AFTER status"
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
 
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS badges (
