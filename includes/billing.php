@@ -546,7 +546,8 @@ function hqBillingOrderById(PDO $pdo, int $orderId): ?array
 /**
  * Destinatari commerciali di un preventivo/ordine.
  * - sempre Core-One (Posta Core-One)
- * - se cliente indiretto: anche partner (invoice_email → privacy_email)
+ * - cliente: billing_email + company_admin/admin attivi
+ * - se vendita indiretta: anche partner (invoice_email → privacy_email → pec)
  *
  * @return list<array{email:string,name:string,role:string}>
  */
@@ -572,6 +573,33 @@ function hqBillingQuoteNotifyRecipients(PDO $pdo, array $company): array
         $add(hqPlatformNotifyEmail($pdo), function_exists('hqPlatformNotifyName') ? hqPlatformNotifyName($pdo) : 'Core-One', 'platform');
     }
 
+    $cName = trim((string) ($company['name'] ?? 'Cliente'));
+    $add((string) ($company['billing_email'] ?? ''), $cName, 'customer');
+
+    $companyId = (int) ($company['id'] ?? 0);
+    if ($companyId > 0) {
+        try {
+            $st = $pdo->prepare(
+                "SELECT full_name, email, role FROM users
+                 WHERE company_id = ?
+                   AND status = 'active'
+                   AND email IS NOT NULL AND email <> ''"
+            );
+            $st->execute([$companyId]);
+            foreach ($st->fetchAll() ?: [] as $row) {
+                $role = function_exists('accNormalizeRole')
+                    ? accNormalizeRole((string) ($row['role'] ?? ''))
+                    : (string) ($row['role'] ?? '');
+                if ($role !== 'company_admin' && $role !== 'admin') {
+                    continue;
+                }
+                $add((string) $row['email'], (string) ($row['full_name'] ?? $cName), 'customer');
+            }
+        } catch (Throwable $e) {
+            // soft-fail anagrafica utenti
+        }
+    }
+
     $partner = function_exists('hqPartnerForCompany') ? hqPartnerForCompany($pdo, $company) : null;
     if ($partner && (string) ($partner['status'] ?? '') === 'active') {
         $pMail = trim((string) ($partner['invoice_email'] ?? ''));
@@ -589,28 +617,31 @@ function hqBillingQuoteNotifyRecipients(PDO $pdo, array $company): array
 }
 
 /**
- * Avvisa Core-One (+ partner se vendita indiretta) al cambio stato preventivo/ordine.
+ * Avvisa Core-One, cliente (+ partner se vendita indiretta) al cambio stato preventivo/ordine.
  *
- * @return array{ok:bool,sent:int,errors:list<string>,channel:string}
+ * @return array{ok:bool,sent:int,errors:list<string>,channel:string,roles_sent:list<string>}
  */
 function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStatus, string $fromStatus = ''): array
 {
     $order = hqBillingOrderById($pdo, $orderId);
     if (!$order) {
-        return ['ok' => false, 'sent' => 0, 'errors' => ['Ordine non trovato.'], 'channel' => 'direct'];
+        return ['ok' => false, 'sent' => 0, 'errors' => ['Ordine non trovato.'], 'channel' => 'direct', 'roles_sent' => []];
     }
     $companyId = (int) ($order['company_id'] ?? 0);
     $company = $companyId > 0 && function_exists('hqCompanyById') ? hqCompanyById($pdo, $companyId) : null;
     if (!$company) {
-        return ['ok' => false, 'sent' => 0, 'errors' => ['Azienda non trovata.'], 'channel' => 'direct'];
+        return ['ok' => false, 'sent' => 0, 'errors' => ['Azienda non trovata.'], 'channel' => 'direct', 'roles_sent' => []];
     }
 
     $recipients = hqBillingQuoteNotifyRecipients($pdo, $company);
     $hasPartner = false;
+    $hasCustomer = false;
     foreach ($recipients as $r) {
         if (($r['role'] ?? '') === 'partner') {
             $hasPartner = true;
-            break;
+        }
+        if (($r['role'] ?? '') === 'customer') {
+            $hasCustomer = true;
         }
     }
     $channel = $hasPartner ? 'partner' : 'direct';
@@ -619,8 +650,10 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
             'ok' => false,
             'sent' => 0,
             'errors' => ['Nessun destinatario: configura Platform → Posta Core-One'
+                . ', email fatturazione tenant'
                 . ($hasPartner ? ' e/o email fatturazione partner.' : '.')],
             'channel' => $channel,
+            'roles_sent' => [],
         ];
     }
 
@@ -645,6 +678,7 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
     $product = function_exists('accProductName') ? accProductName() : 'HostIQ';
     $when = function_exists('accNow') ? accNow() : date('Y-m-d H:i:s');
     $billingUrl = function_exists('accAppUrl') ? accAppUrl('platform/billing.php?company_id=' . $companyId) : '';
+    $quotesUrl = function_exists('accAppUrl') ? accAppUrl('admin/quotes.php') : '';
 
     $subject = $product . ' · ' . $statusLabel . ' — ' . $cname;
     $channelLine = $hasPartner
@@ -654,7 +688,7 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
         ? "Stato: {$fromLabel} → {$statusLabel}."
         : "Stato: {$statusLabel}.";
 
-    $text = "{$statusLine}\n{$channelLine}\n\n"
+    $opsText = "{$statusLine}\n{$channelLine}\n\n"
         . "Cliente: {$cname}\n"
         . "Dettaglio: {$detail}\n"
         . "Importo: {$total}\n"
@@ -662,7 +696,7 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
         . "Quando: {$when}\n"
         . ($billingUrl !== '' ? "Platform: {$billingUrl}\n" : '');
 
-    $html = '<p>' . e($statusLine) . '</p>'
+    $opsHtmlInner = '<p>' . e($statusLine) . '</p>'
         . '<p>' . e($channelLine) . '</p>'
         . '<p>Cliente: <strong>' . e($cname) . '</strong></p>'
         . '<p>Dettaglio: <strong>' . e($detail) . '</strong> · importo ' . e($total) . '</p>'
@@ -672,19 +706,50 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
             ? '<p><a href="' . e($billingUrl) . '">Apri Pagamenti e rinnovi</a></p>'
             : '');
 
-    if (function_exists('accMailBrandedHtml')) {
-        $html = accMailBrandedHtml($statusLabel, $html);
-    }
+    $customerLead = match ($toStatus) {
+        'quoted' => 'Il preventivo è stato emesso ed è pronto per la tua revisione.',
+        'paid' => 'Il pagamento è stato registrato: lo stock del tuo tenant verrà aggiornato di conseguenza.',
+        'canceled' => 'La richiesta / il preventivo è stato annullato.',
+        'requested' => 'Abbiamo ricevuto la tua richiesta di preventivo: Core-One la prenderà in carico.',
+        default => 'Aggiornamento sul tuo preventivo / ordine HostIQ.',
+    };
+    $custText = "{$customerLead}\n\n"
+        . "Azienda: {$cname}\n"
+        . "{$statusLine}\n"
+        . "Dettaglio: {$detail}\n"
+        . "Importo: {$total}\n"
+        . ($note !== '' ? "Nota: {$note}\n" : '')
+        . "Quando: {$when}\n"
+        . ($quotesUrl !== '' ? "Preventivi: {$quotesUrl}\n" : '');
+
+    $custHtmlInner = '<p>' . e($customerLead) . '</p>'
+        . '<p>Azienda: <strong>' . e($cname) . '</strong></p>'
+        . '<p>' . e($statusLine) . '</p>'
+        . '<p>Dettaglio: <strong>' . e($detail) . '</strong> · importo ' . e($total) . '</p>'
+        . ($note !== '' ? '<p>Nota: ' . e($note) . '</p>' : '')
+        . '<p class="muted">Aggiornato il ' . e($when) . '.</p>'
+        . ($quotesUrl !== ''
+            ? '<p><a href="' . e($quotesUrl) . '">Apri Preventivi hardware</a></p>'
+            : '');
+
+    $opsHtml = function_exists('accMailBrandedHtml') ? accMailBrandedHtml($statusLabel, $opsHtmlInner) : $opsHtmlInner;
+    $custHtml = function_exists('accMailBrandedHtml') ? accMailBrandedHtml($statusLabel, $custHtmlInner) : $custHtmlInner;
 
     $sent = 0;
     $errors = [];
+    $rolesSent = [];
     $ctx = 'billing_' . preg_replace('/[^a-z0-9_]+/', '_', strtolower($toStatus));
 
     foreach ($recipients as $r) {
         $to = (string) $r['email'];
+        $role = (string) ($r['role'] ?? 'platform');
+        $isCustomer = $role === 'customer';
+        $text = $isCustomer ? $custText : $opsText;
+        $html = $isCustomer ? $custHtml : $opsHtml;
+
         if (function_exists('hqMailSend') && function_exists('hqMailIsReady') && hqMailIsReady($pdo, 0)) {
             $res = hqMailSend($pdo, $to, $subject, $text, $html, [], $ctx, 0);
-        } elseif (function_exists('hqPlatformNotify') && ($r['role'] ?? '') === 'platform') {
+        } elseif (function_exists('hqPlatformNotify') && $role === 'platform') {
             $res = hqPlatformNotify($pdo, $subject, $text, $html, $statusLabel);
         } elseif (function_exists('accSendMailRich')) {
             $res = accSendMailRich($to, $subject, $text, $html);
@@ -693,9 +758,16 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
         }
         if (!empty($res['ok'])) {
             $sent++;
+            if (!in_array($role, $rolesSent, true)) {
+                $rolesSent[] = $role;
+            }
         } else {
             $errors[] = $to . ': ' . (string) ($res['error'] ?? 'invio fallito');
         }
+    }
+
+    if (!$hasCustomer && $sent > 0) {
+        $errors[] = 'Cliente senza email (billing_email / admin azienda): nessuna mail al tenant.';
     }
 
     return [
@@ -703,7 +775,37 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
         'sent' => $sent,
         'errors' => $errors,
         'channel' => $channel,
+        'roles_sent' => $rolesSent,
     ];
+}
+
+/**
+ * Suffisso flash per esito notifiche billing.
+ *
+ * @param array{channel?:string,roles_sent?:list<string>,errors?:list<string>,sent?:int} $n
+ */
+function hqBillingNotifyFlashSuffix(array $n): string
+{
+    $labels = [
+        'platform' => 'Core-One',
+        'customer' => 'cliente',
+        'partner' => 'partner',
+    ];
+    $parts = [];
+    foreach (($n['roles_sent'] ?? []) as $role) {
+        $parts[] = $labels[$role] ?? $role;
+    }
+    if ($parts === [] && (($n['channel'] ?? '') === 'partner')) {
+        $parts = ['Core-One', 'partner'];
+    } elseif ($parts === []) {
+        $parts = ['Core-One'];
+    }
+    $msg = ' Mail a ' . implode(' + ', $parts) . '.';
+    $errs = $n['errors'] ?? [];
+    if ($errs) {
+        $msg .= ' Attenzione: ' . implode('; ', array_slice($errs, 0, 3));
+    }
+    return $msg;
 }
 
 /**

@@ -76,8 +76,9 @@ Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 | `renewal` | Canone mensile (solo utenti) |
 | Richiesta cliente | Da Preventivi hardware → `requested` (stima listino) → tu **Conferma preventivo** (`quoted`, prezzi in EUR) → **Segna pagato** |
 
-Ad ogni cambio stato (`requested` / `quoted` / `paid` / `canceled`) parte una mail operativa:
-- **vendita diretta** → Posta Core-One
+Ad ogni cambio stato (`requested` / `quoted` / `paid` / `canceled`) parte una mail:
+- **cliente** → `billing_email` del tenant + utenti `company_admin` / `admin`
+- **vendita diretta** → anche Posta Core-One
 - **vendita indiretta** → Posta Core-One **e** email fatturazione/privacy del partner
 
 In Billing le richieste aperte mostrano anche «via Partner» se il tenant è di canale.

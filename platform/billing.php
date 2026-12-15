@@ -47,12 +47,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 }
                 $q = $result['quote'] ?? [];
                 $n = $result['notify'] ?? [];
-                $flash = 'Preventivo confermato: ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.';
-                if (($n['channel'] ?? '') === 'partner') {
-                    $flash .= ' Mail a Core-One + partner.';
-                } else {
-                    $flash .= ' Mail a Core-One.';
-                }
+                $flash = 'Preventivo confermato: ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.'
+                    . hqBillingNotifyFlashSuffix($n);
                 accFlash($flash);
             } elseif ($action === 'mark_paid') {
                 $result = hqBillingMarkOrderPaid($pdo, $oid);
@@ -60,12 +56,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     throw new InvalidArgumentException((string) ($result['error'] ?? 'Pagamento non registrato.'));
                 }
                 $n = $result['notify'] ?? [];
-                $flash = 'Ordine segnato come pagato; stock aggiornato.';
-                if (($n['channel'] ?? '') === 'partner') {
-                    $flash .= ' Mail a Core-One + partner.';
-                } else {
-                    $flash .= ' Mail a Core-One.';
-                }
+                $flash = 'Ordine segnato come pagato; stock aggiornato.'
+                    . hqBillingNotifyFlashSuffix($n);
                 accFlash($flash);
             } else {
                 $result = hqBillingCancelOrder($pdo, $oid);
@@ -73,12 +65,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     throw new InvalidArgumentException((string) ($result['error'] ?? 'Annullamento non riuscito.'));
                 }
                 $n = $result['notify'] ?? [];
-                $flash = 'Richiesta/ordine annullato.';
-                if (($n['channel'] ?? '') === 'partner') {
-                    $flash .= ' Mail a Core-One + partner.';
-                } else {
-                    $flash .= ' Mail a Core-One.';
-                }
+                $flash = 'Richiesta/ordine annullato.'
+                    . hqBillingNotifyFlashSuffix($n);
                 accFlash($flash);
             }
         } else {
