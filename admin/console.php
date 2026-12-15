@@ -318,21 +318,21 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                             <input type="hidden" name="action" value="user_update">
                             <input type="hidden" name="user_id" value="<?php echo e((string) $uid); ?>">
                             <div class="hq-form-grid">
-                                <label>Nome <input name="full_name" required value="<?php echo e((string) $u['full_name']); ?>"></label>
-                                <label>Email <input name="email" type="email" value="<?php echo e((string) ($u['email'] ?? '')); ?>"></label>
-                                <label>Ruolo
+                                <label>Nome<?php echo hqFieldHelp('Nome e cognome visualizzato in console.'); ?> <input name="full_name" required value="<?php echo e((string) $u['full_name']); ?>"></label>
+                                <label>Email<?php echo hqFieldHelp('Email per notifiche e reinvio credenziali.'); ?> <input name="email" type="email" value="<?php echo e((string) ($u['email'] ?? '')); ?>"></label>
+                                <label>Ruolo<?php echo hqFieldHelp('reception = desk operativo; responsabile azienda = amministrazione tenant.'); ?>
                                     <select name="role">
                                         <option value="reception" <?php echo accNormalizeRole((string) $u['role']) === 'reception' ? 'selected' : ''; ?>>reception</option>
                                         <option value="company_admin" <?php echo accNormalizeRole((string) $u['role']) === 'company_admin' ? 'selected' : ''; ?>>responsabile azienda</option>
                                     </select>
                                 </label>
-                                <label>Stato
+                                <label>Stato<?php echo hqFieldHelp('inactive disabilita l’accesso senza cancellare l’utente.'); ?>
                                     <select name="status">
                                         <option value="active" <?php echo ($u['status'] === 'active') ? 'selected' : ''; ?>>active</option>
                                         <option value="inactive" <?php echo ($u['status'] === 'inactive') ? 'selected' : ''; ?>>inactive</option>
                                     </select>
                                 </label>
-                                <label>Nuova password (opzionale)
+                                <label>Nuova password (opzionale)<?php echo hqFieldHelp('Lascia vuoto per non cambiare. Se impostata, al prossimo login dovrà cambiarla.'); ?>
                                     <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Lascia vuoto per non cambiare">
                                 </label>
                             </div>
@@ -369,13 +369,13 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="action" value="user_create">
         <div class="hq-form-grid">
-            <label>Nome <input name="full_name" required maxlength="160"></label>
-            <label>Utente <input name="username" required maxlength="80" autocomplete="off"></label>
-            <label>Email <input name="email" type="email" maxlength="190"></label>
-            <label>Password (opzionale)
+            <label>Nome<?php echo hqFieldHelp('Nome e cognome del nuovo utente.'); ?> <input name="full_name" required maxlength="160"></label>
+            <label>Utente<?php echo hqFieldHelp('Username di login (univoco nel sistema).'); ?> <input name="username" required maxlength="80" autocomplete="off"></label>
+            <label>Email<?php echo hqFieldHelp('Se valorizzata, riceve la mail con le credenziali di primo accesso.'); ?> <input name="email" type="email" maxlength="190"></label>
+            <label>Password (opzionale)<?php echo hqFieldHelp('Vuoto = genera Pwd.{utente}1!. Al primo accesso dovrà cambiarla.'); ?>
                 <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Vuoto = Pwd.{utente}1!">
             </label>
-            <label>Ruolo
+            <label>Ruolo<?php echo hqFieldHelp('reception = desk; responsabile azienda = piena gestione del tenant.'); ?>
                 <select name="role">
                     <option value="reception">reception</option>
                     <option value="company_admin">responsabile azienda</option>

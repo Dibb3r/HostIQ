@@ -296,16 +296,16 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
                 <div class="hq-form-grid">
-                    <label>Nome <input name="full_name" required value="<?php echo e((string) ($edit['full_name'] ?? '')); ?>"></label>
-                    <label>Utente <input name="username" required value="<?php echo e((string) ($edit['username'] ?? '')); ?>" autocomplete="off"></label>
-                    <label>Email <input name="email" type="email" value="<?php echo e((string) ($edit['email'] ?? '')); ?>"></label>
-                    <label>Password <?php echo $edit ? '(opzionale)' : '(opzionale)'; ?>
+                    <label>Nome<?php echo hqFieldHelp('Nome e cognome dell’utente.'); ?> <input name="full_name" required value="<?php echo e((string) ($edit['full_name'] ?? '')); ?>"></label>
+                    <label>Utente<?php echo hqFieldHelp('Username di login (univoco).'); ?> <input name="username" required value="<?php echo e((string) ($edit['username'] ?? '')); ?>" autocomplete="off"></label>
+                    <label>Email<?php echo hqFieldHelp('Email per notifiche e invio credenziali.'); ?> <input name="email" type="email" value="<?php echo e((string) ($edit['email'] ?? '')); ?>"></label>
+                    <label>Password <?php echo $edit ? '(opzionale)' : '(opzionale)'; ?><?php echo hqFieldHelp('In creazione, vuoto = Pwd.{utente}1!. In modifica, vuoto = lascia invariata.'); ?>
                         <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="<?php echo $edit ? 'Lascia vuoto' : 'Vuoto = Pwd.{utente}1!'; ?>">
                     </label>
                     <?php if ($edit && (int) ($edit['id'] ?? 0) !== (int) (accUser()['id'] ?? 0)): ?>
                         <label class="choice">
                             <input type="checkbox" name="reset_initial_access" value="1">
-                            <span>Reinvia credenziali (Pwd.{utente}1! + cambio obbligatorio + email)</span>
+                            <span>Reinvia credenziali (Pwd.{utente}1! + cambio obbligatorio + email)<?php echo hqFieldHelp('Reimposta la password iniziale, obbliga il cambio al login e invia la mail se c’è email.'); ?></span>
                         </label>
                     <?php endif; ?>
                     <?php
@@ -315,14 +315,14 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                         $defaultCompany = (int) $filterCompany;
                     }
                     ?>
-                    <label>Ruolo
+                    <label>Ruolo<?php echo hqFieldHelp('platform = Core-One; responsabile azienda / reception = utenti del tenant.'); ?>
                         <select name="role" id="hq-role">
                             <?php foreach (['platform' => 'Platform Core-One', 'company_admin' => 'Responsabile azienda', 'reception' => 'Reception'] as $k => $lab): ?>
                                 <option value="<?php echo $k; ?>" <?php echo $cur === $k ? 'selected' : ''; ?>><?php echo e($lab); ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Azienda
+                    <label>Azienda<?php echo hqFieldHelp('Tenant di appartenenza. Vuoto solo per utenti platform.'); ?>
                         <select name="company_id" id="hq-company">
                             <option value="0">— (solo platform) —</option>
                             <?php foreach ($companies as $c): ?>
@@ -332,7 +332,7 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Stato
+                    <label>Stato<?php echo hqFieldHelp('inactive disabilita l’accesso senza cancellare l’utente.'); ?>
                         <select name="status">
                             <option value="active" <?php echo (($edit['status'] ?? 'active') === 'active') ? 'selected' : ''; ?>>active</option>
                             <option value="inactive" <?php echo (($edit['status'] ?? '') === 'inactive') ? 'selected' : ''; ?>>inactive</option>

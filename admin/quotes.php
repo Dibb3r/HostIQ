@@ -120,14 +120,14 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="action" value="request">
         <div class="hq-form-grid">
-            <label>Antenne RFID (punti di raccolta)
+            <label>Antenne RFID (punti di raccolta)<?php echo hqFieldHelp('Quante antenne RFID richiedere in questo preventivo.'); ?>
                 <input name="antennas_qty" type="number" min="0" value="1" required>
             </label>
-            <label>Badge
+            <label>Badge<?php echo hqFieldHelp('Quanti badge RFID richiedere in questo preventivo.'); ?>
                 <input name="badges_qty" type="number" min="0" value="0">
             </label>
         </div>
-        <label>Nota per Core-One
+        <label>Nota per Core-One<?php echo hqFieldHelp('Dettaglio per il team commerciale (sede, quantità, note).'); ?>
             <input name="note" maxlength="255" placeholder="Es. 2 antenne sede Milano + 50 badge visitatori">
         </label>
         <button class="btn btn-primary" type="submit" <?php echo $plan ? '' : 'disabled'; ?>>Invia richiesta preventivo</button>

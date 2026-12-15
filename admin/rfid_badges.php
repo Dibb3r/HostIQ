@@ -212,39 +212,39 @@ $formKind = (string) ($editing['holder_kind'] ?? 'pool');
                 </fieldset>
 
                 <div class="filters" style="align-items:end">
-                    <label>Numero badge
+                    <label>Numero badge<?php echo hqFieldHelp('Numero progressivo stampato o assegnato al badge fisico.'); ?>
                         <input name="badge_number" type="number" min="1" max="999999" required
                                value="<?php echo e((string) ($editing['badge_number'] ?? '')); ?>" placeholder="Es. 12">
                     </label>
-                    <label>Codice RFID
+                    <label>Codice RFID<?php echo hqFieldHelp('Codice letto dal chip RFID (univoco).'); ?>
                         <input name="rfid_code" required maxlength="64"
                                value="<?php echo e((string) ($editing['rfid_code'] ?? '')); ?>" placeholder="Codice chip">
                     </label>
-                    <label>Note
+                    <label>Note<?php echo hqFieldHelp('Annotazioni interne sul badge (opzionale).'); ?>
                         <input name="notes" maxlength="255" value="<?php echo e((string) ($editing['notes'] ?? '')); ?>" placeholder="Opzionale">
                     </label>
                 </div>
 
                 <div class="filters js-kind-permanent" style="align-items:end" <?php echo $formKind === 'pool' ? 'hidden' : ''; ?>>
-                    <label>Nome e cognome titolare
+                    <label>Nome e cognome titolare<?php echo hqFieldHelp('Persona a cui è assegnato il badge permanente.'); ?>
                         <input name="holder_name" maxlength="160" value="<?php echo e((string) ($editing['holder_name'] ?? '')); ?>">
                     </label>
-                    <label>Email
+                    <label>Email<?php echo hqFieldHelp('Email del titolare del badge.'); ?>
                         <input name="holder_email" type="email" maxlength="190" value="<?php echo e((string) ($editing['holder_email'] ?? '')); ?>">
                     </label>
-                    <label>Azienda
+                    <label>Azienda<?php echo hqFieldHelp('Azienda del titolare (utile per consulenti/fornitori).'); ?>
                         <input name="holder_company" maxlength="160" value="<?php echo e((string) ($editing['holder_company'] ?? '')); ?>">
                     </label>
                 </div>
 
                 <div class="filters js-kind-consultant" style="align-items:end" <?php echo $formKind === 'consultant' ? '' : 'hidden'; ?>>
-                    <label>Referente interno
+                    <label>Referente interno<?php echo hqFieldHelp('Dipendente HostIQ di riferimento per questo consulente.'); ?>
                         <input name="host_name" maxlength="160" value="<?php echo e((string) ($editing['host_name'] ?? '')); ?>">
                     </label>
-                    <label>Email referente
+                    <label>Email referente<?php echo hqFieldHelp('Email del referente interno.'); ?>
                         <input name="host_email" type="email" maxlength="190" value="<?php echo e((string) ($editing['host_email'] ?? '')); ?>">
                     </label>
-                    <label>Telefono referente
+                    <label>Telefono referente<?php echo hqFieldHelp('Telefono del referente interno (opzionale).'); ?>
                         <input name="host_phone" maxlength="60" value="<?php echo e((string) ($editing['host_phone'] ?? '')); ?>">
                     </label>
                 </div>

@@ -81,10 +81,10 @@ $activeOffices = array_filter($offices, static fn ($o) => (int) $o['active']);
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="add">
                 <div class="hq-form-grid">
-                    <label>Nome ufficio
+                    <label>Nome ufficio<?php echo hqFieldHelp('Nome dell’ufficio o area interna (es. Amministrazione).'); ?>
                         <input name="name" required maxlength="120" placeholder="es. Ufficio Amministrazione">
                     </label>
-                    <label>Sede
+                    <label>Sede<?php echo hqFieldHelp('Sede a cui appartiene l’ufficio.'); ?>
                         <select name="sd_branch_id" required>
                             <option value="">Scegli la sede</option>
                             <?php foreach (accBranches() as $branch): ?>

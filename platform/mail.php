@@ -122,12 +122,12 @@ accLayoutStart('Posta Core-One', 'platform/mail.php');
     <form class="stack" method="post" autocomplete="off">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <div class="hq-form-grid">
-            <label>Email notifiche Platform
+            <label>Email notifiche Platform<?php echo hqFieldHelp('Casella dove arrivano le notifiche operative della piattaforma.'); ?>
                 <input name="platform_notify_email" type="email" required maxlength="190"
                        value="<?php echo e($notifyEmail); ?>"
                        placeholder="support@core-one.eu" autocomplete="off">
             </label>
-            <label>Nome visualizzato
+            <label>Nome visualizzato<?php echo hqFieldHelp('Nome mostrato come destinatario / firma nelle prove di notifica.'); ?>
                 <input name="platform_notify_name" maxlength="120"
                        value="<?php echo e($notifyName); ?>"
                        placeholder="Core-One · HostIQ">
@@ -160,13 +160,13 @@ accLayoutStart('Posta Core-One', 'platform/mail.php');
     <form class="stack" method="post" autocomplete="off">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <div class="hq-form-grid">
-            <label>Host
+            <label>Host<?php echo hqFieldHelp('Server SMTP in uscita (es. smtps.aruba.it).'); ?>
                 <input name="host" required maxlength="190" value="<?php echo e($smtp['host'] !== '' ? $smtp['host'] : 'smtps.aruba.it'); ?>" spellcheck="false">
             </label>
-            <label>Porta
+            <label>Porta<?php echo hqFieldHelp('Porta SMTP tipica: 465 (SSL) o 587 (STARTTLS).'); ?>
                 <input name="port" type="number" min="1" max="65535" required value="<?php echo (int) ($smtp['port'] ?: 465); ?>">
             </label>
-            <label>Crittografia
+            <label>Crittografia<?php echo hqFieldHelp('Tipo di cifratura della connessione SMTP.'); ?>
                 <select name="encryption">
                     <?php
                     $enc = $smtp['encryption'] !== '' ? $smtp['encryption'] : 'ssl';
@@ -176,21 +176,21 @@ accLayoutStart('Posta Core-One', 'platform/mail.php');
                     <?php endforeach; ?>
                 </select>
             </label>
-            <label>Username
+            <label>Username<?php echo hqFieldHelp('Utente della casella SMTP.'); ?>
                 <input name="username" maxlength="190" value="<?php echo e($smtp['username'] !== '' ? $smtp['username'] : 'support@core-one.eu'); ?>" autocomplete="off">
             </label>
-            <label>Password casella
+            <label>Password casella<?php echo hqFieldHelp('Password della casella. Lascia vuoto per mantenere quella salvata.'); ?>
                 <input name="password" type="password" maxlength="255" value="" autocomplete="new-password"
                        placeholder="<?php echo $smtp['password'] !== '' ? 'Lascia vuoto per mantenere' : 'Password Aruba o password per app'; ?>">
                 <?php if ($smtp['password'] !== ''): ?>
                     <span class="hq-muted">Salvata: <?php echo e(hqSmtpMaskPassword($smtp['password'])); ?></span>
                 <?php endif; ?>
             </label>
-            <label>Mittente (From)
+            <label>Mittente (From)<?php echo hqFieldHelp('Indirizzo From delle email inviate da HostIQ Platform.'); ?>
                 <input name="mail_from" type="email" required maxlength="190"
                        value="<?php echo e($smtp['mail_from'] !== '' ? $smtp['mail_from'] : 'support@core-one.eu'); ?>">
             </label>
-            <label>Nome mittente
+            <label>Nome mittente<?php echo hqFieldHelp('Nome visualizzato accanto all’indirizzo From.'); ?>
                 <input name="mail_from_name" maxlength="120"
                        value="<?php echo e($smtp['mail_from_name'] !== '' ? $smtp['mail_from_name'] : $product . ' · Core-One'); ?>">
             </label>

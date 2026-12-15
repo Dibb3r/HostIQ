@@ -132,13 +132,13 @@ accLayoutStart('Console partner', 'partner/index.php');
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="create_company">
                 <div class="hq-form-grid">
-                    <label>Nome azienda
+                    <label>Nome azienda<?php echo hqFieldHelp('Nome commerciale del nuovo tenant cliente.'); ?>
                         <input name="name" required maxlength="160" placeholder="Es. Cliente SpA">
                     </label>
-                    <label>Slug (opzionale)
+                    <label>Slug (opzionale)<?php echo hqFieldHelp('Identificativo URL-safe. Vuoto = generato dal nome.'); ?>
                         <input name="slug" maxlength="64" spellcheck="false" placeholder="auto">
                     </label>
-                    <label>Piano listino
+                    <label>Piano listino<?php echo hqFieldHelp('Piano commerciale iniziale del cliente.'); ?>
                         <select name="plan_id">
                             <option value="0">Default</option>
                             <?php foreach ($plans as $p): ?>

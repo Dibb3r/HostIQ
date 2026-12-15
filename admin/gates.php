@@ -139,10 +139,10 @@ $gates = accGates($pdo);
                     <input type="hidden" name="id" value="<?php echo (int) $editing['id']; ?>">
                     <p class="hint">Stai modificando «<?php echo e((string) $editing['name']); ?>». Il link del tablet non cambia.</p>
                 <?php endif; ?>
-                <label>Nome ingresso
+                <label>Nome ingresso<?php echo hqFieldHelp('Nome del punto di accesso (es. Reception, Cancelletto nord).'); ?>
                     <input name="name" required maxlength="120" value="<?php echo e((string) ($editing['name'] ?? '')); ?>">
                 </label>
-                <label>Sede
+                <label>Sede<?php echo hqFieldHelp('Sede a cui appartiene questo ingresso.'); ?>
                     <select name="sd_branch_id" required>
                         <option value="">Scegli la sede</option>
                         <?php foreach ($branches as $branch): ?>
@@ -153,7 +153,7 @@ $gates = accGates($pdo);
                     </select>
                 </label>
                 <?php $cameraFacing = accGateCameraFacing($editing ?? []); ?>
-                <label>Fotocamera del tablet
+                <label>Fotocamera del tablet<?php echo hqFieldHelp('Fotocamera usata dal tablet per scan QR: di solito posteriore in portineria, frontale su PC di prova.'); ?>
                     <select name="camera_facing" required>
                         <option value="environment" <?php echo $cameraFacing === 'environment' ? 'selected' : ''; ?>>Posteriore</option>
                         <option value="user" <?php echo $cameraFacing === 'user' ? 'selected' : ''; ?>>Frontale</option>

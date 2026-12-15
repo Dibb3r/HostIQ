@@ -210,15 +210,15 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                 <input type="hidden" name="id" value="<?php echo e((string) ($form['id'] ?? 0)); ?>">
                 <p class="hq-muted hq-form-intro">Utenti fatturati e max utenti partono dal piano. Slug: solo a-z, 0-9 e trattino (underscore convertito da solo). Billing: trialing = prova, ok = in regola, past_due = ritardo, canceled = disdetto.</p>
                 <div class="hq-form-grid">
-                    <label>Nome
+                    <label>Nome<?php echo hqFieldHelp('Nome commerciale del tenant / cliente.'); ?>
                         <input name="name" required maxlength="160" value="<?php echo e((string) ($form['name'] ?? '')); ?>" placeholder="Es. Demo SpA">
                     </label>
-                    <label>Slug
+                    <label>Slug<?php echo hqFieldHelp('Identificativo URL-safe: solo a-z, 0-9 e trattino. Underscore convertito automaticamente.'); ?>
                         <input name="slug" id="tenant-slug" maxlength="64" value="<?php echo e((string) ($form['slug'] ?? '')); ?>"
                                placeholder="test-email" spellcheck="false" autocomplete="off"
                                pattern="[a-z0-9\-]*" title="Solo a-z, 0-9 e trattino (-).">
                     </label>
-                    <label>Piano listino
+                    <label>Piano listino<?php echo hqFieldHelp('Piano commerciale: determina utenti inclusi e canone di listino.'); ?>
                         <select name="plan_id" id="tenant-plan-id">
                             <option value="0" data-included="0">— legacy —</option>
                             <?php foreach ($plans as $p): ?>
@@ -231,41 +231,41 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                         </select>
                     </label>
                     <input type="hidden" name="plan" value="<?php echo e((string) ($form['plan'] ?? 'trial')); ?>">
-                    <label>Utenti fatturati
+                    <label>Utenti fatturati<?php echo hqFieldHelp('Quanti utenti fatturabili sono nel canone (di default = utenti del piano).'); ?>
                         <input name="billed_users" id="tenant-billed-users" type="number" min="1" max="100000"
                                value="<?php echo e((string) $defaultBilled); ?>"
                                title="Canone mensile: di default = utenti del piano">
                     </label>
-                    <label>Max utenti
+                    <label>Max utenti<?php echo hqFieldHelp('Limite account nel tenant (≥ utenti fatturati).'); ?>
                         <input name="max_users" id="tenant-max-users" type="number" min="1" max="500"
                                value="<?php echo e((string) $defaultMax); ?>"
                                title="Limite account nel tenant (≥ utenti fatturati)">
                     </label>
-                    <label>Modalità
+                    <label>Modalità<?php echo hqFieldHelp('Cloud SaaS oppure installazione on-premises presso il cliente.'); ?>
                         <select name="deployment_mode">
                             <?php foreach (['cloud' => 'Cloud (SaaS)', 'onprem' => 'On-premises'] as $dm => $dl): ?>
                                 <option value="<?php echo e($dm); ?>" <?php echo (($form['deployment_mode'] ?? 'cloud') === $dm) ? 'selected' : ''; ?>><?php echo e($dl); ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Stato
+                    <label>Stato<?php echo hqFieldHelp('active = operativo; suspended = sospeso; churned = cessato.'); ?>
                         <select name="status">
                             <?php foreach (['active','suspended','churned'] as $s): ?>
                                 <option value="<?php echo $s; ?>" <?php echo (($form['status'] ?? 'active') === $s) ? 'selected' : ''; ?>><?php echo $s; ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Billing
+                    <label>Billing<?php echo hqFieldHelp('trialing = prova; ok = in regola; past_due = ritardo; canceled = disdetto.'); ?>
                         <select name="billing_status" title="<?php echo e(implode(' · ', $billingLabels)); ?>">
                             <?php foreach (array_keys($billingLabels) as $b): ?>
                                 <option value="<?php echo e($b); ?>" <?php echo (($form['billing_status'] ?? 'trialing') === $b) ? 'selected' : ''; ?>><?php echo e($b); ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Email billing
+                    <label>Email billing<?php echo hqFieldHelp('Indirizzo per fatture e comunicazioni di pagamento (opzionale).'); ?>
                         <input name="billing_email" type="email" maxlength="190" value="<?php echo e((string) ($form['billing_email'] ?? '')); ?>" placeholder="Opzionale">
                     </label>
-                    <label>Partner di canale
+                    <label>Partner di canale<?php echo hqFieldHelp('Partner che ha portato il cliente, oppure vendita diretta Core-One.'); ?>
                         <select name="partner_id">
                             <option value="0">— Vendita diretta Core-One —</option>
                             <?php foreach ($partners as $pp): ?>
@@ -280,36 +280,36 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                     <legend>Anagrafica fiscale / legale</legend>
                     <p class="hq-muted">Per fatturazione e (in seguito) documenti ToS/DPA intestati al cliente. Campi obbligatori solo in sede di fattura/contratto, non alla sola creazione trial.</p>
                     <div class="hq-form-grid">
-                        <label>Ragione sociale
+                        <label>Ragione sociale<?php echo hqFieldHelp('Denominazione legale per fatture e contratti. Se vuoto usa il nome commerciale.'); ?>
                             <input name="legal_name" maxlength="190" value="<?php echo e((string) ($form['legal_name'] ?? '')); ?>" placeholder="Se vuoto usa il nome commerciale">
                         </label>
-                        <label>P.IVA
+                        <label>P.IVA<?php echo hqFieldHelp('Partita IVA del cliente (opzionale in trial).'); ?>
                             <input name="vat_number" maxlength="32" value="<?php echo e((string) ($form['vat_number'] ?? '')); ?>" placeholder="Opzionale" spellcheck="false" autocomplete="off">
                         </label>
-                        <label>Codice fiscale
+                        <label>Codice fiscale<?php echo hqFieldHelp('Codice fiscale (se diverso dalla P.IVA).'); ?>
                             <input name="tax_code" maxlength="32" value="<?php echo e((string) ($form['tax_code'] ?? '')); ?>" placeholder="Opzionale" spellcheck="false" autocomplete="off">
                         </label>
-                        <label>Sede legale
+                        <label>Sede legale<?php echo hqFieldHelp('Indirizzo della sede legale (via e numero).'); ?>
                             <input name="legal_address" maxlength="255" value="<?php echo e((string) ($form['legal_address'] ?? '')); ?>" placeholder="Via e numero">
                         </label>
-                        <label>Città
+                        <label>Città<?php echo hqFieldHelp('Città della sede legale.'); ?>
                             <input name="legal_city" maxlength="120" value="<?php echo e((string) ($form['legal_city'] ?? '')); ?>" placeholder="Opzionale">
                         </label>
-                        <label>CAP
+                        <label>CAP<?php echo hqFieldHelp('CAP della sede legale.'); ?>
                             <input name="legal_postal" maxlength="16" value="<?php echo e((string) ($form['legal_postal'] ?? '')); ?>" placeholder="Opzionale">
                         </label>
-                        <label>Paese (ISO)
+                        <label>Paese (ISO)<?php echo hqFieldHelp('Codice paese ISO a 2 lettere (es. IT).'); ?>
                             <input name="legal_country" maxlength="2" value="<?php echo e((string) ($form['legal_country'] ?? 'IT')); ?>" placeholder="IT" spellcheck="false">
                         </label>
-                        <label>PEC
+                        <label>PEC<?php echo hqFieldHelp('Posta elettronica certificata per comunicazioni ufficiali.'); ?>
                             <input name="pec_email" type="email" maxlength="190" value="<?php echo e((string) ($form['pec_email'] ?? '')); ?>" placeholder="Opzionale">
                         </label>
-                        <label>Codice SDI
+                        <label>Codice SDI<?php echo hqFieldHelp('Codice destinatario fatturazione elettronica (7 caratteri).'); ?>
                             <input name="sdi_code" maxlength="7" value="<?php echo e((string) ($form['sdi_code'] ?? '')); ?>" placeholder="Opzionale" spellcheck="false" autocomplete="off">
                         </label>
                     </div>
                 </fieldset>
-                <label>Note interne
+                <label>Note interne<?php echo hqFieldHelp('Note operative visibili solo al team platform.'); ?>
                     <textarea name="notes" rows="2"><?php echo e((string) ($form['notes'] ?? '')); ?></textarea>
                 </label>
                 <div class="btn-row">

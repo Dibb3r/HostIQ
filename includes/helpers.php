@@ -2,6 +2,22 @@
 
 declare(strict_types=1);
 
+/**
+ * Icona «?» con descrizione al passaggio del mouse (form inserimento/modifica).
+ * Uso: <label>Ordine<?php echo hqFieldHelp('Posizione nel listino…'); ?>
+ */
+function hqFieldHelp(string $text): string
+{
+    $text = trim($text);
+    if ($text === '') {
+        return '';
+    }
+    return '<button type="button" class="hq-help" data-hq-help="' . e($text) . '"'
+        . ' aria-label="' . e($text) . '" title="' . e($text) . '">'
+        . '<span aria-hidden="true">?</span>'
+        . '</button>';
+}
+
 function accFormatWhen(?string $dt): string
 {
     if (!$dt) {

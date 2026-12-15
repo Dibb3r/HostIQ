@@ -177,7 +177,7 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
     <form class="stack" method="post" enctype="multipart/form-data">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="action" value="save_brand">
-        <label>Nome cliente
+        <label>Nome cliente<?php echo hqFieldHelp('Nome visualizzato su totem, console e mail di questa azienda.'); ?>
             <input name="company_name" required maxlength="120" value="<?php echo e(accCompany($pdo)); ?>">
         </label>
         <div class="brand-logo-row">
@@ -189,35 +189,35 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
                 <?php endif; ?>
             </div>
             <div class="stack" style="flex:1">
-                <label>Logo aziendale (PNG / JPG / WEBP, max 4 MB)
+                <label>Logo aziendale (PNG / JPG / WEBP, max 4 MB)<?php echo hqFieldHelp('Logo in console, totem e email destinate all’azienda.'); ?>
                     <input type="file" name="company_logo" accept="image/png,image/jpeg,image/webp">
                 </label>
                 <p class="hint">Compare in console, totem e in tutte le email all’azienda.</p>
                 <?php if ($logoUrl !== ''): ?>
                     <label class="choice">
                         <input type="checkbox" name="remove_logo" value="1">
-                        <span>Rimuovi logo caricato</span>
+                        <span>Rimuovi logo caricato<?php echo hqFieldHelp('Elimina il logo e ripristina il marchio HostIQ.'); ?></span>
                     </label>
                 <?php endif; ?>
             </div>
         </div>
         <div class="hq-form-grid brand-color-grid">
-            <label>Hex primario
+            <label>Hex primario<?php echo hqFieldHelp('Colore primario (#RRGGBB) per bottoni, focus, mail e totem.'); ?>
                 <span class="color-field">
                     <input type="color" id="ob-primary-picker" name="brand_primary_hex_picker" value="<?php echo e($theme['primary']); ?>" data-sync-hex="brand_primary_hex" aria-label="Selettore colore primario">
                     <input name="brand_primary_hex" id="brand_primary_hex" maxlength="7" pattern="#?[0-9A-Fa-f]{3,6}" required value="<?php echo e($theme['primary']); ?>">
                 </span>
             </label>
-            <label>Hex secondario
+            <label>Hex secondario<?php echo hqFieldHelp('Colore secondario per contrasti e dettagli UI.'); ?>
                 <span class="color-field">
                     <input type="color" id="ob-secondary-picker" name="brand_secondary_hex_picker" value="<?php echo e($theme['secondary']); ?>" data-sync-hex="brand_secondary_hex" aria-label="Selettore colore secondario">
                     <input name="brand_secondary_hex" id="brand_secondary_hex" maxlength="7" pattern="#?[0-9A-Fa-f]{3,6}" required value="<?php echo e($theme['secondary']); ?>">
                 </span>
             </label>
-            <label>Pantone primario
+            <label>Pantone primario<?php echo hqFieldHelp('Codice Pantone del colore primario (riferimento grafico).'); ?>
                 <input name="brand_primary_pantone" maxlength="80" value="<?php echo e($theme['primary_pantone']); ?>" placeholder="Opzionale" data-opens-color="ob-primary-picker">
             </label>
-            <label>Pantone secondario
+            <label>Pantone secondario<?php echo hqFieldHelp('Codice Pantone del colore secondario.'); ?>
                 <input name="brand_secondary_pantone" maxlength="80" value="<?php echo e($theme['secondary_pantone']); ?>" placeholder="Opzionale" data-opens-color="ob-secondary-picker">
             </label>
         </div>
@@ -259,13 +259,13 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
             <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
             <input type="hidden" name="action" value="save_branch">
             <div class="hq-form-grid">
-                <label>Nome sede
+                <label>Nome sede<?php echo hqFieldHelp('Nome della sede principale da creare ora.'); ?>
                     <input name="name" required maxlength="160" placeholder="Es. Sede Milano">
                 </label>
-                <label>Codice
+                <label>Codice<?php echo hqFieldHelp('Sigla breve opzionale (es. MI).'); ?>
                     <input name="code" maxlength="32" placeholder="Opzionale">
                 </label>
-                <label>Indirizzo
+                <label>Indirizzo<?php echo hqFieldHelp('Indirizzo della sede (opzionale).'); ?>
                     <input name="address" maxlength="255" placeholder="Opzionale">
                 </label>
             </div>
@@ -296,10 +296,10 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
         <form class="stack" method="post">
             <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
             <input type="hidden" name="action" value="save_gate">
-            <label>Nome ingresso
+            <label>Nome ingresso<?php echo hqFieldHelp('Nome del totem / punto di accesso (es. Portineria).'); ?>
                 <input name="name" required maxlength="120" placeholder="Es. Portineria">
             </label>
-            <label>Sede
+            <label>Sede<?php echo hqFieldHelp('Sede a cui collegare questo ingresso.'); ?>
                 <select name="sd_branch_id" required>
                     <?php foreach ($branches as $b): ?>
                         <?php if (($b['status'] ?? 'active') !== 'active') {
@@ -309,7 +309,7 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
                     <?php endforeach; ?>
                 </select>
             </label>
-            <label>Fotocamera del tablet
+            <label>Fotocamera del tablet<?php echo hqFieldHelp('Di solito posteriore in portineria; frontale su PC di prova.'); ?>
                 <select name="camera_facing">
                     <option value="environment" selected>Posteriore</option>
                     <option value="user">Frontale</option>

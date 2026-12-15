@@ -91,10 +91,10 @@ accLayoutStart('Profilo', 'profile.php');
     <form class="stack" method="post">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="action" value="update_password">
-        <label>Nuova password
+        <label>Nuova password<?php echo hqFieldHelp('Scegli una password personale (min. 8 caratteri). Non riusare quella temporanea.'); ?>
             <input type="password" name="new_password" required minlength="8" autocomplete="new-password" autofocus>
         </label>
-        <label>Conferma password
+        <label>Conferma password<?php echo hqFieldHelp('Ripeti la nuova password per conferma.'); ?>
             <input type="password" name="confirm_password" required minlength="8" autocomplete="new-password">
         </label>
         <button class="btn btn-primary" type="submit">Salva password</button>
@@ -112,13 +112,13 @@ accLayoutStart('Profilo', 'profile.php');
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="action" value="update_password">
         <h3 style="margin:0">Cambia password</h3>
-        <label>Password attuale
+        <label>Password attuale<?php echo hqFieldHelp('La password che usi oggi per accedere.'); ?>
             <input type="password" name="current_password" required autocomplete="current-password">
         </label>
-        <label>Nuova password
+        <label>Nuova password<?php echo hqFieldHelp('Nuova password (min. 8 caratteri).'); ?>
             <input type="password" name="new_password" required minlength="8" autocomplete="new-password">
         </label>
-        <label>Conferma password
+        <label>Conferma password<?php echo hqFieldHelp('Ripeti la nuova password per conferma.'); ?>
             <input type="password" name="confirm_password" required minlength="8" autocomplete="new-password">
         </label>
         <button class="btn btn-primary" type="submit">Aggiorna password</button>

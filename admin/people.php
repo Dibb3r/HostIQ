@@ -200,10 +200,10 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
                 <div class="hq-form-grid">
-                    <label>Nome completo
+                    <label>Nome completo<?php echo hqFieldHelp('Nome e cognome della persona in anagrafica.'); ?>
                         <input name="full_name" required maxlength="160" value="<?php echo e((string) ($edit['full_name'] ?? '')); ?>">
                     </label>
-                    <label>Tipologia
+                    <label>Tipologia<?php echo hqFieldHelp('Categoria della persona (dipendente, fornitore, cliente, consulente, visitatore). Influisce su badge e conteggi fatturabili.'); ?>
                         <select name="category">
                             <?php foreach (['employee','supplier','client','consultant','visitor'] as $c): ?>
                                 <option value="<?php echo $c; ?>" <?php echo (($edit['category'] ?? 'employee') === $c) ? 'selected' : ''; ?>>
@@ -212,13 +212,13 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Azienda / ente
+                    <label>Azienda / ente<?php echo hqFieldHelp('Azienda o ente di appartenenza (opzionale), utile per visitatori e fornitori.'); ?>
                         <input name="company" maxlength="160" value="<?php echo e((string) ($edit['company'] ?? '')); ?>" placeholder="Opzionale">
                     </label>
-                    <label>Email
+                    <label>Email<?php echo hqFieldHelp('Indirizzo email per comunicazioni e inviti.'); ?>
                         <input name="email" type="email" maxlength="190" value="<?php echo e((string) ($edit['email'] ?? '')); ?>">
                     </label>
-                    <label>Telefono
+                    <label>Telefono<?php echo hqFieldHelp('Numero di telefono di contatto (opzionale).'); ?>
                         <input name="phone" maxlength="60" value="<?php echo e((string) ($edit['phone'] ?? '')); ?>">
                     </label>
                 </div>

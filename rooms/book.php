@@ -73,10 +73,10 @@ accLayoutStart('Nuova riunione', 'rooms/book.php');
     <form class="stack" method="post">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <div class="hq-form-grid">
-            <label>Titolo
+            <label>Titolo<?php echo hqFieldHelp('Oggetto della riunione / prenotazione.'); ?>
                 <input name="title" required maxlength="255" placeholder="Es. Kick-off progetto">
             </label>
-            <label>Sala
+            <label>Sala<?php echo hqFieldHelp('Sala da prenotare (sede + nome).'); ?>
                 <select name="room_id" required>
                     <?php foreach ($rooms as $r): ?>
                         <option value="<?php echo (int) $r['id']; ?>" <?php echo $branchId === (int) $r['branch_id'] ? 'selected' : ''; ?>>
@@ -85,26 +85,26 @@ accLayoutStart('Nuova riunione', 'rooms/book.php');
                     <?php endforeach; ?>
                 </select>
             </label>
-            <label>Inizio
+            <label>Inizio<?php echo hqFieldHelp('Data e ora di inizio della riunione.'); ?>
                 <input name="starts_at" type="datetime-local" required value="<?php echo e($defaultStart); ?>">
             </label>
-            <label>Fine
+            <label>Fine<?php echo hqFieldHelp('Data e ora di fine della riunione.'); ?>
                 <input name="ends_at" type="datetime-local" required value="<?php echo e($defaultEnd); ?>">
             </label>
         </div>
-        <label>Partecipanti (email, una per riga o separate da virgola)
+        <label>Partecipanti (email, una per riga o separate da virgola)<?php echo hqFieldHelp('Elenco email dei partecipanti; per gli esterni può generare badge invito.'); ?>
             <textarea name="attendees" rows="5" placeholder="Mario Rossi &lt;mario@cliente.it&gt;&#10;ospite@azienda.com"></textarea>
         </label>
-        <label>Note
+        <label>Note<?php echo hqFieldHelp('Note opzionali sulla prenotazione.'); ?>
             <textarea name="notes" rows="2" maxlength="2000" placeholder="Opzionale"></textarea>
         </label>
         <label class="choice">
             <input type="checkbox" name="invite_badge" value="1" checked>
-            <span>Crea badge di invito (QR) per gli esterni</span>
+            <span>Crea badge di invito (QR) per gli esterni<?php echo hqFieldHelp('Genera un QR di invito per i partecipanti esterni.'); ?></span>
         </label>
         <label class="choice">
             <input type="checkbox" name="teams_enabled" value="1">
-            <span>Segna come riunione ibrida / Teams (placeholder)</span>
+            <span>Segna come riunione ibrida / Teams (placeholder)<?php echo hqFieldHelp('Segnalazione ibrida/Teams (funzione in evoluzione).'); ?></span>
         </label>
         <div class="btn-row">
             <button class="btn btn-primary" type="submit">Prenota e invita</button>

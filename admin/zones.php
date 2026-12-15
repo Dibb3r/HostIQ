@@ -81,10 +81,10 @@ $activeZones = array_filter($zones, static fn ($z) => (int) $z['active']);
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="add">
                 <div class="hq-form-grid">
-                    <label>Zona
+                    <label>Zona<?php echo hqFieldHelp('Nome della zona di accesso o sicurezza (es. Produzione, Parcheggio).'); ?>
                         <input name="name" required maxlength="120">
                     </label>
-                    <label>Sede
+                    <label>Sede<?php echo hqFieldHelp('Sede a cui appartiene la zona.'); ?>
                         <select name="sd_branch_id" required>
                             <option value="">Scegli la sede</option>
                             <?php foreach (accBranches() as $branch): ?>

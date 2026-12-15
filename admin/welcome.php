@@ -166,7 +166,7 @@ $videoMaxMb = min(250, $phpUploadMb > 0 ? $phpUploadMb : 250);
             <form class="stack" method="post" enctype="multipart/form-data">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="upload">
-                <label>Carica foto o video
+                <label>Carica foto o video<?php echo hqFieldHelp('Media mostrato sul totem in idle: foto JPG/PNG/WEBP o video MP4/WEBM.'); ?>
                     <input type="file" name="media" required accept="image/jpeg,image/png,image/webp,video/mp4,video/webm">
                 </label>
                 <p class="hint">Foto JPG/PNG/WEBP fino a 12 MB. Video MP4/WEBM fino a <?php echo (int) $videoMaxMb; ?> MB. Limite PHP: <?php echo (int) $phpUploadMb; ?> MB. Per i file MP4: se restano neri a lungo, usa <strong>Ottimizza streaming</strong> in elenco.</p>
@@ -176,7 +176,7 @@ $videoMaxMb = min(250, $phpUploadMb > 0 ? $phpUploadMb : 250);
             <form class="stack" method="post" style="margin-top:18px;border-top:1px solid var(--line);padding-top:18px">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="youtube">
-                <label>Oppure aggiungi un link YouTube
+                <label>Oppure aggiungi un link YouTube<?php echo hqFieldHelp('URL YouTube riprodotto in autoplay muto sul totem (serve internet).'); ?>
                     <input name="youtube_url" type="text" required inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=… oppure https://youtu.be/…">
                 </label>
                 <p class="hint">Parte in autoplay muto. Se anche un video file è <strong>Attivo</strong>, a fine clip passa all’altro e così via. Serve internet sul tablet.</p>

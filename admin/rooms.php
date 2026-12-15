@@ -109,7 +109,7 @@ accLayoutStart('Sale riunioni', 'admin/rooms.php');
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
                 <div class="hq-form-grid">
-                    <label>Sede
+                    <label>Sede<?php echo hqFieldHelp('Sede in cui si trova la sala.'); ?>
                         <select name="branch_id" required>
                             <?php foreach ($branches as $b): ?>
                                 <option value="<?php echo (int) $b['id']; ?>" <?php echo (int) ($edit['branch_id'] ?? 0) === (int) $b['id'] ? 'selected' : ''; ?>>
@@ -118,22 +118,22 @@ accLayoutStart('Sale riunioni', 'admin/rooms.php');
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Nome sala
+                    <label>Nome sala<?php echo hqFieldHelp('Nome visualizzato negli elenchi e nelle prenotazioni.'); ?>
                         <input name="name" required maxlength="191" value="<?php echo e((string) ($edit['name'] ?? '')); ?>" placeholder="Es. Sala Board">
                     </label>
-                    <label>Ubicazione
+                    <label>Ubicazione<?php echo hqFieldHelp('Dove si trova la sala (piano, ala, edificio).'); ?>
                         <input name="location" maxlength="255" value="<?php echo e((string) ($edit['location'] ?? '')); ?>" placeholder="Es. Piano 2">
                     </label>
-                    <label>Capienza
+                    <label>Capienza<?php echo hqFieldHelp('Numero massimo di posti (opzionale).'); ?>
                         <input name="capacity" type="number" min="0" max="500" value="<?php echo e((string) ($edit['capacity'] ?? '')); ?>" placeholder="Opzionale">
                     </label>
-                    <label>Email calendario O365
+                    <label>Email calendario O365<?php echo hqFieldHelp('Casella della resource room su Microsoft 365, per sincronizzare il calendario.'); ?>
                         <input name="o365_email" type="email" maxlength="191" value="<?php echo e((string) ($edit['o365_email'] ?? '')); ?>" placeholder="sala.board@azienda.it">
                     </label>
                 </div>
                 <label class="choice">
                     <input type="checkbox" name="is_active" value="1" <?php echo !isset($edit['is_active']) || !empty($edit['is_active']) ? 'checked' : ''; ?>>
-                    <span>Sala attiva</span>
+                    <span>Sala attiva<?php echo hqFieldHelp('Se disattiva, la sala non compare nelle scelte operative.'); ?></span>
                 </label>
                 <div class="btn-row">
                     <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva' : 'Crea sala'; ?></button>

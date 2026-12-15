@@ -142,60 +142,60 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo (int) ($edit['id'] ?? 0); ?>">
                 <div class="hq-form-grid">
-                    <label>Nome commerciale / studio
+                    <label>Nome commerciale / studio<?php echo hqFieldHelp('Nome con cui il partner appare in elenco e in canale.'); ?>
                         <input name="firm_name" required maxlength="160" value="<?php echo e((string) ($edit['firm_name'] ?? '')); ?>">
                     </label>
-                    <label>Ragione sociale (legale)
+                    <label>Ragione sociale (legale)<?php echo hqFieldHelp('Denominazione legale. Se vuota = nome commerciale.'); ?>
                         <input name="legal_name" maxlength="190" value="<?php echo e((string) ($edit['legal_name'] ?? '')); ?>" placeholder="Se vuoto = nome commerciale">
                     </label>
-                    <label>Brand in informative
+                    <label>Brand in informative<?php echo hqFieldHelp('Testo brand usato nelle informative privacy / documenti canale.'); ?>
                         <input name="brand_label" maxlength="120" value="<?php echo e((string) ($edit['brand_label'] ?? '')); ?>" placeholder="Es. Studio Rossi Hosting">
                     </label>
-                    <label>Codice partner
+                    <label>Codice partner<?php echo hqFieldHelp('Codice referral univoco. Vuoto = generato automaticamente.'); ?>
                         <input name="referral_code" maxlength="32" value="<?php echo e((string) ($edit['referral_code'] ?? '')); ?>" spellcheck="false" placeholder="auto">
                     </label>
-                    <label>P.IVA
+                    <label>P.IVA<?php echo hqFieldHelp('Partita IVA del partner.'); ?>
                         <input name="vat_number" maxlength="32" value="<?php echo e((string) ($edit['vat_number'] ?? '')); ?>" spellcheck="false">
                     </label>
-                    <label>Codice fiscale
+                    <label>Codice fiscale<?php echo hqFieldHelp('Codice fiscale del partner.'); ?>
                         <input name="tax_code" maxlength="32" value="<?php echo e((string) ($edit['tax_code'] ?? '')); ?>" spellcheck="false">
                     </label>
-                    <label>Sede legale
+                    <label>Sede legale<?php echo hqFieldHelp('Indirizzo della sede legale.'); ?>
                         <input name="legal_address" maxlength="255" value="<?php echo e((string) ($edit['legal_address'] ?? '')); ?>">
                     </label>
-                    <label>Città
+                    <label>Città<?php echo hqFieldHelp('Città della sede legale.'); ?>
                         <input name="legal_city" maxlength="120" value="<?php echo e((string) ($edit['legal_city'] ?? '')); ?>">
                     </label>
-                    <label>CAP
+                    <label>CAP<?php echo hqFieldHelp('CAP della sede legale.'); ?>
                         <input name="legal_postal" maxlength="16" value="<?php echo e((string) ($edit['legal_postal'] ?? '')); ?>">
                     </label>
-                    <label>Paese
+                    <label>Paese<?php echo hqFieldHelp('Codice paese ISO a 2 lettere (es. IT).'); ?>
                         <input name="legal_country" maxlength="2" value="<?php echo e((string) ($edit['legal_country'] ?? 'IT')); ?>">
                     </label>
-                    <label>Email fatturazione
+                    <label>Email fatturazione<?php echo hqFieldHelp('Email per fatture e comunicazioni commerciali.'); ?>
                         <input name="invoice_email" type="email" maxlength="190" value="<?php echo e((string) ($edit['invoice_email'] ?? '')); ?>">
                     </label>
-                    <label>Email privacy
+                    <label>Email privacy<?php echo hqFieldHelp('Contatto privacy / DPO del partner.'); ?>
                         <input name="privacy_email" type="email" maxlength="190" value="<?php echo e((string) ($edit['privacy_email'] ?? '')); ?>">
                     </label>
-                    <label>PEC
+                    <label>PEC<?php echo hqFieldHelp('Posta elettronica certificata del partner.'); ?>
                         <input name="pec_email" type="email" maxlength="190" value="<?php echo e((string) ($edit['pec_email'] ?? '')); ?>">
                     </label>
-                    <label>Telefono
+                    <label>Telefono<?php echo hqFieldHelp('Telefono di contatto commerciale.'); ?>
                         <input name="phone" maxlength="64" value="<?php echo e((string) ($edit['phone'] ?? '')); ?>">
                     </label>
-                    <label>IBAN
+                    <label>IBAN<?php echo hqFieldHelp('IBAN per eventuali liquidazioni / bonifici.'); ?>
                         <input name="iban" maxlength="64" value="<?php echo e((string) ($edit['iban'] ?? '')); ?>" spellcheck="false">
                     </label>
-                    <label>Banca
+                    <label>Banca<?php echo hqFieldHelp('Nome dell’istituto bancario.'); ?>
                         <input name="bank_name" maxlength="120" value="<?php echo e((string) ($edit['bank_name'] ?? '')); ?>">
                     </label>
-                    <label>Margine Core-One %
+                    <label>Margine Core-One %<?php echo hqFieldHelp('Quota percentuale che resta a Core-One sul listino canale.'); ?>
                         <input name="commission_rate" type="number" min="0" max="100" step="0.01"
                                value="<?php echo e((string) ($edit['commission_rate'] ?? '0')); ?>">
                         <span class="hint">Quota che resta a Core-One sul listino canale (informativa commerciale).</span>
                     </label>
-                    <label>Stato
+                    <label>Stato<?php echo hqFieldHelp('active = operativo; pending = in attivazione; inactive = disabilitato.'); ?>
                         <select name="status">
                             <?php foreach (['active', 'pending', 'inactive'] as $s): ?>
                                 <option value="<?php echo $s; ?>" <?php echo (($edit['status'] ?? 'active') === $s) ? 'selected' : ''; ?>><?php echo $s; ?></option>
@@ -203,7 +203,7 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
                         </select>
                     </label>
                 </div>
-                <label>Note interne
+                <label>Note interne<?php echo hqFieldHelp('Note operative visibili solo al team platform.'); ?>
                     <textarea name="notes" rows="2" maxlength="500"><?php echo e((string) ($edit['notes'] ?? '')); ?></textarea>
                 </label>
 
@@ -211,16 +211,16 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
                     <legend>Login console partner</legend>
                     <p class="hq-muted">Account con ruolo <code>partner</code>: vede solo i tenant collegati.</p>
                     <div class="hq-form-grid">
-                        <label>Username
+                        <label>Username<?php echo hqFieldHelp('Username di accesso alla console partner.'); ?>
                             <input name="login_username" maxlength="80" value="<?php echo e((string) ($loginUser['username'] ?? '')); ?>" autocomplete="off">
                         </label>
-                        <label>Nome completo
+                        <label>Nome completo<?php echo hqFieldHelp('Nome visualizzato dell’utente partner.'); ?>
                             <input name="login_full_name" maxlength="160" value="<?php echo e((string) ($loginUser['full_name'] ?? '')); ?>">
                         </label>
-                        <label>Email
+                        <label>Email<?php echo hqFieldHelp('Email dell’account partner (notifiche e recupero).'); ?>
                             <input name="login_email" type="email" maxlength="190" value="<?php echo e((string) ($loginUser['email'] ?? '')); ?>">
                         </label>
-                        <label>Password <?php echo $loginUser ? '(lascia vuoto per non cambiare)' : ''; ?>
+                        <label>Password <?php echo $loginUser ? '(lascia vuoto per non cambiare)' : ''; ?><?php echo hqFieldHelp('Password di accesso. In modifica, lascia vuoto per non cambiarla.'); ?>
                             <input name="login_password" type="password" minlength="8" autocomplete="new-password">
                         </label>
                     </div>

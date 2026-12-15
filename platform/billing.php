@@ -213,20 +213,20 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                             <input type="hidden" name="order_id" value="<?php echo (int) $req['id']; ?>">
                             <input type="hidden" name="company_id" value="<?php echo (int) $req['company_id']; ?>">
                             <div class="hq-form-grid">
-                                <label>Antenne
+                                <label>Antenne<?php echo hqFieldHelp('Quantità antenne da confermare nel preventivo.'); ?>
                                     <input name="antennas_qty" type="number" min="0" value="<?php echo (int) $req['antennas_qty']; ?>">
                                 </label>
-                                <label>Badge
+                                <label>Badge<?php echo hqFieldHelp('Quantità badge da confermare nel preventivo.'); ?>
                                     <input name="badges_qty" type="number" min="0" value="<?php echo (int) $req['badges_qty']; ?>">
                                 </label>
-                                <label>€ antenna (cent)
+                                <label>€ antenna (cent)<?php echo hqFieldHelp('Prezzo unitario antenna in centesimi di euro.'); ?>
                                     <input name="antenna_unit_cents" type="number" min="0" value="<?php echo (int) $req['antenna_unit_cents']; ?>">
                                 </label>
-                                <label>€ badge (cent)
+                                <label>€ badge (cent)<?php echo hqFieldHelp('Prezzo unitario badge in centesimi di euro.'); ?>
                                     <input name="badge_unit_cents" type="number" min="0" value="<?php echo (int) $req['badge_unit_cents']; ?>">
                                 </label>
                             </div>
-                            <label>Nota preventivo
+                            <label>Nota preventivo<?php echo hqFieldHelp('Nota commerciale allegata al preventivo emesso.'); ?>
                                 <input name="note" maxlength="255" value="<?php echo e((string) ($req['note'] ?? '')); ?>">
                             </label>
                             <div class="btn-row">
@@ -339,14 +339,14 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                 <input type="hidden" name="action" value="order">
                 <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
                 <div class="hq-form-grid">
-                    <label>Tipo
+                    <label>Tipo<?php echo hqFieldHelp('initial = avvio; addon = extras; renewal = rinnovo mensile utenti.'); ?>
                         <select name="kind" id="billing-kind">
                             <option value="initial">Acquisto iniziale</option>
                             <option value="addon">Add-on (nuovi utenti / antenne / badge)</option>
                             <option value="renewal">Rinnovo mensile (solo utenti)</option>
                         </select>
                     </label>
-                    <label>Piano listino
+                    <label>Piano listino<?php echo hqFieldHelp('Piano usato per prezzi unitari di questa registrazione.'); ?>
                         <select name="plan_id" id="billing-plan">
                             <?php foreach ($plans as $p): ?>
                                 <option value="<?php echo (int) $p['id']; ?>"
@@ -361,26 +361,26 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label class="billing-field-employees">Dipendenti (dichiarati)
+                    <label class="billing-field-employees">Dipendenti (dichiarati)<?php echo hqFieldHelp('Dipendenti dichiarati dal cliente (base per minimo badge).'); ?>
                         <input name="employees_declared" id="billing-employees" type="number" min="0"
                                value="<?php echo (int) $employeesDefault; ?>">
                     </label>
-                    <label class="billing-field-users">Utenti
+                    <label class="billing-field-users">Utenti<?php echo hqFieldHelp('In iniziale/rinnovo = utenti fatturati; in add-on = utenti aggiuntivi.'); ?>
                         <input name="users_qty" id="billing-users" type="number" min="0"
                                value="<?php echo (int) $usersDefault; ?>">
                         <span class="hint billing-hint-users">In iniziale/rinnovo = utenti fatturati. In add-on = utenti aggiuntivi.</span>
                     </label>
-                    <label class="billing-field-antennas">Antenne RFID (punti di raccolta)
+                    <label class="billing-field-antennas">Antenne RFID (punti di raccolta)<?php echo hqFieldHelp('Quantità antenne RFID in questa registrazione.'); ?>
                         <input name="antennas_qty" id="billing-antennas" type="number" min="0" value="1">
                     </label>
-                    <label class="billing-field-badges">Badge (dipendenti + esterni)
+                    <label class="billing-field-badges">Badge (dipendenti + esterni)<?php echo hqFieldHelp('Quantità badge; in iniziale rispetta il minimo = dipendenti + extra piano.'); ?>
                         <input name="badges_qty" id="billing-badges" type="number" min="0" value="<?php echo (int) $minBadges; ?>">
                         <span class="hint">Minimo iniziale: <span id="billing-min-badges"><?php echo (int) $minBadges; ?></span></span>
                     </label>
-                    <label>Periodo
+                    <label>Periodo<?php echo hqFieldHelp('Etichetta periodo (es. 2026-12) per rinnovi e report.'); ?>
                         <input name="period_label" maxlength="64" value="<?php echo e(date('Y-m')); ?>" placeholder="2026-12">
                     </label>
-                    <label>Stato
+                    <label>Stato<?php echo hqFieldHelp('paid = registrato come saldato; pending = in attesa; draft = bozza.'); ?>
                         <select name="status">
                             <option value="paid">paid</option>
                             <option value="pending">pending</option>
@@ -388,7 +388,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                         </select>
                     </label>
                 </div>
-                <label>Nota <input name="note" maxlength="255"></label>
+                <label>Nota<?php echo hqFieldHelp('Nota interna sulla registrazione billing.'); ?> <input name="note" maxlength="255"></label>
 
                 <div class="hq-stat-grid" id="billing-totals">
                     <article class="hq-stat"><span>Antenne</span><strong id="sum-antennas">0,00 EUR</strong></article>

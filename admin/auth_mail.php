@@ -189,19 +189,19 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="provider" value="microsoft">
         <div class="hq-form-grid">
-            <label>Directory (tenant) ID
+            <label>Directory (tenant) ID<?php echo hqFieldHelp('ID della directory Azure AD (Directory/tenant ID) dell’organizzazione Microsoft 365.'); ?>
                 <input name="tenant_id" required maxlength="64" value="<?php echo e($o365['tenant_id']); ?>" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellcheck="false">
             </label>
-            <label>Application (client) ID
+            <label>Application (client) ID<?php echo hqFieldHelp('Application (client) ID dell’app registration con permesso Mail.Send.'); ?>
                 <input name="client_id" required maxlength="64" value="<?php echo e($o365['client_id']); ?>" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" spellcheck="false">
             </label>
-            <label>Client secret
+            <label>Client secret<?php echo hqFieldHelp('Secret dell’app. Lascia vuoto in modifica per mantenere quello già salvato.'); ?>
                 <input name="client_secret" type="password" maxlength="255" value="" autocomplete="new-password" placeholder="<?php echo $o365['client_secret'] !== '' ? 'Lascia vuoto per mantenere il secret attuale' : 'Incolla il valore del secret'; ?>">
                 <?php if ($o365['client_secret'] !== ''): ?>
                     <span class="hq-muted">Salvato: <?php echo e(hqO365MaskSecret($o365['client_secret'])); ?></span>
                 <?php endif; ?>
             </label>
-            <label>Casella mittente (UPN / email)
+            <label>Casella mittente (UPN / email)<?php echo hqFieldHelp('Casella Microsoft da cui partono le email (UPN o indirizzo).'); ?>
                 <input name="mail_from" type="email" required maxlength="190" value="<?php echo e($o365['mail_from']); ?>" placeholder="riunioni@azienda.it">
             </label>
         </div>
@@ -223,19 +223,19 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
     <form class="stack o365-form" method="post" autocomplete="off">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="provider" value="google">
-        <label>JSON service account (incolla il file chiave)
+        <label>JSON service account (incolla il file chiave)<?php echo hqFieldHelp('Incolla il JSON della chiave service account Google. In alternativa usa email e private key sotto.'); ?>
             <textarea name="service_json" rows="6" spellcheck="false" placeholder='{"type":"service_account","client_email":"...","private_key":"-----BEGIN PRIVATE KEY-----\n..."}'></textarea>
             <span class="hq-muted">In alternativa compila client email e private key sotto. Lascia vuoto il JSON se aggiorni solo la casella.</span>
         </label>
         <div class="hq-form-grid">
-            <label>Client email (service account)
+            <label>Client email (service account)<?php echo hqFieldHelp('Email del service account (…@….iam.gserviceaccount.com).'); ?>
                 <input name="client_email" maxlength="190" value="<?php echo e($google['client_email']); ?>" placeholder="hostiq@progetto.iam.gserviceaccount.com" spellcheck="false">
             </label>
-            <label>Casella mittente (utente Workspace)
+            <label>Casella mittente (utente Workspace)<?php echo hqFieldHelp('Utente Workspace impersonato come mittente delle email.'); ?>
                 <input name="mail_from" type="email" required maxlength="190" value="<?php echo e($google['mail_from']); ?>" placeholder="riunioni@azienda.it">
             </label>
         </div>
-        <label>Private key (PEM)
+        <label>Private key (PEM)<?php echo hqFieldHelp('Chiave privata PEM del service account. Lascia vuoto per mantenere quella salvata.'); ?>
             <textarea name="private_key" rows="4" spellcheck="false" placeholder="<?php echo $google['private_key'] !== '' ? 'Lascia vuoto per mantenere la chiave attuale' : '-----BEGIN PRIVATE KEY-----'; ?>"></textarea>
             <?php if ($google['private_key'] !== ''): ?>
                 <span class="hq-muted">Salvata: <?php echo e(hqGoogleMailMaskKey($google['private_key'])); ?></span>
@@ -260,32 +260,32 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="provider" value="smtp">
         <div class="hq-form-grid">
-            <label>Host
+            <label>Host<?php echo hqFieldHelp('Hostname del server SMTP (es. smtp.azienda.it).'); ?>
                 <input name="host" required maxlength="190" value="<?php echo e($smtp['host']); ?>" placeholder="smtp.azienda.it" spellcheck="false">
             </label>
-            <label>Porta
+            <label>Porta<?php echo hqFieldHelp('Porta SMTP tipica: 587 (STARTTLS) o 465 (SSL).'); ?>
                 <input name="port" type="number" min="1" max="65535" required value="<?php echo (int) $smtp['port']; ?>">
             </label>
-            <label>Crittografia
+            <label>Crittografia<?php echo hqFieldHelp('Tipo di cifratura della connessione SMTP.'); ?>
                 <select name="encryption">
                     <option value="tls" <?php echo $smtp['encryption'] === 'tls' ? 'selected' : ''; ?>>STARTTLS (587)</option>
                     <option value="ssl" <?php echo $smtp['encryption'] === 'ssl' ? 'selected' : ''; ?>>SSL/TLS (465)</option>
                     <option value="none" <?php echo $smtp['encryption'] === 'none' ? 'selected' : ''; ?>>Nessuna</option>
                 </select>
             </label>
-            <label>Username
+            <label>Username<?php echo hqFieldHelp('Utente SMTP. Opzionale se il relay è aperto o filtrato per IP.'); ?>
                 <input name="username" maxlength="190" value="<?php echo e($smtp['username']); ?>" placeholder="Opzionale se il relay è open/IP" autocomplete="off">
             </label>
-            <label>Password
+            <label>Password<?php echo hqFieldHelp('Password o app password SMTP. Lascia vuoto per mantenere quella salvata.'); ?>
                 <input name="password" type="password" maxlength="255" value="" autocomplete="new-password" placeholder="<?php echo $smtp['password'] !== '' ? 'Lascia vuoto per mantenere la password attuale' : 'Password o app password'; ?>">
                 <?php if ($smtp['password'] !== ''): ?>
                     <span class="hq-muted">Salvata: <?php echo e(hqSmtpMaskPassword($smtp['password'])); ?></span>
                 <?php endif; ?>
             </label>
-            <label>Casella mittente
+            <label>Casella mittente<?php echo hqFieldHelp('Indirizzo From usato nelle email in uscita.'); ?>
                 <input name="mail_from" type="email" required maxlength="190" value="<?php echo e($smtp['mail_from']); ?>" placeholder="noreply@azienda.it">
             </label>
-            <label>Nome mittente
+            <label>Nome mittente<?php echo hqFieldHelp('Nome visualizzato accanto all’indirizzo From.'); ?>
                 <input name="mail_from_name" maxlength="120" value="<?php echo e($smtp['mail_from_name']); ?>" placeholder="<?php echo e($product); ?>">
             </label>
         </div>

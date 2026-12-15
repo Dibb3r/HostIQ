@@ -50,17 +50,17 @@ function accRenderVisitForm(
     <?php endif; ?>
 
     <div class="grid-2">
-        <label>Nome e cognome
+        <label>Nome e cognome<?php echo hqFieldHelp('Nome e cognome dell’ospite / titolare del badge.'); ?>
             <input name="visitor_name" required maxlength="160" autocomplete="name" value="<?php echo e((string) ($preset['visitor_name'] ?? '')); ?>" <?php echo $lockName ? 'readonly' : ''; ?>>
         </label>
-        <label>Azienda
+        <label>Azienda<?php echo hqFieldHelp('Azienda o ente di appartenenza (opzionale).'); ?>
             <input name="company" maxlength="160" autocomplete="organization" value="<?php echo e((string) ($preset['company'] ?? '')); ?>" <?php echo $lockName ? 'readonly' : ''; ?>>
         </label>
         <?php if (!$lockName): ?>
-            <label>Email
+            <label>Email<?php echo hqFieldHelp('Email dell’ospite, usata per comunicazioni e inviti.'); ?>
                 <input name="visitor_email" type="email" maxlength="190" autocomplete="email" value="<?php echo e((string) ($preset['visitor_email'] ?? '')); ?>">
             </label>
-            <label>Telefono
+            <label>Telefono<?php echo hqFieldHelp('Telefono di contatto dell’ospite.'); ?>
                 <input name="visitor_phone" type="tel" maxlength="60" autocomplete="tel" value="<?php echo e((string) ($preset['visitor_phone'] ?? '')); ?>">
             </label>
         <?php else: ?>
@@ -94,17 +94,17 @@ function accRenderVisitForm(
             <input type="hidden" name="host_formazione_id" value="<?php echo e((string) ($preset['host_formazione_id'] ?? '')); ?>">
         <?php else: ?>
             <div class="referent">
-                <label>Chi lo riceve
+                <label>Chi lo riceve<?php echo hqFieldHelp('Referente interno che riceve l’ospite. Digita per cercare in anagrafica.'); ?>
                     <input name="host_name" required maxlength="160" autocomplete="off" data-referent-search data-gate="<?php echo e($gateToken); ?>" data-url="<?php echo e(accAppUrl('api/referents.php')); ?>" value="<?php echo e((string) ($preset['host_name'] ?? '')); ?>">
                 </label>
                 <div class="suggests" data-referent-list hidden></div>
                 <input type="hidden" name="host_user_id" value="<?php echo e((string) ($preset['host_user_id'] ?? '')); ?>">
                 <input type="hidden" name="host_formazione_id" value="<?php echo e((string) ($preset['host_formazione_id'] ?? '')); ?>">
                 <div class="grid-2">
-                    <label>Email referente
+                    <label>Email referente<?php echo hqFieldHelp('Email del referente (per notifiche di ingresso).'); ?>
                         <input name="host_email" type="email" maxlength="190" value="<?php echo e((string) ($preset['host_email'] ?? '')); ?>">
                     </label>
-                    <label>Telefono referente
+                    <label>Telefono referente<?php echo hqFieldHelp('Telefono del referente interno.'); ?>
                         <input name="host_phone" type="tel" maxlength="60" value="<?php echo e((string) ($preset['host_phone'] ?? '')); ?>">
                     </label>
                 </div>
@@ -121,7 +121,7 @@ function accRenderVisitForm(
         </div>
         <div class="when-office">
             <?php if ($hasOfficePlaces): ?>
-                <label>Sala o ufficio
+                <label>Sala o ufficio<?php echo hqFieldHelp('Dove si troverà l’ospite (ufficio o sala riunioni).'); ?>
                     <select name="place_ref">
                         <option value="">Scegli</option>
                         <?php if ($offices): ?>
@@ -143,7 +143,7 @@ function accRenderVisitForm(
                     </select>
                 </label>
             <?php else: ?>
-                <label>Sala o ufficio
+                <label>Sala o ufficio<?php echo hqFieldHelp('Indica liberamente dove si troverà l’ospite (nessun ufficio ancora in elenco).'); ?>
                     <input name="place_office" maxlength="191" required value="<?php echo e((string) ($preset['place_label'] ?? '')); ?>">
                 </label>
                 <p class="hint">Nessun ufficio configurato. Un amministratore li aggiunge in Uffici.</p>
@@ -151,7 +151,7 @@ function accRenderVisitForm(
         </div>
         <div class="when-warehouse">
             <?php if ($zones): ?>
-                <label>Zona di magazzino
+                <label>Zona di magazzino<?php echo hqFieldHelp('Zona del magazzino in cui si trova l’ospite.'); ?>
                     <select name="zone_id">
                         <option value="">Scegli</option>
                         <?php foreach ($zones as $zone): ?>
@@ -166,7 +166,7 @@ function accRenderVisitForm(
     </fieldset>
 
     <?php if (!$lockHost): ?>
-    <label>Uscita prevista
+    <label>Uscita prevista<?php echo hqFieldHelp('Orario previsto di uscita (facoltativo, utile per la reception).'); ?>
         <input name="expected_until" type="time">
     </label>
     <?php endif; ?>

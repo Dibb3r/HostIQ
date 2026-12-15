@@ -214,6 +214,7 @@ function accLayoutEnd(): void
         </div>
     </div>
 <script src="<?php echo e(accAppUrl('js/hq-dialog.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/hq-dialog.js')); ?>" defer></script>
+<script src="<?php echo e(accAppUrl('js/hq-help.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/hq-help.js')); ?>" defer></script>
 <script src="<?php echo e(accAppUrl('js/hq-color.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/hq-color.js')); ?>" defer></script>
 </body>
 </html>
@@ -314,6 +315,7 @@ function accKioskEnd(array $gate, bool $showEmergency = true): void
 <?php endif; ?>
 <script src="<?php echo e(accAppUrl('js/kiosk-media.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/kiosk-media.js')); ?>"></script>
 <script src="<?php echo e(accAppUrl('js/kiosk-nav.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/kiosk-nav.js')); ?>"></script>
+<script src="<?php echo e(accAppUrl('js/hq-help.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/hq-help.js')); ?>" defer></script>
 <script>
 if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register(<?php echo json_encode(accAppUrl('kiosk/sw.js')); ?>).catch(function () { /* ignore */ });

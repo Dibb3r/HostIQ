@@ -94,16 +94,16 @@ accLayoutStart('Sedi', 'admin/branches.php');
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
                 <div class="hq-form-grid">
-                    <label>Nome
+                    <label>Nome<?php echo hqFieldHelp('Nome della sede o dello stabilimento.'); ?>
                         <input name="name" required maxlength="160" value="<?php echo e((string) ($edit['name'] ?? '')); ?>" placeholder="Es. Sede Milano">
                     </label>
-                    <label>Codice
+                    <label>Codice<?php echo hqFieldHelp('Sigla breve opzionale (es. MI) per elenchi e report.'); ?>
                         <input name="code" maxlength="32" value="<?php echo e((string) ($edit['code'] ?? '')); ?>" placeholder="Opzionale, es. MI">
                     </label>
-                    <label>Indirizzo
+                    <label>Indirizzo<?php echo hqFieldHelp('Indirizzo completo della sede (opzionale).'); ?>
                         <input name="address" maxlength="255" value="<?php echo e((string) ($edit['address'] ?? '')); ?>" placeholder="Opzionale">
                     </label>
-                    <label>Stato
+                    <label>Stato<?php echo hqFieldHelp('Se non attiva, la sede non è usabile per nuovi ingressi o operazioni.'); ?>
                         <select name="status">
                             <option value="active" <?php echo (($edit['status'] ?? 'active') === 'active') ? 'selected' : ''; ?>>Attiva</option>
                             <option value="inactive" <?php echo (($edit['status'] ?? '') === 'inactive') ? 'selected' : ''; ?>>Non attiva</option>
@@ -112,7 +112,7 @@ accLayoutStart('Sedi', 'admin/branches.php');
                 </div>
                 <label class="choice">
                     <input type="checkbox" name="is_hq" value="1" <?php echo !empty($edit['is_hq']) ? 'checked' : ''; ?>>
-                    <span>Sede principale (HQ)</span>
+                    <span>Sede principale (HQ)<?php echo hqFieldHelp('Indica la sede principale dell’azienda. Di solito ne esiste una sola.'); ?></span>
                 </label>
                 <div class="btn-row">
                     <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva modifiche' : 'Crea sede'; ?></button>

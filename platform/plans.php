@@ -13,10 +13,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
     $result = hqBillingPlanSave($pdo, $in, $id);
     if (!empty($result['ok'])) {
         accFlash($id > 0 ? 'Piano aggiornato.' : 'Piano creato.');
-        accRedirect('platform/plans.php?edit=' . (int) $result['id']);
+        accRedirect('platform/plans.php');
     }
     accFlash((string) ($result['error'] ?? 'Salvataggio non riuscito.'), 'err');
-    accRedirect('platform/plans.php' . ($id > 0 ? '?edit=' . $id : ''));
+    accRedirect('platform/plans.php' . ($id > 0 ? '?edit=' . $id : '?new=1'));
 }
 
 $plans = hqBillingPlans($pdo, false);
@@ -89,48 +89,48 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="id" value="<?php echo (int) ($edit['id'] ?? 0); ?>">
                 <div class="hq-form-grid">
-                    <label>Codice
+                    <label>Codice<?php echo hqFieldHelp('Identificativo tecnico univoco del piano (es. base, pro). Non usare spazi.'); ?>
                         <input name="code" required maxlength="32" spellcheck="false"
                                value="<?php echo e((string) ($edit['code'] ?? ($edit ? '' : 'base'))); ?>"
                                placeholder="base">
                     </label>
-                    <label>Nome
+                    <label>Nome<?php echo hqFieldHelp('Nome visualizzato nel listino e nelle schermate commerciali.'); ?>
                         <input name="name" required maxlength="120"
                                value="<?php echo e((string) ($edit['name'] ?? ($edit ? '' : 'Piano base'))); ?>">
                     </label>
-                    <label>Utenti inclusi (base)
+                    <label>Utenti inclusi (base)<?php echo hqFieldHelp('Numero di utenti fatturabili inclusi nel canone base del piano.'); ?>
                         <input name="included_users" type="number" min="1" max="100000"
                                value="<?php echo e((string) ($edit['included_users'] ?? 100)); ?>">
                     </label>
-                    <label>Prezzo utente / mese (EUR)
+                    <label>Prezzo utente / mese (EUR)<?php echo hqFieldHelp('Canone mensile per ogni utente fatturabile (in euro).'); ?>
                         <input name="user_month_eur" required inputmode="decimal"
                                value="<?php echo e(number_format(((int) ($edit['user_month_cents'] ?? 50)) / 100, 2, ',', '')); ?>"
                                placeholder="0,50">
                     </label>
-                    <label>Costo antenna RFID (EUR)
+                    <label>Costo antenna RFID (EUR)<?php echo hqFieldHelp('Costo unitario di un’antenna RFID in fase di avvio / fornitura.'); ?>
                         <input name="antenna_eur" required inputmode="decimal"
                                value="<?php echo e(number_format(((int) ($edit['antenna_cents'] ?? 0)) / 100, 2, ',', '')); ?>"
                                placeholder="0,00">
                     </label>
-                    <label>Costo badge (EUR)
+                    <label>Costo badge (EUR)<?php echo hqFieldHelp('Costo unitario di un badge RFID.'); ?>
                         <input name="badge_eur" required inputmode="decimal"
                                value="<?php echo e(number_format(((int) ($edit['badge_cents'] ?? 0)) / 100, 2, ',', '')); ?>"
                                placeholder="0,00">
                     </label>
-                    <label>Extra badge oltre dipendenti
+                    <label>Extra badge oltre dipendenti<?php echo hqFieldHelp('Badge minimi = dipendenti + questo valore. Utile per scorte e visitatori.'); ?>
                         <input name="badge_extra_min" type="number" min="0" max="10000"
                                value="<?php echo e((string) ($edit['badge_extra_min'] ?? 20)); ?>">
                         <span class="hint">Minimo badge = dipendenti + questo valore (default 20).</span>
                     </label>
-                    <label>Ordine
+                    <label>Ordine<?php echo hqFieldHelp('Posizione nel listino: numeri più bassi compaiono prima. Es. 10, 20, 30.'); ?>
                         <input name="sort_order" type="number" value="<?php echo e((string) ($edit['sort_order'] ?? 10)); ?>">
                     </label>
                 </div>
                 <label class="choice">
                     <input type="checkbox" name="active" value="1" <?php echo (($edit['active'] ?? 1) ? 'checked' : ''); ?>>
-                    <span>Piano attivo nel listino</span>
+                    <span>Piano attivo nel listino<?php echo hqFieldHelp('Se disattivo, il piano non è selezionabile per nuovi clienti.'); ?></span>
                 </label>
-                <label>Note
+                <label>Note<?php echo hqFieldHelp('Note interne sul piano (visibili agli operatori, non ai clienti finali).'); ?>
                     <textarea name="notes" rows="2" maxlength="500"><?php echo e((string) ($edit['notes'] ?? '')); ?></textarea>
                 </label>
                 <div class="btn-row">

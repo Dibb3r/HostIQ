@@ -50,13 +50,13 @@ $playlist = accKioskStageBegin($pdo, 'Invito');
                 <p class="stage-meta">Referente: <strong><?php echo e((string) $visit['host_name']); ?></strong></p>
                 <p class="stage-meta">Sala: <strong><?php echo e((string) $visit['place_label']); ?></strong></p>
                 <p class="stage-meta">Quando: <?php echo e(accFormatWhen((string) $visit['expected_from'])); ?></p>
-                <label>Nome e cognome
+                <label>Nome e cognome<?php echo hqFieldHelp('Conferma o completa il tuo nome e cognome.'); ?>
                     <input name="visitor_name" required maxlength="160" value="<?php echo e($nameValue); ?>" placeholder="Nome e cognome" autocomplete="name">
                 </label>
-                <label>Azienda
+                <label>Azienda<?php echo hqFieldHelp('Azienda o ente di appartenenza (opzionale).'); ?>
                     <input name="company" maxlength="160" value="<?php echo e((string) $visit['company']); ?>">
                 </label>
-                <label>Telefono
+                <label>Telefono<?php echo hqFieldHelp('Telefono di contatto per la reception.'); ?>
                     <input name="visitor_phone" type="tel" maxlength="60" value="<?php echo e((string) $visit['visitor_phone']); ?>">
                 </label>
                 <?php
