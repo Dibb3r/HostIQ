@@ -423,6 +423,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
 </div>
 <?php endforeach; ?>
 
+<?php if ($company && $plan): ?>
 <div class="hq-glass-overlay" id="billing-form" hidden data-hq-dialog<?php echo $openBillingForm ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="billing-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
