@@ -12,7 +12,7 @@ function hqFieldHelp(string $text): string
     if ($text === '') {
         return '';
     }
-    return '<button type="button" class="hq-help" data-hq-help="' . e($text) . '"'
+    return '<button type="button" class="hq-help" tabindex="-1" data-hq-help="' . e($text) . '"'
         . ' aria-label="' . e($text) . '" title="' . e($text) . '">'
         . '<span aria-hidden="true">?</span>'
         . '</button>';

@@ -132,8 +132,8 @@ function hqCompanyUserCount(PDO $pdo, int $companyId): int
 /**
  * Email credenziali (welcome / reset) stile PrascoSD.
  *
- * Per il primo utente di un tenant senza posta configurata, usa Posta Core-One (scope 0)
- * se pronta — così il responsabile può entrare e collegare la mail del cliente.
+ * Per il primo utente di un tenant senza posta configurata (creazione o reinvio),
+ * usa Posta Core-One (scope 0) se pronta. Gli altri utenti richiedono la posta del cliente.
  *
  * @return array{ok:bool,skipped?:bool,reason?:string,error?:string,via_platform_bootstrap?:bool}
  */
@@ -184,44 +184,53 @@ function hqNotifyNewAccountCredentials(
         )
         : '<p>' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</p>';
 
-    $mailScope = $companyId;
+    // Scope invio:
+    // 1) posta del tenant se pronta
+    // 2) altrimenti, SOLO se è il primo utente dell’azienda → Posta Core-One (0)
+    // 3) account senza company (platform) → Posta Core-One (0)
     $viaPlatformBootstrap = false;
-    if ($kind === 'welcome' && $companyId !== null && $companyId > 0 && function_exists('hqMailIsReady')) {
-        $tenantReady = hqMailIsReady($pdo, $companyId);
-        if (!$tenantReady) {
-            $userCount = hqCompanyUserCount($pdo, $companyId);
-            $platformReady = hqMailIsReady($pdo, 0);
-            if ($userCount <= 1 && $platformReady) {
-                // Solo il primo utente del tenant: bootstrap via support@ Core-One.
-                $mailScope = 0;
-                $viaPlatformBootstrap = true;
-            }
-        }
-    }
+    $mailScope = null;
+    $tenantId = ($companyId !== null && $companyId > 0) ? $companyId : 0;
 
-    if (function_exists('hqMailSend') && $mailScope !== null) {
-        if ($mailScope === 0 || (function_exists('hqMailIsReady') && hqMailIsReady($pdo, $mailScope))) {
-            $result = hqMailSend(
-                $pdo,
-                $toEmail,
-                $subject,
-                $text,
-                $html,
-                [],
-                'credentials_' . $kind,
-                $mailScope
-            );
-            if ($viaPlatformBootstrap && !empty($result['ok'])) {
-                $result['via_platform_bootstrap'] = true;
-            }
-            return $result;
-        }
-        if ($companyId !== null && $companyId > 0 && !$viaPlatformBootstrap) {
-            $hint = function_exists('hqMailNotReadyMessage')
-                ? hqMailNotReadyMessage($pdo, $companyId)
-                : 'Posta del cliente non configurata.';
+    if ($tenantId > 0 && function_exists('hqMailIsReady') && hqMailIsReady($pdo, $tenantId)) {
+        $mailScope = $tenantId;
+    } elseif ($tenantId > 0) {
+        $userCount = hqCompanyUserCount($pdo, $tenantId);
+        $isFirstCompanyUser = $userCount <= 1;
+        if ($isFirstCompanyUser && function_exists('hqMailIsReady') && hqMailIsReady($pdo, 0)) {
+            $mailScope = 0;
+            $viaPlatformBootstrap = true;
+        } else {
+            $hint = $isFirstCompanyUser
+                ? 'Posta Core-One non pronta: verifica Platform → Posta Core-One.'
+                : (function_exists('hqMailNotReadyMessage')
+                    ? hqMailNotReadyMessage($pdo, $tenantId)
+                    : 'Posta del cliente non configurata.');
             return ['ok' => false, 'error' => $hint];
         }
+    } else {
+        // Utente platform / senza tenant: sempre Core-One.
+        $mailScope = 0;
+    }
+
+    if (function_exists('hqMailSend')) {
+        if ($mailScope === 0 && function_exists('hqMailIsReady') && !hqMailIsReady($pdo, 0)) {
+            return ['ok' => false, 'error' => 'Posta non configurata: apri Platform → Posta Core-One.'];
+        }
+        $result = hqMailSend(
+            $pdo,
+            $toEmail,
+            $subject,
+            $text,
+            $html,
+            [],
+            'credentials_' . $kind,
+            $mailScope
+        );
+        if ($viaPlatformBootstrap && !empty($result['ok'])) {
+            $result['via_platform_bootstrap'] = true;
+        }
+        return $result;
     }
 
     if (function_exists('accSendMailRich')) {

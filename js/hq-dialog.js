@@ -2,7 +2,7 @@
   'use strict';
 
   var FOCUSABLE =
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    'a[href], button:not([disabled]):not(.hq-help), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   var mqNarrow = window.matchMedia('(max-width: 720px)');
   var active = null;
   var lastTrigger = null;
