@@ -228,7 +228,22 @@ function hqMailSend(
         }
     }
     if (function_exists('hqMailLogWrite')) {
-        hqMailLogWrite($pdo, $to, $subject, $result, $provider, $context !== '' ? $context : 'hqMailSend');
+        $logCompanyId = $companyId;
+        if ($logCompanyId === null && function_exists('hqMailScopeCompanyId')) {
+            $logCompanyId = hqMailScopeCompanyId(null);
+            $logCompanyId = $logCompanyId > 0 ? $logCompanyId : null;
+        } elseif ($logCompanyId !== null && $logCompanyId <= 0) {
+            $logCompanyId = null; // Posta Core-One (scope 0): niente tenant sul log
+        }
+        hqMailLogWrite(
+            $pdo,
+            $to,
+            $subject,
+            $result,
+            $provider,
+            $context !== '' ? $context : 'hqMailSend',
+            $logCompanyId
+        );
     }
     return $result;
 }

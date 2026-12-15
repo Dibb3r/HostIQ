@@ -59,7 +59,7 @@ accLayoutStart('Log email', 'platform/email_logs.php');
     ]);
     ?>
     <?php if (!$logs): ?>
-        <p class="note">Nessun invio registrato. Dopo «Invia prova» da Posta Core-One comparirà qui.</p>
+        <p class="note">Nessun invio registrato. Comparirà dopo «Invia prova» (Platform → Posta Core-One oppure Autenticazione aziendale del tenant).</p>
     <?php else: ?>
         <div class="hq-table-wrap">
             <table class="hq-table">

@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         accRedirect('admin/auth_mail.php?tab=' . rawurlencode($provider));
     }
 
-    $arm = in_array($action, ['test', 'activate'], true);
+    $arm = in_array($action, ['test', 'activate', 'send_test'], true);
 
     if ($provider === 'microsoft') {
         hqO365Save($pdo, [
@@ -54,6 +54,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 hqMailActivateProvider($pdo, 'microsoft');
                 accFlash('Microsoft 365 attivato come provider posta.');
             }
+        } elseif ($action === 'send_test') {
+            // gestito sotto, dopo save provider
         } else {
             accFlash('Configurazione Microsoft 365 salvata.');
         }
@@ -81,6 +83,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 hqMailActivateProvider($pdo, 'google');
                 accFlash('Google Workspace attivato come provider posta.');
             }
+        } elseif ($action === 'send_test') {
+            // gestito sotto
         } else {
             accFlash('Configurazione Google Workspace salvata.');
         }
@@ -99,7 +103,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             $test = hqSmtpMailTestConnection($pdo);
             if ($test['ok']) {
                 hqMailActivateProvider($pdo, 'smtp');
-                accFlash('Connessione SMTP OK: ' . ($test['display_name'] ?? 'server verificato') . '.');
+                accFlash('Connessione SMTP OK: ' . ($test['display_name'] ?? 'server verificato') . '. (Non invia mail: usa «Invia prova».)');
             } else {
                 accFlash((string) ($test['error'] ?? 'Test fallito'), 'err');
             }
@@ -111,9 +115,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 hqMailActivateProvider($pdo, 'smtp');
                 accFlash('SMTP attivato come provider posta.');
             }
+        } elseif ($action === 'send_test') {
+            // gestito sotto
         } else {
             accFlash('Configurazione SMTP salvata.');
         }
+    }
+
+    if ($action === 'send_test') {
+        hqMailActivateProvider($pdo, $provider);
+        $me = accUser();
+        $to = strtolower(trim((string) ($me['email'] ?? '')));
+        if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+            accFlash('Il tuo utente non ha un’email valida: non posso inviarti la prova.', 'err');
+            accRedirect('admin/auth_mail.php?tab=' . rawurlencode($provider));
+        }
+        if (!hqMailIsReady($pdo)) {
+            accFlash(hqMailNotReadyMessage($pdo), 'err');
+            accRedirect('admin/auth_mail.php?tab=' . rawurlencode($provider));
+        }
+        $product = accProductName();
+        $when = date('d/m/Y H:i');
+        $company = function_exists('accWorkingCompany') ? accWorkingCompany($pdo) : null;
+        $cname = is_array($company) ? (string) ($company['name'] ?? 'azienda') : 'azienda';
+        $subject = $product . ' · prova posta «' . $cname . '»';
+        $text = "Questa è una mail di prova inviata il {$when} dal provider {$provider} dell’azienda «{$cname}».\n"
+            . "Se la ricevi, la posta del tenant è operativa.\n";
+        $html = '<p>Questa è una mail di prova inviata il <strong>' . e($when) . '</strong>.</p>'
+            . '<p>Provider: <strong>' . e($provider) . '</strong> · Azienda: <strong>' . e($cname) . '</strong>.</p>'
+            . '<p>Se la ricevi (anche in spam), la posta del cliente è operativa.</p>';
+        $res = hqMailSend($pdo, $to, $subject, $text, $html, [], 'tenant_mail_test');
+        if (!empty($res['ok'])) {
+            accFlash('Mail di prova inviata a ' . $to . '. Controlla anche spam. Comparirà in Platform → Log email.');
+        } else {
+            accFlash((string) ($res['error'] ?? 'Invio prova non riuscito'), 'err');
+        }
+        accRedirect('admin/auth_mail.php?tab=' . rawurlencode($provider));
     }
 
     accRedirect('admin/auth_mail.php?tab=' . rawurlencode($provider));
@@ -209,6 +246,7 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
             <button class="btn btn-primary" type="submit" name="action" value="save">Salva</button>
             <button class="btn" type="submit" name="action" value="test">Salva e verifica</button>
             <button class="btn" type="submit" name="action" value="activate">Attiva questo provider</button>
+            <button class="btn" type="submit" name="action" value="send_test">Invia prova a me</button>
         </div>
     </form>
 </section>
@@ -245,6 +283,7 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
             <button class="btn btn-primary" type="submit" name="action" value="save">Salva</button>
             <button class="btn" type="submit" name="action" value="test">Salva e verifica</button>
             <button class="btn" type="submit" name="action" value="activate">Attiva questo provider</button>
+            <button class="btn" type="submit" name="action" value="send_test">Invia prova a me</button>
         </div>
     </form>
 </section>
@@ -253,7 +292,7 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
     <header class="hq-panel-head">
         <div>
             <h2>SMTP generico</h2>
-            <p>Per hosting, relay o app password (es. smtp.gmail.com / smtp.office365.com). Solo invio mail — niente sync calendari sale.</p>
+            <p>Per hosting, relay o app password (es. smtp.gmail.com / smtp.office365.com). Solo invio mail — niente sync calendari sale. «Verifica» controlla solo login; «Invia prova» spedisce davvero una mail.</p>
         </div>
     </header>
     <form class="stack o365-form" method="post" autocomplete="off">
@@ -282,17 +321,28 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
                     <span class="hq-muted">Salvata: <?php echo e(hqSmtpMaskPassword($smtp['password'])); ?></span>
                 <?php endif; ?>
             </label>
-            <label>Casella mittente<?php echo hqFieldHelp('Indirizzo From usato nelle email in uscita.'); ?>
+            <label>Casella mittente<?php echo hqFieldHelp('Indirizzo From usato nelle email in uscita. Su Aruba di solito deve coincidere con lo username (o un alias autorizzato).'); ?>
                 <input name="mail_from" type="email" required maxlength="190" value="<?php echo e($smtp['mail_from']); ?>" placeholder="noreply@azienda.it">
             </label>
             <label>Nome mittente<?php echo hqFieldHelp('Nome visualizzato accanto all’indirizzo From.'); ?>
                 <input name="mail_from_name" maxlength="120" value="<?php echo e($smtp['mail_from_name']); ?>" placeholder="<?php echo e($product); ?>">
             </label>
         </div>
+        <?php
+        $smtpUser = strtolower(trim((string) ($smtp['username'] ?? '')));
+        $smtpFrom = strtolower(trim((string) ($smtp['mail_from'] ?? '')));
+        if ($smtpUser !== '' && $smtpFrom !== '' && $smtpUser !== $smtpFrom):
+            ?>
+            <p class="banner is-err" role="status">
+                Username (<strong><?php echo e($smtpUser); ?></strong>) e casella mittente (<strong><?php echo e($smtpFrom); ?></strong>) sono diversi.
+                Su Aruba l’invio spesso fallisce o viene scartato: allinea il mittente allo username (o usa un alias autorizzato).
+            </p>
+        <?php endif; ?>
         <div class="btn-row">
             <button class="btn btn-primary" type="submit" name="action" value="save">Salva</button>
             <button class="btn" type="submit" name="action" value="test">Salva e verifica</button>
             <button class="btn" type="submit" name="action" value="activate">Attiva questo provider</button>
+            <button class="btn" type="submit" name="action" value="send_test">Invia prova a me</button>
         </div>
     </form>
 </section>

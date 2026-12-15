@@ -23,8 +23,15 @@ function accFormatWhen(?string $dt): string
     if (!$dt) {
         return '—';
     }
-    $ts = strtotime($dt);
-    return $ts ? date('d/m/Y H:i', $ts) : '—';
+    try {
+        $tz = function_exists('accTimezone') ? accTimezone() : new DateTimeZone('Europe/Rome');
+        // Datetime “naive” dal DB = già nel fuso app (dopo SET time_zone / accNow).
+        $when = new DateTimeImmutable(trim($dt), $tz);
+        return $when->format('d/m/Y H:i');
+    } catch (Throwable $e) {
+        $ts = strtotime($dt);
+        return $ts ? date('d/m/Y H:i', $ts) : '—';
+    }
 }
 
 function accFormatTime(?string $dt): string
@@ -32,8 +39,14 @@ function accFormatTime(?string $dt): string
     if (!$dt) {
         return '—';
     }
-    $ts = strtotime($dt);
-    return $ts ? date('H:i', $ts) : '—';
+    try {
+        $tz = function_exists('accTimezone') ? accTimezone() : new DateTimeZone('Europe/Rome');
+        $when = new DateTimeImmutable(trim($dt), $tz);
+        return $when->format('H:i');
+    } catch (Throwable $e) {
+        $ts = strtotime($dt);
+        return $ts ? date('H:i', $ts) : '—';
+    }
 }
 
 function accCategoryLabel(string $category): string

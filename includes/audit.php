@@ -40,10 +40,11 @@ function accAudit(
         if ($metaJson === false) {
             $metaJson = null;
         }
+        $when = function_exists('accNow') ? accNow() : date('Y-m-d H:i:s');
         $pdo->prepare(
             'INSERT INTO audit_log
-                (actor_user_id, actor_name, action, entity, entity_id, company_id, ip_address, meta_json)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+                (actor_user_id, actor_name, action, entity, entity_id, company_id, ip_address, meta_json, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([
             $actorId > 0 ? $actorId : null,
             mb_substr($actorName, 0, 160),
@@ -53,6 +54,7 @@ function accAudit(
             $companyId > 0 ? $companyId : null,
             mb_substr($ip, 0, 64),
             $metaJson,
+            $when,
         ]);
     } catch (Throwable $e) {
         // ignore

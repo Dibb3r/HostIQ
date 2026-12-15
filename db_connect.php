@@ -47,6 +47,14 @@ try {
         accCfg('DB_PASS', accCfg('DB_PASSWORD', '')),
         accPdoOptions()
     );
+    // Allinea CURRENT_TIMESTAMP / NOW() MySQL al fuso app (es. Europe/Rome),
+    // altrimenti i log restano 1h indietro rispetto a accNow() (container spesso in UTC).
+    try {
+        $offset = (new DateTimeImmutable('now', accTimezone()))->format('P');
+        $pdo->exec('SET time_zone = ' . $pdo->quote($offset));
+    } catch (Throwable $e) {
+        // ignore
+    }
     migrateAccoglienzaSchema($pdo);
     if (function_exists('hqPartnersEnsureSchema')) {
         try {

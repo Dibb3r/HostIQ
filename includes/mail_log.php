@@ -55,9 +55,10 @@ function hqMailLogWrite(
         if ($provider === '' && function_exists('hqMailProvider')) {
             $provider = hqMailProvider($pdo);
         }
+        $when = function_exists('accNow') ? accNow() : date('Y-m-d H:i:s');
         $pdo->prepare(
-            'INSERT INTO email_logs (to_email, subject, status, provider, context, company_id, response_body)
-             VALUES (?, ?, ?, ?, ?, ?, ?)'
+            'INSERT INTO email_logs (to_email, subject, status, provider, context, company_id, response_body, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([
             mb_substr(strtolower(trim($to)), 0, 190),
             mb_substr($subject, 0, 255),
@@ -66,6 +67,7 @@ function hqMailLogWrite(
             mb_substr($context, 0, 64),
             $companyId,
             mb_substr($body, 0, 2000),
+            $when,
         ]);
     } catch (Throwable $e) {
         // ignore
