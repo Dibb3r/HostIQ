@@ -13,9 +13,22 @@ function accBrandDir(): string
 {
     $dir = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'brand';
     if (!is_dir($dir)) {
-        @mkdir($dir, 0755, true);
+        if (!@mkdir($dir, 0755, true) && !is_dir($dir)) {
+            return $dir; // chiamante verifica is_dir / is_writable
+        }
+    }
+    $deny = $dir . DIRECTORY_SEPARATOR . '.htaccess';
+    if (is_dir($dir) && !is_file($deny)) {
+        @file_put_contents($deny, "Require all denied\n");
     }
     return $dir;
+}
+
+/** True se uploads/brand esiste ed è scrivibile (crea la cartella se manca). */
+function accBrandDirReady(): bool
+{
+    $dir = accBrandDir();
+    return is_dir($dir) && is_writable($dir);
 }
 
 function accProductLogoPath(): string
@@ -167,9 +180,12 @@ function accUploadCompanyLogo(PDO $pdo, array $file, ?int $companyId = null): ar
         $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
     }
     $prev = accCompanyLogoStoredName($pdo, $cid > 0 ? $cid : null);
+    if (!accBrandDirReady()) {
+        return ['ok' => false, 'error' => 'Cartella logo non disponibile (uploads/brand). Verificare permessi volume Docker.'];
+    }
     $stored = bin2hex(random_bytes(16)) . '.' . $map[$mime];
     $dest = accBrandDir() . DIRECTORY_SEPARATOR . $stored;
-    if (!move_uploaded_file($tmp, $dest)) {
+    if (!@move_uploaded_file($tmp, $dest) || !is_file($dest)) {
         return ['ok' => false, 'error' => 'Salvataggio logo non riuscito.'];
     }
     if ($cid > 0) {
