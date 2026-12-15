@@ -70,9 +70,10 @@ Tutti **bozze** fino a revisione avvocato.
 
 1. Core-One ti fattura canone utenti + hardware a listino/canale.  
 2. Tu definisci il prezzo verso il cliente (fuori HostIQ o con tuoi documenti).  
-3. I **preventivi hardware** dal tenant vanno a Core-One (`requested` → preventivo → pagato); lo stock del cliente si aggiorna al pagamento.
+3. I **preventivi hardware** dal tenant notificano **Core-One e te** (email fatturazione/privacy partner) a ogni cambio stato: richiesta → preventivo emesso → pagato / annullato. Lo stock del cliente si aggiorna al pagamento.
 
 Non esiste (ancora) un listino partner separato self-service: i prezzi li governa Core-One in Platform.
+L’offerta PDF da far firmare al cliente arriverà in un passo successivo.
 
 ---
 

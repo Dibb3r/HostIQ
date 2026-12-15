@@ -529,9 +529,172 @@ function hqBillingOrderById(PDO $pdo, int $orderId): ?array
 }
 
 /**
+ * Destinatari commerciali di un preventivo/ordine.
+ * - sempre Core-One (Posta Core-One)
+ * - se cliente indiretto: anche partner (invoice_email → privacy_email)
+ *
+ * @return list<array{email:string,name:string,role:string}>
+ */
+function hqBillingQuoteNotifyRecipients(PDO $pdo, array $company): array
+{
+    $out = [];
+    $seen = [];
+
+    $add = static function (string $email, string $name, string $role) use (&$out, &$seen): void {
+        $email = strtolower(trim($email));
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || isset($seen[$email])) {
+            return;
+        }
+        $seen[$email] = true;
+        $out[] = [
+            'email' => $email,
+            'name' => $name !== '' ? $name : $email,
+            'role' => $role,
+        ];
+    };
+
+    if (function_exists('hqPlatformNotifyEmail')) {
+        $add(hqPlatformNotifyEmail($pdo), function_exists('hqPlatformNotifyName') ? hqPlatformNotifyName($pdo) : 'Core-One', 'platform');
+    }
+
+    $partner = function_exists('hqPartnerForCompany') ? hqPartnerForCompany($pdo, $company) : null;
+    if ($partner && (string) ($partner['status'] ?? '') === 'active') {
+        $pMail = trim((string) ($partner['invoice_email'] ?? ''));
+        if ($pMail === '') {
+            $pMail = trim((string) ($partner['privacy_email'] ?? ''));
+        }
+        if ($pMail === '') {
+            $pMail = trim((string) ($partner['pec_email'] ?? ''));
+        }
+        $pName = trim((string) ($partner['firm_name'] ?? 'Partner'));
+        $add($pMail, $pName, 'partner');
+    }
+
+    return $out;
+}
+
+/**
+ * Avvisa Core-One (+ partner se vendita indiretta) al cambio stato preventivo/ordine.
+ *
+ * @return array{ok:bool,sent:int,errors:list<string>,channel:string}
+ */
+function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStatus, string $fromStatus = ''): array
+{
+    $order = hqBillingOrderById($pdo, $orderId);
+    if (!$order) {
+        return ['ok' => false, 'sent' => 0, 'errors' => ['Ordine non trovato.'], 'channel' => 'direct'];
+    }
+    $companyId = (int) ($order['company_id'] ?? 0);
+    $company = $companyId > 0 && function_exists('hqCompanyById') ? hqCompanyById($pdo, $companyId) : null;
+    if (!$company) {
+        return ['ok' => false, 'sent' => 0, 'errors' => ['Azienda non trovata.'], 'channel' => 'direct'];
+    }
+
+    $recipients = hqBillingQuoteNotifyRecipients($pdo, $company);
+    $hasPartner = false;
+    foreach ($recipients as $r) {
+        if (($r['role'] ?? '') === 'partner') {
+            $hasPartner = true;
+            break;
+        }
+    }
+    $channel = $hasPartner ? 'partner' : 'direct';
+    if ($recipients === []) {
+        return [
+            'ok' => false,
+            'sent' => 0,
+            'errors' => ['Nessun destinatario: configura Platform → Posta Core-One'
+                . ($hasPartner ? ' e/o email fatturazione partner.' : '.')],
+            'channel' => $channel,
+        ];
+    }
+
+    $cname = (string) ($company['name'] ?? $order['company_name'] ?? 'Cliente');
+    $statusLabel = hqBillingStatusLabel($toStatus);
+    $fromLabel = $fromStatus !== '' ? hqBillingStatusLabel($fromStatus) : '';
+    $bits = [];
+    if ((int) ($order['users_qty'] ?? 0) > 0) {
+        $bits[] = (int) $order['users_qty'] . ' utenti';
+    }
+    if ((int) ($order['antennas_qty'] ?? 0) > 0) {
+        $bits[] = (int) $order['antennas_qty'] . ' antenne';
+    }
+    if ((int) ($order['badges_qty'] ?? 0) > 0) {
+        $bits[] = (int) $order['badges_qty'] . ' badge';
+    }
+    $detail = $bits ? implode(', ', $bits) : hqBillingOrderLabel((string) ($order['kind'] ?? 'addon'));
+    $total = function_exists('hqBillingFormatEur')
+        ? hqBillingFormatEur((int) ($order['total_cents'] ?? 0))
+        : ((int) ($order['total_cents'] ?? 0) . ' cent');
+    $note = trim((string) ($order['note'] ?? ''));
+    $product = function_exists('accProductName') ? accProductName() : 'HostIQ';
+    $when = function_exists('accNow') ? accNow() : date('Y-m-d H:i:s');
+    $billingUrl = function_exists('accAppUrl') ? accAppUrl('platform/billing.php?company_id=' . $companyId) : '';
+
+    $subject = $product . ' · ' . $statusLabel . ' — ' . $cname;
+    $channelLine = $hasPartner
+        ? 'Canale: vendita indiretta (Core-One + partner).'
+        : 'Canale: vendita diretta Core-One.';
+    $statusLine = $fromLabel !== ''
+        ? "Stato: {$fromLabel} → {$statusLabel}."
+        : "Stato: {$statusLabel}.";
+
+    $text = "{$statusLine}\n{$channelLine}\n\n"
+        . "Cliente: {$cname}\n"
+        . "Dettaglio: {$detail}\n"
+        . "Importo: {$total}\n"
+        . ($note !== '' ? "Nota: {$note}\n" : '')
+        . "Quando: {$when}\n"
+        . ($billingUrl !== '' ? "Platform: {$billingUrl}\n" : '');
+
+    $html = '<p>' . e($statusLine) . '</p>'
+        . '<p>' . e($channelLine) . '</p>'
+        . '<p>Cliente: <strong>' . e($cname) . '</strong></p>'
+        . '<p>Dettaglio: <strong>' . e($detail) . '</strong> · importo ' . e($total) . '</p>'
+        . ($note !== '' ? '<p>Nota: ' . e($note) . '</p>' : '')
+        . '<p class="muted">Aggiornato il ' . e($when) . '.</p>'
+        . ($billingUrl !== ''
+            ? '<p><a href="' . e($billingUrl) . '">Apri Pagamenti e rinnovi</a></p>'
+            : '');
+
+    if (function_exists('accMailBrandedHtml')) {
+        $html = accMailBrandedHtml($statusLabel, $html);
+    }
+
+    $sent = 0;
+    $errors = [];
+    $ctx = 'billing_' . preg_replace('/[^a-z0-9_]+/', '_', strtolower($toStatus));
+
+    foreach ($recipients as $r) {
+        $to = (string) $r['email'];
+        if (function_exists('hqMailSend') && function_exists('hqMailIsReady') && hqMailIsReady($pdo, 0)) {
+            $res = hqMailSend($pdo, $to, $subject, $text, $html, [], $ctx, 0);
+        } elseif (function_exists('hqPlatformNotify') && ($r['role'] ?? '') === 'platform') {
+            $res = hqPlatformNotify($pdo, $subject, $text, $html, $statusLabel);
+        } elseif (function_exists('accSendMailRich')) {
+            $res = accSendMailRich($to, $subject, $text, $html);
+        } else {
+            $res = ['ok' => false, 'error' => 'Nessun canale di invio'];
+        }
+        if (!empty($res['ok'])) {
+            $sent++;
+        } else {
+            $errors[] = $to . ': ' . (string) ($res['error'] ?? 'invio fallito');
+        }
+    }
+
+    return [
+        'ok' => $sent > 0,
+        'sent' => $sent,
+        'errors' => $errors,
+        'channel' => $channel,
+    ];
+}
+
+/**
  * Richiesta preventivo add-on dal company_admin (utenti / antenne / badge).
  *
- * @return array{ok:bool,error?:string,order_id?:int,quote?:array}
+ * @return array{ok:bool,error?:string,order_id?:int,quote?:array,notify?:array}
  */
 function hqBillingRequestHardware(
     PDO $pdo,
@@ -548,7 +711,7 @@ function hqBillingRequestHardware(
         return ['ok' => false, 'error' => 'Indica almeno 1 utente, 1 antenna o 1 badge da aggiungere.'];
     }
 
-    return hqBillingPlaceOrder(
+    $result = hqBillingPlaceOrder(
         $pdo,
         $companyId,
         'addon',
@@ -562,6 +725,10 @@ function hqBillingRequestHardware(
         date('Y-m'),
         $note !== '' ? $note : 'Richiesta preventivo add-on'
     );
+    if (!empty($result['ok']) && !empty($result['order_id'])) {
+        $result['notify'] = hqBillingNotifyOrderStatusChange($pdo, (int) $result['order_id'], 'requested');
+    }
+    return $result;
 }
 
 /**
@@ -589,14 +756,18 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
         return ['ok' => false, 'error' => 'Piano listino assente.'];
     }
 
+    $fromStatus = (string) ($order['status'] ?? '');
     $antennas = array_key_exists('antennas_qty', $in)
         ? max(0, (int) $in['antennas_qty'])
         : (int) $order['antennas_qty'];
     $badges = array_key_exists('badges_qty', $in)
         ? max(0, (int) $in['badges_qty'])
         : (int) $order['badges_qty'];
-    if ($antennas < 1 && $badges < 1) {
-        return ['ok' => false, 'error' => 'Serve almeno 1 antenna o 1 badge.'];
+    $users = array_key_exists('users_qty', $in)
+        ? max(0, (int) $in['users_qty'])
+        : (int) ($order['users_qty'] ?? 0);
+    if ($antennas < 1 && $badges < 1 && $users < 1) {
+        return ['ok' => false, 'error' => 'Serve almeno 1 utente, 1 antenna o 1 badge.'];
     }
 
     $antennaUnit = array_key_exists('antenna_unit_cents', $in)
@@ -605,30 +776,34 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
     $badgeUnit = array_key_exists('badge_unit_cents', $in)
         ? max(0, (int) $in['badge_unit_cents'])
         : (int) $order['badge_unit_cents'];
+    $userUnit = (int) ($order['user_unit_cents'] ?? ($plan['user_month_cents'] ?? 0));
 
     $antAmt = $antennas * $antennaUnit;
     $badAmt = $badges * $badgeUnit;
     $total = $antAmt + $badAmt;
+    $monthlyDelta = $users * $userUnit;
     $note = array_key_exists('note', $in)
         ? mb_substr(trim((string) $in['note']), 0, 255)
         : (string) ($order['note'] ?? '');
 
     $pdo->prepare(
         'UPDATE company_orders SET
-            antennas_qty = ?, badges_qty = ?, users_qty = 0,
+            antennas_qty = ?, badges_qty = ?, users_qty = ?,
             antenna_unit_cents = ?, badge_unit_cents = ?,
             antennas_amount_cents = ?, badges_amount_cents = ?, users_amount_cents = 0,
-            total_cents = ?, monthly_cents = 0,
+            total_cents = ?, monthly_cents = ?,
             status = \'quoted\', note = ?
          WHERE id = ?'
     )->execute([
         $antennas,
         $badges,
+        $users,
         $antennaUnit,
         $badgeUnit,
         $antAmt,
         $badAmt,
         $total,
+        $monthlyDelta,
         $note,
         $orderId,
     ]);
@@ -658,13 +833,18 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
         // soft-fail pagamento
     }
 
+    $notify = hqBillingNotifyOrderStatusChange($pdo, $orderId, 'quoted', $fromStatus);
+
     return [
         'ok' => true,
         'order_id' => $orderId,
+        'notify' => $notify,
         'quote' => [
+            'users' => $users,
             'antennas' => $antennas,
             'badges' => $badges,
             'total_cents' => $total,
+            'monthly_delta_cents' => $monthlyDelta,
             'antenna_unit_cents' => $antennaUnit,
             'badge_unit_cents' => $badgeUnit,
         ],
@@ -690,6 +870,7 @@ function hqBillingMarkOrderPaid(PDO $pdo, int $orderId): array
         return ['ok' => false, 'error' => 'Ordine annullato.'];
     }
 
+    $fromStatus = (string) ($order['status'] ?? '');
     $quote = [
         'users' => (int) $order['users_qty'],
         'antennas' => (int) $order['antennas_qty'],
@@ -704,17 +885,19 @@ function hqBillingMarkOrderPaid(PDO $pdo, int $orderId): array
         $quote,
         (int) ($order['plan_id'] ?? 0)
     );
+    $paidAt = function_exists('accNow') ? accNow() : date('Y-m-d H:i:s');
     $pdo->prepare(
-        'UPDATE company_orders SET status = \'paid\', paid_at = NOW() WHERE id = ?'
-    )->execute([$orderId]);
+        'UPDATE company_orders SET status = \'paid\', paid_at = ? WHERE id = ?'
+    )->execute([$paidAt, $orderId]);
     try {
         $pdo->prepare(
-            'UPDATE company_payments SET status = \'paid\', paid_at = NOW() WHERE order_id = ?'
-        )->execute([$orderId]);
+            'UPDATE company_payments SET status = \'paid\', paid_at = ? WHERE order_id = ?'
+        )->execute([$paidAt, $orderId]);
     } catch (Throwable $e) {
         // ignore
     }
-    return ['ok' => true];
+    $notify = hqBillingNotifyOrderStatusChange($pdo, $orderId, 'paid', $fromStatus);
+    return ['ok' => true, 'notify' => $notify];
 }
 
 /**
@@ -733,6 +916,10 @@ function hqBillingCancelOrder(PDO $pdo, int $orderId, ?int $companyId = null): a
     if ((string) ($order['status'] ?? '') === 'paid') {
         return ['ok' => false, 'error' => 'Un ordine pagato non si annulla da qui.'];
     }
+    $fromStatus = (string) ($order['status'] ?? '');
+    if ($fromStatus === 'canceled') {
+        return ['ok' => true];
+    }
     $pdo->prepare('UPDATE company_orders SET status = \'canceled\' WHERE id = ?')->execute([$orderId]);
     try {
         $pdo->prepare(
@@ -741,7 +928,8 @@ function hqBillingCancelOrder(PDO $pdo, int $orderId, ?int $companyId = null): a
     } catch (Throwable $e) {
         // ignore
     }
-    return ['ok' => true];
+    $notify = hqBillingNotifyOrderStatusChange($pdo, $orderId, 'canceled', $fromStatus);
+    return ['ok' => true, 'notify' => $notify];
 }
 
 /** @return list<array<string,mixed>> */

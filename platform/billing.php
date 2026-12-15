@@ -39,19 +39,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     throw new InvalidArgumentException((string) ($result['error'] ?? 'Preventivo non emesso.'));
                 }
                 $q = $result['quote'] ?? [];
-                accFlash('Preventivo emesso: ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.');
+                $n = $result['notify'] ?? [];
+                $flash = 'Preventivo emesso: ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.';
+                if (($n['channel'] ?? '') === 'partner') {
+                    $flash .= ' Mail a Core-One + partner.';
+                } else {
+                    $flash .= ' Mail a Core-One.';
+                }
+                accFlash($flash);
             } elseif ($action === 'mark_paid') {
                 $result = hqBillingMarkOrderPaid($pdo, $oid);
                 if (empty($result['ok'])) {
                     throw new InvalidArgumentException((string) ($result['error'] ?? 'Pagamento non registrato.'));
                 }
-                accFlash('Ordine segnato come pagato; stock antenne/badge aggiornato.');
+                $n = $result['notify'] ?? [];
+                $flash = 'Ordine segnato come pagato; stock aggiornato.';
+                if (($n['channel'] ?? '') === 'partner') {
+                    $flash .= ' Mail a Core-One + partner.';
+                } else {
+                    $flash .= ' Mail a Core-One.';
+                }
+                accFlash($flash);
             } else {
                 $result = hqBillingCancelOrder($pdo, $oid);
                 if (empty($result['ok'])) {
                     throw new InvalidArgumentException((string) ($result['error'] ?? 'Annullamento non riuscito.'));
                 }
-                accFlash('Richiesta/ordine annullato.');
+                $n = $result['notify'] ?? [];
+                $flash = 'Richiesta/ordine annullato.';
+                if (($n['channel'] ?? '') === 'partner') {
+                    $flash .= ' Mail a Core-One + partner.';
+                } else {
+                    $flash .= ' Mail a Core-One.';
+                }
+                accFlash($flash);
             }
         } else {
             if ($cid <= 0 || !hqCompanyById($pdo, $cid)) {
@@ -168,7 +189,10 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
     <header class="hq-panel-head">
         <div>
             <h2>Richieste preventivo (clienti)</h2>
-            <p>Il company_admin invia da <code>admin/quotes.php</code>. Qui emetti il preventivo, poi segni il pagamento.</p>
+            <p>
+                Il company_admin invia da Preventivi hardware. Qui emetti il preventivo, poi segni il pagamento.
+                A ogni cambio stato: mail a Core-One; se il tenant ha partner, anche al partner.
+            </p>
         </div>
     </header>
     <div class="hq-table-wrap">
@@ -195,6 +219,9 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                     <td class="hq-muted">
                         <?php
                         $bits = [];
+                        if ((int) ($req['users_qty'] ?? 0) > 0) {
+                            $bits[] = (int) $req['users_qty'] . ' ut.';
+                        }
                         if ((int) $req['antennas_qty'] > 0) {
                             $bits[] = (int) $req['antennas_qty'] . ' ant.';
                         }

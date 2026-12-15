@@ -42,36 +42,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 throw new InvalidArgumentException((string) ($result['error'] ?? 'Richiesta non inviata.'));
             }
             $q = $result['quote'] ?? [];
-            if (function_exists('hqPlatformNotify')) {
-                $cname = (string) ($company['name'] ?? 'Tenant');
-                $bits = [];
-                if ($users > 0) {
-                    $bits[] = $users . ' utenti';
-                }
-                if ($antennas > 0) {
-                    $bits[] = $antennas . ' antenne';
-                }
-                if ($badges > 0) {
-                    $bits[] = $badges . ' badge';
-                }
-                $detail = $bits ? implode(', ', $bits) : 'add-on';
-                $stima = hqBillingFormatEur((int) ($q['total_cents'] ?? 0));
-                hqPlatformNotify(
-                    $pdo,
-                    'HostIQ · richiesta preventivo — ' . $cname,
-                    "Il cliente {$cname} ha richiesto un preventivo ({$detail}).\nStima listino one-shot: {$stima}.\nNota: {$note}\nApri Platform → Pagamenti e rinnovi.",
-                    '<p>Il cliente <strong>' . e($cname) . '</strong> ha richiesto un preventivo.</p>'
-                    . '<p><strong>' . e($detail) . '</strong> · stima hardware ' . e($stima) . '</p>'
-                    . ($note !== '' ? '<p>Nota: ' . e($note) . '</p>' : '')
-                    . '<p>Apri <em>Platform → Pagamenti e rinnovi</em> per emettere il preventivo.</p>',
-                    'Richiesta preventivo add-on'
-                );
+            $notify = $result['notify'] ?? [];
+            $channel = (string) ($notify['channel'] ?? 'direct');
+            $flash = 'Richiesta inviata. Stima hardware '
+                . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.';
+            if ($channel === 'partner') {
+                $flash .= ' Notifica a Core-One e al partner di canale.';
+            } else {
+                $flash .= ' Notifica a Core-One (vendita diretta).';
             }
-            accFlash(
-                'Richiesta inviata a Core-One. Stima hardware '
-                . hqBillingFormatEur((int) ($q['total_cents'] ?? 0))
-                . ' (il preventivo ufficiale arriva dalla platform).'
-            );
+            if (isset($notify['ok']) && empty($notify['ok'])) {
+                $flash .= ' Attenzione: mail non inviata — controlla Posta Core-One'
+                    . ($channel === 'partner' ? ' / email partner.' : '.');
+            }
+            accFlash($flash);
         } elseif ($action === 'cancel') {
             $oid = (int) ($_POST['order_id'] ?? 0);
             $result = hqBillingCancelOrder($pdo, $oid, $companyId);

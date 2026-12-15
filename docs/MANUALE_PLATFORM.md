@@ -76,7 +76,12 @@ Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 | `renewal` | Canone mensile (solo utenti) |
 | Richiesta cliente | Da `admin/quotes.php` → stato `requested` → tu **Emetti preventivo** (`quoted`) → **Segna pagato** |
 
+Ad ogni cambio stato (`requested` / `quoted` / `paid` / `canceled`) parte una mail operativa:
+- **vendita diretta** → Posta Core-One
+- **vendita indiretta** → Posta Core-One **e** email fatturazione/privacy del partner
+
 In Billing le richieste aperte mostrano anche «via Partner» se il tenant è di canale.
+(PDF offerta da firmare: previsto in un secondo step, non ancora in prodotto.)
 
 ---
 
