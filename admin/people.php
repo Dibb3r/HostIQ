@@ -29,6 +29,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             accFlash('Persona anonimizzata (' . (int) ($res['visits'] ?? 0) . ' visite).');
             accRedirect('admin/people.php');
         }
+        if ($action === 'delete') {
+            $pid = (int) ($_POST['id'] ?? 0);
+            $res = hqDeletePerson($pdo, $pid, $companyId > 0 ? $companyId : 0);
+            if (empty($res['ok'])) {
+                throw new RuntimeException((string) ($res['error'] ?? 'Eliminazione non riuscita.'));
+            }
+            if (function_exists('accAudit')) {
+                accAudit($pdo, 'person.delete', 'person', $pid, [
+                    'full_name' => (string) ($res['name'] ?? ''),
+                ]);
+            }
+            accFlash('Persona eliminata' . (!empty($res['name']) ? ': ' . $res['name'] : '') . '.');
+            accRedirect('admin/people.php');
+        }
         $id = (int) ($_POST['id'] ?? 0) ?: null;
         $_POST['company_id'] = $companyId > 0 ? $companyId : (int) ($_POST['company_id'] ?? 0);
         $savedId = hqSavePerson($pdo, $_POST, $id);
@@ -173,7 +187,17 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                             <?php echo e((string) ($p['email'] ?: '—')); ?>
                             <?php if (!empty($p['phone'])): ?><div class="hq-muted"><?php echo e((string) $p['phone']); ?></div><?php endif; ?>
                         </td>
-                        <td><a class="btn" href="<?php echo e(accAppUrl('admin/people.php?edit=' . (int) $p['id'] . ($filter !== '' ? '&cat=' . rawurlencode($filter) : ''))); ?>">Modifica</a></td>
+                        <td>
+                            <div class="btn-row" style="justify-content:flex-end;flex-wrap:wrap;gap:6px">
+                                <a class="btn" href="<?php echo e(accAppUrl('admin/people.php?edit=' . (int) $p['id'] . ($filter !== '' ? '&cat=' . rawurlencode($filter) : ''))); ?>">Modifica</a>
+                                <form method="post" style="display:inline;margin:0" onsubmit="return confirm('Eliminare definitivamente «<?php echo e((string) $p['full_name']); ?>»? Le visite restano in storico senza anagrafica.');">
+                                    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                    <input type="hidden" name="action" value="delete">
+                                    <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
+                                    <button class="btn btn-danger" type="submit">Elimina</button>
+                                </form>
+                            </div>
+                        </td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
@@ -232,13 +256,21 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                 </div>
             </form>
             <?php if ($edit && (int) ($edit['id'] ?? 0) > 0): ?>
-                <form class="stack" method="post" style="margin-top:12px" onsubmit="return confirm('Anonimizzare questa anagrafica e le visite chiuse collegate?');">
-                    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-                    <input type="hidden" name="action" value="anonymize">
-                    <input type="hidden" name="id" value="<?php echo (int) $edit['id']; ?>">
-                    <p class="hint">Su richiesta dell’interessato: rimuove nome/contatti dall’anagrafica e anonimizza le visite già chiuse.</p>
-                    <button class="btn btn-danger" type="submit">Anonimizza persona</button>
-                </form>
+                <div class="btn-row" style="margin-top:12px;flex-wrap:wrap">
+                    <form method="post" style="margin:0" onsubmit="return confirm('Eliminare definitivamente «<?php echo e((string) ($edit['full_name'] ?? '')); ?>»? Le visite restano in storico senza anagrafica.');">
+                        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                        <input type="hidden" name="action" value="delete">
+                        <input type="hidden" name="id" value="<?php echo (int) $edit['id']; ?>">
+                        <button class="btn btn-danger" type="submit">Elimina</button>
+                    </form>
+                    <form method="post" style="margin:0" onsubmit="return confirm('Anonimizzare questa anagrafica e le visite chiuse collegate?');">
+                        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                        <input type="hidden" name="action" value="anonymize">
+                        <input type="hidden" name="id" value="<?php echo (int) $edit['id']; ?>">
+                        <button class="btn" type="submit">Anonimizza</button>
+                    </form>
+                </div>
+                <p class="hint">Elimina cancella l’anagrafica. Anonimizza (privacy) lascia il record senza dati personali e anonimizza le visite chiuse.</p>
             <?php endif; ?>
         </div>
     </div>

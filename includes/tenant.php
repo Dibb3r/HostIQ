@@ -469,6 +469,69 @@ function hqSavePerson(PDO $pdo, array $in, ?int $id = null): int
     return $savedId;
 }
 
+/**
+ * Elimina un’anagrafica. Blocca se ha una visita ancora aperta.
+ * Scollega visite/badge (person_id → NULL) poi cancella il record.
+ *
+ * @return array{ok:bool,error?:string,name?:string,company_id?:int}
+ */
+function hqDeletePerson(PDO $pdo, int $personId, int $companyId = 0): array
+{
+    hqEnsureTenantSchema($pdo);
+    if ($personId <= 0) {
+        return ['ok' => false, 'error' => 'Persona non valida.'];
+    }
+    $st = $pdo->prepare('SELECT id, full_name, company_id FROM people WHERE id = ? LIMIT 1');
+    $st->execute([$personId]);
+    $person = $st->fetch();
+    if (!$person) {
+        return ['ok' => false, 'error' => 'Anagrafica non trovata.'];
+    }
+    $ownerId = (int) ($person['company_id'] ?? 0);
+    if ($companyId > 0 && $ownerId > 0 && $ownerId !== $companyId) {
+        return ['ok' => false, 'error' => 'Anagrafica non appartenente a questa azienda.'];
+    }
+
+    $open = $pdo->prepare("SELECT id FROM visits WHERE person_id = ? AND status = 'in' LIMIT 1");
+    $open->execute([$personId]);
+    if ($open->fetch()) {
+        return ['ok' => false, 'error' => 'La persona risulta ancora in sede: chiudi la visita prima di eliminare.'];
+    }
+
+    try {
+        $pdo->beginTransaction();
+        $pdo->prepare('UPDATE visits SET person_id = NULL WHERE person_id = ?')->execute([$personId]);
+        $pdo->prepare('UPDATE badges SET person_id = NULL WHERE person_id = ?')->execute([$personId]);
+        try {
+            $pdo->prepare('UPDATE privacy_acks SET person_id = NULL WHERE person_id = ?')->execute([$personId]);
+        } catch (Throwable $e) {
+            // tabella opzionale / colonna assente in installazioni vecchie
+        }
+        $pdo->prepare('DELETE FROM people WHERE id = ?')->execute([$personId]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return ['ok' => false, 'error' => 'Eliminazione non riuscita: ' . $e->getMessage()];
+    }
+
+    $cid = $ownerId > 0 ? $ownerId : $companyId;
+    if ($cid > 0 && function_exists('hqNotifyUsersOverageIfNeeded')) {
+        try {
+            hqNotifyUsersOverageIfNeeded($pdo, $cid);
+        } catch (Throwable $e) {
+            // soft
+        }
+    }
+
+    return [
+        'ok' => true,
+        'name' => (string) ($person['full_name'] ?? ''),
+        'company_id' => $cid,
+    ];
+}
+
 function hqPersonCategoryLabel(string $cat): string
 {
     return match ($cat) {
