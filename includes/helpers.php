@@ -72,7 +72,21 @@ function accVisitorDisplayName(array $visit, string $fallback = 'Ospite'): strin
 
 function accAreaLabel(string $area): string
 {
-    return $area === 'warehouse' ? 'Magazzino' : 'Uffici / sale';
+    return match ($area) {
+        'warehouse' => 'Magazzino',
+        'cantiere' => 'Cantiere',
+        default => 'Uffici / sale',
+    };
+}
+
+/** Etichetta tipo zona (ufficio / magazzino / cantiere). */
+function hqZoneKindLabel(string $kind): string
+{
+    return match ($kind) {
+        'warehouse' => 'Magazzino',
+        'cantiere' => 'Cantiere',
+        default => 'Ufficio',
+    };
 }
 
 function accStatusLabel(string $status): string

@@ -37,7 +37,7 @@ Poi entri in **Console azienda**.
 | **Badge** | Stock RFID / permanenti |
 | **Ingressi** | Totem, token, sede, fotocamera |
 | **Sedi / Sale riunioni** | Struttura |
-| **Zone** | Aree ufficio o magazzino: dove si trova l’ospite in sede / emergenza |
+| **Zone** | Aree ufficio, magazzino o cantiere: dove si trova l’ospite / emergenza |
 | **Autenticazione aziendale** | Posta (Microsoft / Google / SMTP) + **WhatsApp** allerte emergenza |
 | **Identità cliente** | Nome, logo, Pantone/hex + privacy retention |
 | **Preventivi hardware** | Richiesta antenne / badge a Core-One |

@@ -44,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $rooms = accMeetingRooms($branchId);
 $zones = accZones($pdo, $branchId);
 $offices = accOffices($pdo, $branchId);
+$cantiereZones = accZones($pdo, $branchId, true, false, 'cantiere');
 $gates = [];
 foreach (accGates($pdo) as $gate) {
     if ((int) $gate['active'] && (int) $gate['sd_branch_id'] === $branchId) {
@@ -82,7 +83,8 @@ accRenderVisitForm(
     false,
     false,
     false,
-    $offices
+    $offices,
+    $cantiereZones
 );
 ?>
 <script>

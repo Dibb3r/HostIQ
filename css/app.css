@@ -367,8 +367,12 @@ legend { padding: 0 6px; font-family: var(--font); }
 }
 .choice small { display: block; font-weight: 400; color: var(--muted); }
 .choice input { min-height: 0; margin-top: 4px; }
-body:has([name=area][value=office]:checked) .when-warehouse { display: none; }
-body:has([name=area][value=warehouse]:checked) .when-office { display: none; }
+body:has([name=area][value=office]:checked) .when-warehouse,
+body:has([name=area][value=office]:checked) .when-cantiere { display: none; }
+body:has([name=area][value=warehouse]:checked) .when-office,
+body:has([name=area][value=warehouse]:checked) .when-cantiere { display: none; }
+body:has([name=area][value=cantiere]:checked) .when-office,
+body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
 .referent { position: relative; display: grid; gap: 12px; }
 .suggests {
     position: absolute;

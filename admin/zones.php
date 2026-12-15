@@ -9,15 +9,21 @@ if (!accIsAdmin()) {
 }
 hqRequireTenantOps();
 
+$kindLabels = [
+    'office' => 'Ufficio',
+    'warehouse' => 'Magazzino',
+    'cantiere' => 'Cantiere',
+];
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
     if (($_POST['action'] ?? '') === 'add') {
         try {
             $kind = (string) ($_POST['kind'] ?? 'office');
-            if ($kind !== 'office' && $kind !== 'warehouse') {
+            if (!isset($kindLabels[$kind])) {
                 $kind = 'office';
             }
             accSaveZone($pdo, (string) ($_POST['name'] ?? ''), (int) ($_POST['sd_branch_id'] ?? 0), $kind);
-            accFlash($kind === 'office' ? 'Zona ufficio aggiunta.' : 'Zona magazzino aggiunta.');
+            accFlash('Zona ' . strtolower($kindLabels[$kind]) . ' aggiunta.');
         } catch (Throwable $e) {
             accFlash($e->getMessage() !== '' ? $e->getMessage() : 'Nome zona obbligatorio.', 'err');
         }
@@ -28,14 +34,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
     }
     $redir = 'admin/zones.php';
     $fk = (string) ($_POST['filter_kind'] ?? '');
-    if ($fk === 'office' || $fk === 'warehouse') {
+    if (isset($kindLabels[$fk])) {
         $redir .= '?kind=' . $fk;
     }
     accRedirect($redir);
 }
 
 $filter = (string) ($_GET['kind'] ?? '');
-if ($filter !== '' && $filter !== 'office' && $filter !== 'warehouse') {
+if ($filter !== '' && !isset($kindLabels[$filter])) {
     $filter = '';
 }
 $openNew = isset($_GET['new']);
@@ -46,8 +52,8 @@ $zones = accZones($pdo, 0, false, true, $filter);
 $activeZones = array_values(array_filter($zones, static fn ($z) => (int) $z['active']));
 ?>
 <p class="lead">
-    Le zone dicono <strong>dove</strong> si trova un ospite (cliente, fornitore, consulente, visitatore) dentro la sede:
-    in check-in / spostamento e sulla scheda emergenza. Scegli se è un’area <strong>uffici</strong> o <strong>magazzino</strong>.
+    Le zone dicono <strong>dove</strong> si trova un ospite dentro la sede o il cantiere:
+    in check-in / spostamento e sulla scheda emergenza. Tipo: <strong>ufficio</strong>, <strong>magazzino</strong> o <strong>cantiere</strong>.
 </p>
 
 <section class="hq-panel">
@@ -61,8 +67,9 @@ $activeZones = array_values(array_filter($zones, static fn ($z) => (int) $z['act
                 <label>Filtro
                     <select name="kind" onchange="this.form.submit()">
                         <option value="">Tutte</option>
-                        <option value="office" <?php echo $filter === 'office' ? 'selected' : ''; ?>>Uffici</option>
-                        <option value="warehouse" <?php echo $filter === 'warehouse' ? 'selected' : ''; ?>>Magazzino</option>
+                        <?php foreach ($kindLabels as $k => $lab): ?>
+                            <option value="<?php echo e($k); ?>" <?php echo $filter === $k ? 'selected' : ''; ?>><?php echo e($lab); ?></option>
+                        <?php endforeach; ?>
                     </select>
                 </label>
             </form>
@@ -78,13 +85,10 @@ $activeZones = array_values(array_filter($zones, static fn ($z) => (int) $z['act
                 <tbody>
                 <?php foreach ($zones as $zone): ?>
                     <?php if (!(int) $zone['active']) { continue; } ?>
+                    <?php $zk = (string) ($zone['kind'] ?? 'office'); ?>
                     <tr>
                         <td><strong><?php echo e((string) $zone['name']); ?></strong></td>
-                        <td>
-                            <span class="hq-chip">
-                                <?php echo ((string) ($zone['kind'] ?? '') === 'warehouse') ? 'Magazzino' : 'Ufficio'; ?>
-                            </span>
-                        </td>
+                        <td><span class="hq-chip"><?php echo e($kindLabels[$zk] ?? hqZoneKindLabel($zk)); ?></span></td>
                         <td><?php echo e(accBranchName((int) $zone['sd_branch_id'])); ?></td>
                         <td>
                             <form method="post">
@@ -110,7 +114,7 @@ $activeZones = array_values(array_filter($zones, static fn ($z) => (int) $z['act
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
                 <h2 id="zone-form-title">Nuova zona</h2>
-                <p class="hq-muted">Indica se è un’area uffici o magazzino della sede.</p>
+                <p class="hq-muted">Ufficio, magazzino o area di cantiere.</p>
             </div>
             <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
         </header>
@@ -122,16 +126,20 @@ $activeZones = array_values(array_filter($zones, static fn ($z) => (int) $z['act
                     <input type="hidden" name="filter_kind" value="<?php echo e($filter); ?>">
                 <?php endif; ?>
                 <div class="hq-form-grid">
-                    <label>Nome zona<?php echo hqFieldHelp('Es. Amministrazione, Meeting Hub, Corsia A, Spedizioni.'); ?>
-                        <input name="name" required maxlength="120" placeholder="es. Amministrazione">
+                    <label>Nome zona<?php echo hqFieldHelp('Es. Amministrazione, Corsia A, Lotto 2, Prefabbricati.'); ?>
+                        <input name="name" required maxlength="120" placeholder="es. Lotto 2">
                     </label>
-                    <label>Tipo<?php echo hqFieldHelp('Ufficio = aree interne/sale; Magazzino = aree logistiche. In check-in l’ospite sceglie tra le zone del tipo coerente con l’area.'); ?>
+                    <label>Tipo<?php echo hqFieldHelp('Ufficio = aree interne/sale; Magazzino = logistica; Cantiere = aree operative di cantiere.'); ?>
                         <select name="kind" required>
-                            <option value="office" <?php echo ($filter === '' || $filter === 'office') ? 'selected' : ''; ?>>Ufficio</option>
-                            <option value="warehouse" <?php echo $filter === 'warehouse' ? 'selected' : ''; ?>>Magazzino</option>
+                            <?php
+                            $defaultKind = isset($kindLabels[$filter]) ? $filter : 'office';
+                            foreach ($kindLabels as $k => $lab):
+                                ?>
+                                <option value="<?php echo e($k); ?>" <?php echo $defaultKind === $k ? 'selected' : ''; ?>><?php echo e($lab); ?></option>
+                            <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Sede<?php echo hqFieldHelp('Sede a cui appartiene la zona.'); ?>
+                    <label>Sede<?php echo hqFieldHelp('Sede (ufficio o cantiere) a cui appartiene la zona.'); ?>
                         <select name="sd_branch_id" required>
                             <option value="">Scegli la sede</option>
                             <?php foreach (accBranches() as $branch): ?>

@@ -206,7 +206,10 @@
             ? ('Referente: ' + person.host_name + (person.host_phone ? ' · ' + person.host_phone : ''))
             : '';
         var place = person.place_label
-            ? ((person.area === 'warehouse' ? 'Magazzino' : 'Uffici') + ' — ' + person.place_label)
+            ? (((person.area === 'warehouse')
+                ? 'Magazzino'
+                : (person.area === 'cantiere' ? 'Cantiere' : 'Uffici'))
+                + ' — ' + person.place_label)
             : '';
         var how = confirmLabel(person.confirm_source || '');
         var actions = '';

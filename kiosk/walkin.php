@@ -41,7 +41,7 @@ $playlist = accKioskStageBegin($pdo, 'Registrazione');
             <?php if (!$ready): ?>
                 <p class="stage-banner is-err">Questo ingresso non ha una sede. Chiedi in portineria di assegnarla in Ingressi.</p>
             <?php else: ?>
-                <p class="stage-lead"><?php echo e(accBranchName($branchId)); ?> — serve un referente interno. Indica ufficio/sala oppure la zona magazzino.</p>
+                <p class="stage-lead"><?php echo e(accBranchName($branchId)); ?> — serve un referente interno. Indica ufficio/sala, magazzino o zona cantiere.</p>
                 <?php if ($error): ?><p class="stage-banner is-err" role="alert"><?php echo e($error); ?></p><?php endif; ?>
                 <?php
                 accRenderVisitForm(
@@ -55,7 +55,8 @@ $playlist = accKioskStageBegin($pdo, 'Registrazione');
                     false,
                     false,
                     false,
-                    accOffices($pdo, $branchId)
+                    accOffices($pdo, $branchId),
+                    accZones($pdo, $branchId, true, false, 'cantiere')
                 );
                 ?>
             <?php endif; ?>

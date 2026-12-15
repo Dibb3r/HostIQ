@@ -89,6 +89,7 @@ accRenderVisitForm(
     true,
     $isConsultant,
     $isConsultant,
-    accOffices($pdo, $branchId)
+    accOffices($pdo, $branchId),
+    accZones($pdo, $branchId, true, false, 'cantiere')
 );
 accLayoutEnd();

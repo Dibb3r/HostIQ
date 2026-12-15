@@ -12,7 +12,7 @@
         if (!note) return;
         var area = document.querySelector('[name=area]:checked');
         var email = emailField ? emailField.value.trim() : '';
-        if (!area || area.value !== 'warehouse' || email === '') {
+        if (!area || (area.value !== 'warehouse' && area.value !== 'cantiere') || email === '') {
             note.textContent = '';
             note.className = 'hint';
             return;

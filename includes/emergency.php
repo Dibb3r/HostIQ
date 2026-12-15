@@ -543,7 +543,9 @@ function accEmergencyPeopleMailBlock(array $people, string $emptyLabel): string
         }
         $place = trim((string) ($p['place_label'] ?? ''));
         if ($place !== '') {
-            $area = ((string) ($p['area'] ?? '') === 'warehouse') ? 'Magazzino' : 'Uffici';
+            $area = function_exists('accAreaLabel')
+                ? accAreaLabel((string) ($p['area'] ?? 'office'))
+                : (((string) ($p['area'] ?? '') === 'warehouse') ? 'Magazzino' : 'Uffici');
             $bits[] = $area . ' — ' . $place;
         }
         $host = trim((string) ($p['host_name'] ?? ''));

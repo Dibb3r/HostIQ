@@ -162,7 +162,8 @@ $playlist = accKioskStageBegin($pdo, $kindLabel);
                 true,
                 $lockHost,
                 true,
-                accOffices($pdo, $branchId)
+                accOffices($pdo, $branchId),
+                accZones($pdo, $branchId, true, false, 'cantiere')
             );
             ?>
             <button type="button" class="stage-back" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/index.php?g=' . $token)); ?>">Annulla</button>

@@ -253,7 +253,7 @@ function accDeleteGate(PDO $pdo, int $id): void
 }
 
 /**
- * @param 'warehouse'|'office'|'' $kind
+ * @param 'warehouse'|'office'|'cantiere'|'' $kind
  * @param bool $allBranches Solo admin: elenca tutte le zone senza filtrare la sede.
  * @return list<array<string,mixed>>
  */
@@ -266,7 +266,7 @@ function accZones(
 ): array {
     $sql = 'SELECT * FROM zones WHERE 1=1';
     $args = [];
-    if ($kind === 'warehouse' || $kind === 'office') {
+    if (in_array($kind, ['warehouse', 'office', 'cantiere'], true)) {
         $sql .= ' AND kind = ?';
         $args[] = $kind;
     }
@@ -298,7 +298,7 @@ function accZone(PDO $pdo, int $id, ?string $kind = null): ?array
 {
     $sql = 'SELECT * FROM zones WHERE id = ? AND active = 1';
     $args = [$id];
-    if ($kind === 'warehouse' || $kind === 'office') {
+    if (in_array((string) $kind, ['warehouse', 'office', 'cantiere'], true)) {
         $sql .= ' AND kind = ?';
         $args[] = $kind;
     }
@@ -314,7 +314,7 @@ function accSaveZone(PDO $pdo, string $name, int $branchId, string $kind = 'ware
     if ($name === '') {
         throw new InvalidArgumentException($kind === 'office' ? 'Nome ufficio obbligatorio.' : 'Nome zona obbligatorio.');
     }
-    if ($kind !== 'warehouse' && $kind !== 'office') {
+    if (!in_array($kind, ['warehouse', 'office', 'cantiere'], true)) {
         throw new InvalidArgumentException('Tipo luogo non valido.');
     }
     if (!accIsKnownBranch($branchId)) {
@@ -590,7 +590,8 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
     $category = in_array($categoryIn, ['consultant', 'employee', 'supplier', 'client'], true)
         ? $categoryIn
         : 'visitor';
-    $area = (($in['area'] ?? '') === 'warehouse') ? 'warehouse' : 'office';
+    $areaIn = (string) ($in['area'] ?? 'office');
+    $area = in_array($areaIn, ['office', 'warehouse', 'cantiere'], true) ? $areaIn : 'office';
     $notes = trim((string) ($in['notes'] ?? ''));
     if ($name === '') {
         return ['ok' => false, 'error' => 'Indica nome e cognome dell\'ospite.'];
@@ -650,10 +651,17 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
     }
 
     $zoneId = null;
-    if ($area === 'warehouse') {
-        $zone = accZone($pdo, (int) ($in['zone_id'] ?? 0), 'warehouse');
+    if ($area === 'warehouse' || $area === 'cantiere') {
+        $zoneKey = $area === 'cantiere' ? 'cantiere_zone_id' : 'zone_id';
+        $zid = (int) ($in[$zoneKey] ?? ($in['zone_id'] ?? 0));
+        $zone = accZone($pdo, $zid, $area);
         if (!$zone) {
-            return ['ok' => false, 'error' => 'Indica la zona del magazzino.'];
+            return [
+                'ok' => false,
+                'error' => $area === 'cantiere'
+                    ? 'Indica la zona di cantiere.'
+                    : 'Indica la zona del magazzino.',
+            ];
         }
         $place = (string) $zone['name'];
         $zoneId = (int) $zone['id'];

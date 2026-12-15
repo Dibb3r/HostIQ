@@ -7,6 +7,7 @@ declare(strict_types=1);
  * @param list<array<string,mixed>> $zones Zone magazzino (kind=warehouse)
  * @param list<array<string,mixed>> $offices Uffici configurati
  * @param array<string,mixed> $preset
+ * @param list<array<string,mixed>> $cantiereZones Zone cantiere (kind=cantiere)
  */
 function accRenderVisitForm(
     string $action,
@@ -19,13 +20,15 @@ function accRenderVisitForm(
     bool $lockName = false,
     bool $lockHost = false,
     bool $hideCategory = false,
-    array $offices = []
+    array $offices = [],
+    array $cantiereZones = []
 ): void {
     $category = (string) ($preset['category'] ?? 'visitor');
     if (!in_array($category, ['visitor', 'consultant', 'employee', 'supplier', 'client'], true)) {
         $category = 'visitor';
     }
-    $area = ($preset['area'] ?? '') === 'warehouse' ? 'warehouse' : 'office';
+    $areaIn = (string) ($preset['area'] ?? 'office');
+    $area = in_array($areaIn, ['office', 'warehouse', 'cantiere'], true) ? $areaIn : 'office';
     $placeRef = trim((string) ($preset['place_ref'] ?? ''));
     if ($placeRef === '' && $area === 'office') {
         $placeRef = accOfficePlaceRefFromVisit($preset);
@@ -118,6 +121,7 @@ function accRenderVisitForm(
         <div class="choices">
             <label class="choice"><input type="radio" name="area" value="office" <?php echo $area === 'office' ? 'checked' : ''; ?>><span><strong>Uffici o sala</strong><small>Ufficio preciso o sala riunioni</small></span></label>
             <label class="choice"><input type="radio" name="area" value="warehouse" <?php echo $area === 'warehouse' ? 'checked' : ''; ?>><span><strong>Magazzino</strong><small>Serve la zona</small></span></label>
+            <label class="choice"><input type="radio" name="area" value="cantiere" <?php echo $area === 'cantiere' ? 'checked' : ''; ?>><span><strong>Cantiere</strong><small>Serve la zona di cantiere</small></span></label>
         </div>
         <div class="when-office">
             <?php if ($hasOfficePlaces): ?>
@@ -155,12 +159,26 @@ function accRenderVisitForm(
                     <select name="zone_id">
                         <option value="">Scegli</option>
                         <?php foreach ($zones as $zone): ?>
-                            <option value="<?php echo (int) $zone['id']; ?>" <?php echo (int) ($preset['zone_id'] ?? 0) === (int) $zone['id'] ? 'selected' : ''; ?>><?php echo e((string) $zone['name']); ?></option>
+                            <option value="<?php echo (int) $zone['id']; ?>" <?php echo $area === 'warehouse' && (int) ($preset['zone_id'] ?? 0) === (int) $zone['id'] ? 'selected' : ''; ?>><?php echo e((string) $zone['name']); ?></option>
                         <?php endforeach; ?>
                     </select>
                 </label>
             <?php else: ?>
                 <p class="hint">Nessuna zona magazzino configurata. Un amministratore le aggiunge in Zone (tipo Magazzino).</p>
+            <?php endif; ?>
+        </div>
+        <div class="when-cantiere">
+            <?php if ($cantiereZones): ?>
+                <label>Zona di cantiere<?php echo hqFieldHelp('Area del cantiere in cui si trova l’ospite (es. lotto, basamento, prefabbricati).'); ?>
+                    <select name="cantiere_zone_id">
+                        <option value="">Scegli</option>
+                        <?php foreach ($cantiereZones as $zone): ?>
+                            <option value="<?php echo (int) $zone['id']; ?>" <?php echo $area === 'cantiere' && (int) ($preset['zone_id'] ?? 0) === (int) $zone['id'] ? 'selected' : ''; ?>><?php echo e((string) $zone['name']); ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+            <?php else: ?>
+                <p class="hint">Nessuna zona cantiere configurata. Un amministratore le aggiunge in Zone (tipo Cantiere).</p>
             <?php endif; ?>
         </div>
     </fieldset>

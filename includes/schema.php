@@ -97,7 +97,7 @@ function migrateAccoglienzaSchema(PDO $pdo): void
         "CREATE TABLE IF NOT EXISTS zones (
           id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
           sd_branch_id INT UNSIGNED NOT NULL DEFAULT 0,
-          kind ENUM('warehouse','office') NOT NULL DEFAULT 'warehouse',
+          kind ENUM('warehouse','office','cantiere') NOT NULL DEFAULT 'warehouse',
           name VARCHAR(120) NOT NULL,
           sort_order INT NOT NULL DEFAULT 0,
           active TINYINT(1) NOT NULL DEFAULT 1,
@@ -112,9 +112,17 @@ function migrateAccoglienzaSchema(PDO $pdo): void
         if (!$kindCol) {
             $pdo->exec(
                 "ALTER TABLE zones
-                 ADD COLUMN kind ENUM('warehouse','office') NOT NULL DEFAULT 'warehouse' AFTER sd_branch_id"
+                 ADD COLUMN kind ENUM('warehouse','office','cantiere') NOT NULL DEFAULT 'warehouse' AFTER sd_branch_id"
             );
             $pdo->exec('UPDATE zones SET kind = \'warehouse\' WHERE kind IS NULL OR kind = \'\'');
+        } else {
+            $type = strtolower((string) ($kindCol['Type'] ?? ''));
+            if (!str_contains($type, 'cantiere')) {
+                $pdo->exec(
+                    "ALTER TABLE zones
+                     MODIFY COLUMN kind ENUM('warehouse','office','cantiere') NOT NULL DEFAULT 'warehouse'"
+                );
+            }
         }
     } catch (Throwable $e) {
         // ignore
@@ -203,7 +211,7 @@ function migrateAccoglienzaSchema(PDO $pdo): void
           host_name VARCHAR(160) NOT NULL,
           host_email VARCHAR(190) NOT NULL DEFAULT '',
           host_phone VARCHAR(60) NOT NULL DEFAULT '',
-          area ENUM('office','warehouse') NOT NULL DEFAULT 'office',
+          area ENUM('office','warehouse','cantiere') NOT NULL DEFAULT 'office',
           place_label VARCHAR(191) NOT NULL DEFAULT '',
           zone_id INT UNSIGNED NULL,
           sd_booking_id INT UNSIGNED NULL,
@@ -231,6 +239,19 @@ function migrateAccoglienzaSchema(PDO $pdo): void
           INDEX idx_visit_booking (sd_booking_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
+
+    try {
+        $areaCol = $pdo->query("SHOW COLUMNS FROM visits LIKE 'area'")->fetch(PDO::FETCH_ASSOC);
+        $areaType = strtolower((string) ($areaCol['Type'] ?? ''));
+        if ($areaType !== '' && !str_contains($areaType, 'cantiere')) {
+            $pdo->exec(
+                "ALTER TABLE visits
+                 MODIFY COLUMN area ENUM('office','warehouse','cantiere') NOT NULL DEFAULT 'office'"
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
 
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS kiosk_media (
