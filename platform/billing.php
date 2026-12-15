@@ -137,6 +137,16 @@ if ($employeesDefault <= 0 && $companyId > 0) {
 }
 $minBadges = $plan ? hqBillingMinBadges($plan, $employeesDefault) : 20;
 $usersDefault = (int) ($company['billed_users'] ?? ($plan['included_users'] ?? 100));
+$openBillingForm = isset($_GET['new']) && $company && $plan;
+$hasInitialPaid = false;
+if ($orders) {
+    foreach ($orders as $o) {
+        if ((string) ($o['kind'] ?? '') === 'initial' && (string) ($o['status'] ?? '') === 'paid') {
+            $hasInitialPaid = true;
+            break;
+        }
+    }
+}
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
@@ -159,6 +169,15 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             <?php endif; ?>
         </div>
     </header>
+    <?php if ($company && $plan && !$hasInitialPaid): ?>
+        <p class="banner is-warn" role="status">
+            <strong>Offerta iniziale mancante.</strong>
+            Registra un movimento di tipo «Acquisto iniziale»: è la prima offerta che il cliente riceve via email e deve accettare.
+            <?php if (!$openBillingForm): ?>
+                <a class="btn" href="<?php echo e(accAppUrl('platform/billing.php?company_id=' . (int) $companyId . '&new=1')); ?>">Crea offerta iniziale</a>
+            <?php endif; ?>
+        </p>
+    <?php endif; ?>
     <form method="get" class="hq-form-grid" style="margin-bottom:12px">
         <label>Azienda
             <select name="company_id" onchange="this.form.submit()">
@@ -366,12 +385,18 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
     <?php endif; ?>
 </section>
 
-<div class="hq-glass-overlay" id="billing-form" hidden data-hq-dialog>
+<div class="hq-glass-overlay" id="billing-form" hidden data-hq-dialog<?php echo $openBillingForm ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="billing-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
                 <h2 id="billing-form-title">Nuovo movimento</h2>
-                <p class="hq-muted">Totale iniziale in tempo reale (antenne + badge). Il canone mensile resta separato.</p>
+                <p class="hq-muted">
+                    <?php if (!$hasInitialPaid): ?>
+                        Parti da <strong>Acquisto iniziale</strong>: è l’offerta che il cliente riceve via email e deve accettare.
+                    <?php else: ?>
+                        Totale iniziale in tempo reale (antenne + badge). Il canone mensile resta separato.
+                    <?php endif; ?>
+                </p>
             </div>
             <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
         </header>

@@ -47,10 +47,10 @@ La **ricezione** resta su Aruba/Outlook: HostIQ non ha inbox.
 
 1. **Crea tenant** (nome, slug, piano). **Utenti fatturati** e **Max utenti** partono dagli utenti del piano (es. Piano base → 20); alzali solo se ne comprano di più.  
    Billing: `trialing` = prova, `ok` = in regola, `past_due` = ritardo pagamento, `canceled` = disdetto.  
-2. **Partner di canale** = «Vendita diretta Core-One» (vuoto).  
-3. Crea o assegna un `company_admin` (Platform → Utenti oppure dopo Aver aperto l’ambiente → Console).  
-4. **Apri ambiente cliente** → completa onboarding (brand, sede, ingresso, posta).  
-5. Registra **acquisto iniziale** in Billing (antenne + badge) e canone utenti.  
+2. **Subito dopo: Pagamenti e rinnovi** → registra l’**acquisto iniziale** (offerta che il cliente riceve via email e deve accettare). HostIQ ti porta lì automaticamente alla creazione.  
+3. **Partner di canale** = «Vendita diretta Core-One» (vuoto) oppure collega un partner.  
+4. Crea o assegna un `company_admin` (Platform → Utenti oppure dopo Aver aperto l’ambiente → Console).  
+5. **Apri ambiente cliente** → completa onboarding (brand, sede, ingresso, posta).  
 6. Collauda kiosk e, se serve, email emergenza.
 
 ---

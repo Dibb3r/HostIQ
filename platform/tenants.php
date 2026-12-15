@@ -17,9 +17,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 // allinea settings brand se è l’unica / attiva
                 accSetSetting($pdo, 'company_name', trim((string) ($_POST['name'] ?? '')));
             }
-            accFlash($id ? 'Azienda aggiornata.' : 'Azienda creata.');
-            // Dopo crea: torna alla lista (chiude il dialog). Dopo modifica: resta sul form.
-            accRedirect($id ? ('platform/tenants.php?edit=' . $cid) : 'platform/tenants.php');
+            if ($id) {
+                accFlash('Azienda aggiornata.');
+                accRedirect('platform/tenants.php?edit=' . $cid);
+            }
+            // Prima cosa dopo un nuovo tenant: offerta iniziale in Billing.
+            accFlash(
+                'Azienda creata. Prima cosa da fare: in Pagamenti e rinnovi registra l’acquisto iniziale '
+                . '(offerta che il cliente riceverà via email e dovrà accettare).'
+            );
+            accRedirect('platform/billing.php?company_id=' . (int) $cid . '&new=1');
         }
         if ($action === 'switch') {
             $cid = (int) ($_POST['company_id'] ?? 0);
@@ -208,6 +215,13 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo e((string) ($form['id'] ?? 0)); ?>">
+                <?php if (!$isExisting): ?>
+                    <p class="banner is-warn" role="status">
+                        <strong>Prima cosa dopo il salvataggio:</strong> vai su
+                        <em>Pagamenti e rinnovi</em> e crea l’acquisto iniziale (antenne + badge + utenti).
+                        È l’offerta che il cliente riceve via email e deve accettare.
+                    </p>
+                <?php endif; ?>
                 <p class="hq-muted hq-form-intro">Utenti fatturati e max utenti partono dal piano. Slug: solo a-z, 0-9 e trattino (underscore convertito da solo). Billing: trialing = prova, ok = in regola, past_due = ritardo, canceled = disdetto.</p>
                 <div class="hq-form-grid">
                     <label>Nome<?php echo hqFieldHelp('Nome commerciale del tenant / cliente.'); ?>
