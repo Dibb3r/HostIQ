@@ -90,7 +90,7 @@ function accLayoutStart(string $title, string $active): void
                 $settingsNav['admin/welcome.php'] = ['Schermo welcome', 'in'];
             }
             if (accIsAdmin($user) || accCan('company', $user)) {
-                $settingsNav['admin/settings.php'] = ['Identità cliente', 'settings'];
+                $settingsNav['admin/settings.php'] = ['Identità aziendale', 'settings'];
             }
             if (accIsAdmin($user) && !$isPlatform) {
                 $settingsNav['admin/git_pull.php'] = ['Git pull', 'in'];

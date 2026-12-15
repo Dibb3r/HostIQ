@@ -40,7 +40,7 @@ Poi entri in **Console azienda**.
 | **Zone** | Aree **ufficio / magazzino / cantiere**: dove si trova l’ospite (check-in, presenti, emergenza) |
 | **Badge** | RFID: stock da badge acquistati; ospite/dipendente/consulente/fornitore/cliente |
 | **Autenticazione aziendale** | Posta (Microsoft / Google / SMTP) + **WhatsApp** allerte emergenza |
-| **Identità cliente** | Nome, logo, Pantone/hex + privacy retention |
+| **Identità aziendale** | Nome, logo, Pantone/hex + privacy retention |
 | **Preventivi hardware** | Richiesta antenne / badge a Core-One |
 | **Schermo welcome** | Media kiosk |
 
@@ -157,7 +157,7 @@ I prezzi in pagina sono **indicativi di listino**.
 
 ## 8. Privacy
 
-In **Identità cliente**:
+In **Identità aziendale**:
 
 - Testo informativa (vuoto = testo predefinito HostIQ, con eventuale menzione partner/Core-One)  
 - Giorni di retention e modalità `anonymize` / `delete`  

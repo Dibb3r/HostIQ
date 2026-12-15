@@ -34,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             'company_name' => trim((string) ($_POST['company_name'] ?? '')),
             'assembly_point' => trim((string) ($_POST['assembly_point'] ?? '')),
         ]);
-        accFlash('Identità cliente salvata. La UI usa i Pantone/hex impostati.');
+        accFlash('Identità aziendale salvata. La UI usa i Pantone/hex impostati.');
     } elseif ($action === 'privacy') {
         $days = (int) ($_POST['privacy_retention_days'] ?? 365);
         if ($days < 1) {
@@ -126,21 +126,21 @@ $theme = accBrandTheme($pdo);
 $logoUrl = accCompanyLogoUrl($pdo);
 
 require dirname(__DIR__) . '/includes/layout.php';
-accLayoutStart('Identità cliente', 'admin/settings.php');
+accLayoutStart('Identità aziendale', 'admin/settings.php');
 ?>
 <form class="stack" method="post" enctype="multipart/form-data">
     <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
     <input type="hidden" name="action" value="settings">
 
-    <h2>Cliente</h2>
-    <label>Nome cliente (in portineria / totem)<?php echo hqFieldHelp('Nome mostrato su totem, reception e comunicazioni di questa azienda.'); ?>
+    <h2>Azienda</h2>
+    <label>Nome azienda (in portineria / totem)<?php echo hqFieldHelp('Nome mostrato su totem, reception e comunicazioni di questa azienda.'); ?>
         <input name="company_name" maxlength="120" value="<?php echo e(accCompany($pdo)); ?>">
     </label>
 
     <div class="brand-logo-row">
         <div class="brand-logo-preview">
             <?php if ($logoUrl !== ''): ?>
-                <img src="<?php echo e($logoUrl); ?>" alt="Logo cliente">
+                <img src="<?php echo e($logoUrl); ?>" alt="Logo aziendale">
             <?php else: ?>
                 <span class="muted">Nessun logo caricato</span>
             <?php endif; ?>

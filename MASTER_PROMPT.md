@@ -18,7 +18,7 @@
 
 ## 1. Ruolo
 
-Stai sviluppando **HostIQ**: check-in/out totem, badge RFID, reception, emergenza, media welcome, identità cliente (nome/logo/Pantone), billing SaaS, canale partner, **sedi Ufficio/Cantiere**.  
+Stai sviluppando **HostIQ**: check-in/out totem, badge RFID, reception, emergenza, media welcome, identità aziendale (nome/logo/Pantone), billing SaaS, canale partner, **sedi Ufficio/Cantiere**.  
 Deployment **cloud Docker** e **on-premises** (stesso codice, env diversi).
 
 Devi:

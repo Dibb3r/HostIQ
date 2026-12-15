@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         if ($action === 'save_brand') {
             $name = trim((string) ($_POST['company_name'] ?? ''));
             if ($name === '') {
-                throw new InvalidArgumentException('Nome cliente obbligatorio.');
+                throw new InvalidArgumentException('Nome azienda obbligatorio.');
             }
             accSetSetting($pdo, 'company_name', $name);
             $colors = accSaveBrandColors($pdo, $_POST);
@@ -170,7 +170,7 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
 <section class="hq-panel">
     <header class="hq-panel-head">
         <div>
-            <h2>Identità cliente</h2>
+            <h2>Identità aziendale</h2>
             <p>Nome, logo e colori usati su totem, console e mail destinate all’azienda.</p>
         </div>
         <a class="btn" href="<?php echo e(accAppUrl('admin/settings.php')); ?>">Identità completa</a>
@@ -178,13 +178,13 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
     <form class="stack" method="post" enctype="multipart/form-data">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="action" value="save_brand">
-        <label>Nome cliente<?php echo hqFieldHelp('Nome visualizzato su totem, console e mail di questa azienda.'); ?>
+        <label>Nome azienda<?php echo hqFieldHelp('Nome visualizzato su totem, console e mail di questa azienda.'); ?>
             <input name="company_name" required maxlength="120" value="<?php echo e(accCompany($pdo)); ?>">
         </label>
         <div class="brand-logo-row">
             <div class="brand-logo-preview">
                 <?php if ($logoUrl !== ''): ?>
-                    <img src="<?php echo e($logoUrl); ?>" alt="Logo cliente">
+                    <img src="<?php echo e($logoUrl); ?>" alt="Logo aziendale">
                 <?php else: ?>
                     <span class="muted">Nessun logo caricato</span>
                 <?php endif; ?>
