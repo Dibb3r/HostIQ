@@ -390,21 +390,10 @@ function hqBillingPlaceOrder(
         return ['ok' => false, 'error' => 'Nessun piano listino configurato.'];
     }
 
-    // Per addon: employees = dichiarati azienda (per info); utenti/antenne/badge = delta
+    // Addon = delta (utenti/antenne/badge). Il minimo badge del listino vale
+    // sull’acquisto iniziale, non sulle richieste incrementali / preventivi.
     if ($kind === 'addon') {
         $in['employees_declared'] = (int) ($company['employees_declared'] ?? 0);
-        $currentBadges = (int) ($company['badges_qty'] ?? 0);
-        $addBadges = max(0, (int) ($in['badges_qty'] ?? 0));
-        if ($addBadges > 0) {
-            $min = hqBillingMinBadges($plan, (int) ($company['employees_declared'] ?? 0));
-            if ($currentBadges + $addBadges < $min) {
-                return [
-                    'ok' => false,
-                    'error' => 'Dopo l’acquisto i badge devono restare almeno ' . $min
-                        . ' (dipendenti + ' . (int) ($plan['badge_extra_min'] ?? 20) . ').',
-                ];
-            }
-        }
     }
     if ($kind === 'renewal') {
         if (empty($in['users_qty'])) {
