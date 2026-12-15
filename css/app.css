@@ -1533,6 +1533,24 @@ body:has([name=area][value=warehouse]:checked) .when-office { display: none; }
     vertical-align: top;
 }
 .hq-table th { font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.hq-kiosk-link {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    max-width: 28rem;
+}
+.hq-kiosk-link a {
+    flex: 1 1 12rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+.hq-kiosk-link .btn {
+    flex: 0 0 auto;
+    min-height: 40px;
+    padding: 8px 12px;
+}
 .hq-muted { color: var(--muted); font-size: 0.92rem; }
 .hq-chip {
     display: inline-block;

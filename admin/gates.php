@@ -86,9 +86,13 @@ $gates = accGates($pdo);
                         <td><?php echo e(accBranchName((int) $gate['sd_branch_id'])); ?></td>
                         <td><?php echo accGateCameraFacing($gate) === 'user' ? 'Frontale' : 'Posteriore'; ?></td>
                         <td>
-                            <a href="<?php echo e(accAppUrl('kiosk/index.php?g=' . urlencode((string) $gate['token']))); ?>">
-                                <?php echo e(accAppUrl('kiosk/index.php?g=' . $gate['token'])); ?>
-                            </a>
+                            <?php $kioskUrl = accAppUrl('kiosk/index.php?g=' . (string) $gate['token']); ?>
+                            <div class="hq-kiosk-link">
+                                <a href="<?php echo e(accAppUrl('kiosk/index.php?g=' . urlencode((string) $gate['token']))); ?>">
+                                    <?php echo e($kioskUrl); ?>
+                                </a>
+                                <button type="button" class="btn" data-hq-copy="<?php echo e($kioskUrl); ?>">Copia link</button>
+                            </div>
                         </td>
                         <td class="btn-row">
                             <a class="btn" href="<?php echo e(accAppUrl('admin/gates.php?edit=' . (int) $gate['id'])); ?>">Modifica</a>
@@ -173,4 +177,30 @@ $gates = accGates($pdo);
     </div>
 </div>
 <?php endif; ?>
+<script>
+document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('[data-hq-copy]');
+    if (!btn) return;
+    var url = btn.getAttribute('data-hq-copy') || '';
+    if (!url) return;
+    var label = btn.textContent;
+    function done(ok) {
+        btn.textContent = ok ? 'Copiato' : 'Errore';
+        window.setTimeout(function () { btn.textContent = label; }, 1600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () { done(true); }).catch(function () { done(false); });
+        return;
+    }
+    var ta = document.createElement('textarea');
+    ta.value = url;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try { done(document.execCommand('copy')); } catch (e) { done(false); }
+    document.body.removeChild(ta);
+});
+</script>
 <?php accLayoutEnd(); ?>
