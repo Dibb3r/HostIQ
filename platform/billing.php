@@ -124,13 +124,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         if ($action === 'order') {
             $_SESSION['hq_billing_form_draft'] = $_POST;
             $keepCid = (int) ($_POST['company_id'] ?? $cid ?? 0);
-            accRedirect('platform/billing.php?company_id=' . $keepCid . '&new=1');
+            accRedirect('platform/billing.php?company_id=' . $keepCid . '&new=1&tab=orders');
         }
     }
     if ($action === 'order') {
         unset($_SESSION['hq_billing_form_draft']);
     }
-    accRedirect('platform/billing.php?company_id=' . (int) ($_POST['company_id'] ?? $cid ?? $companyId));
+    $redirCid = (int) ($_POST['company_id'] ?? $cid ?? $companyId);
+    $redirTab = in_array($action, ['issue_quote', 'mark_paid', 'cancel_order'], true) ? 'requests' : 'orders';
+    accRedirect('platform/billing.php?company_id=' . $redirCid . '&tab=' . $redirTab);
 }
 
 $orders = $companyId > 0 ? hqBillingOrders($pdo, $companyId) : [];
@@ -175,243 +177,251 @@ if ($orders) {
         }
     }
 }
+$billingTab = (string) ($_GET['tab'] ?? '');
+if (!in_array($billingTab, ['requests', 'orders', 'payments'], true)) {
+    $billingTab = $openRequests ? 'requests' : 'orders';
+}
+$hqBillingQtyBits = static function (array $row): string {
+    $bits = [];
+    if ((int) ($row['users_qty'] ?? 0) > 0) {
+        $bits[] = (int) $row['users_qty'] . ' ut.';
+    }
+    if ((int) ($row['antennas_qty'] ?? 0) > 0) {
+        $bits[] = (int) $row['antennas_qty'] . ' ant.';
+    }
+    if ((int) ($row['badges_qty'] ?? 0) > 0) {
+        $bits[] = (int) $row['badges_qty'] . ' badge';
+    }
+    return $bits ? implode(' · ', $bits) : '—';
+};
+$billingBase = 'platform/billing.php?company_id=' . (int) $companyId;
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
 ?>
-<section class="hq-panel">
-    <header class="hq-panel-head">
-        <div>
-            <h2>Billing tenant</h2>
-            <p>
-                Acquisto iniziale = antenne (punti di raccolta) + badge.
-                Rinnovo mensile = solo utenti × prezzo piano.
-                Add-on = nuovi utenti / antenne / badge in corso d’opera.
-            </p>
+<section class="hq-panel hq-billing">
+    <header class="hq-billing-head">
+        <div class="hq-billing-title">
+            <h2>Pagamenti e rinnovi</h2>
+            <form method="get" class="hq-billing-company">
+                <label class="sr-only" for="billing-company">Azienda</label>
+                <select id="billing-company" name="company_id" onchange="this.form.submit()">
+                    <?php foreach ($companies as $c): ?>
+                        <option value="<?php echo (int) $c['id']; ?>" <?php echo (int) $c['id'] === $companyId ? 'selected' : ''; ?>>
+                            <?php echo e((string) $c['name']); ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+                <?php if ($billingTab !== ''): ?>
+                    <input type="hidden" name="tab" value="<?php echo e($billingTab); ?>">
+                <?php endif; ?>
+            </form>
         </div>
         <div class="btn-row">
-            <a class="btn" href="<?php echo e(accAppUrl('platform/plans.php')); ?>">Piani e listino</a>
-            <a class="btn" href="<?php echo e(accAppUrl('platform/index.php')); ?>">Dashboard</a>
+            <a class="btn" href="<?php echo e(accAppUrl('platform/plans.php')); ?>">Listino</a>
             <?php if ($company && $plan): ?>
-                <a class="btn btn-primary" href="<?php echo e(accAppUrl('platform/billing.php?company_id=' . (int) $companyId . '&new=1')); ?>">Nuovo</a>
+                <a class="btn btn-primary" href="<?php echo e(accAppUrl($billingBase . '&new=1')); ?>">Nuovo movimento</a>
             <?php endif; ?>
         </div>
     </header>
-    <?php if ($company && $plan && !$hasInitialPaid): ?>
-        <p class="banner is-warn" role="status">
-            <strong>Offerta iniziale mancante.</strong>
-            Registra un movimento di tipo «Acquisto iniziale»: è la prima offerta che il cliente riceve via email e deve accettare.
-            <?php if (!$openBillingForm): ?>
-                <a class="btn" href="<?php echo e(accAppUrl('platform/billing.php?company_id=' . (int) $companyId . '&new=1')); ?>">Crea offerta iniziale</a>
-            <?php endif; ?>
-        </p>
-    <?php endif; ?>
-    <form method="get" class="hq-form-grid" style="margin-bottom:12px">
-        <label>Azienda
-            <select name="company_id" onchange="this.form.submit()">
-                <?php foreach ($companies as $c): ?>
-                    <option value="<?php echo (int) $c['id']; ?>" <?php echo (int) $c['id'] === $companyId ? 'selected' : ''; ?>>
-                        <?php echo e((string) $c['name']); ?>
-                    </option>
-                <?php endforeach; ?>
-            </select>
-        </label>
-    </form>
 
-    <?php if ($company && $plan): ?>
-        <div class="hq-stat-grid" style="margin-bottom:18px">
-            <article class="hq-stat"><span>Piano</span><strong><?php echo e((string) $plan['name']); ?></strong></article>
-            <article class="hq-stat"><span>Utenti fatturati</span><strong><?php echo (int) ($company['billed_users'] ?? 0); ?></strong></article>
-            <article class="hq-stat"><span>Antenne</span><strong><?php echo (int) ($company['antennas_qty'] ?? 0); ?></strong></article>
-            <article class="hq-stat"><span>Badge</span><strong><?php echo (int) ($company['badges_qty'] ?? 0); ?></strong></article>
-            <article class="hq-stat"><span>Canone mensile</span><strong><?php echo e(hqBillingFormatEur($monthly)); ?></strong></article>
-        </div>
-        <p class="hint">
-            Listino: <?php echo e(hqBillingFormatEur((int) $plan['user_month_cents'])); ?>/utente mese ·
-            antenna <?php echo e(hqBillingFormatEur((int) $plan['antenna_cents'])); ?> ·
-            badge <?php echo e(hqBillingFormatEur((int) $plan['badge_cents'])); ?> ·
-            badge min = dipendenti + <?php echo (int) $plan['badge_extra_min']; ?>.
-            Imposta i costi antenna/badge in <a href="<?php echo e(accAppUrl('platform/plans.php?edit=' . (int) $plan['id'])); ?>">Piani e listino</a>.
-        </p>
-    <?php elseif (!$companies): ?>
+    <?php if (!$companies): ?>
         <p class="note">Crea prima un tenant.</p>
-    <?php endif; ?>
-</section>
-
-<?php if ($openRequests): ?>
-<section class="hq-panel">
-    <header class="hq-panel-head">
-        <div>
-            <h2>Richieste dal cliente</h2>
-            <p>
-                Il cliente ha inviato una <strong>richiesta</strong> (stima di listino). Qui tu
-                <strong>confermi il preventivo ufficiale</strong> (puoi correggere quantità e prezzi),
-                poi segni il pagamento quando è saldato. Mail a ogni cambio stato (Core-One; + partner se indiretto).
+    <?php elseif ($company && $plan): ?>
+        <?php if (!$hasInitialPaid): ?>
+            <p class="banner is-warn hq-billing-alert" role="status">
+                <strong>Offerta iniziale mancante.</strong>
+                Registra un «Acquisto iniziale» (email al cliente da accettare).
+                <?php if (!$openBillingForm): ?>
+                    <a class="btn" href="<?php echo e(accAppUrl($billingBase . '&new=1')); ?>">Crea ora</a>
+                <?php endif; ?>
             </p>
-        </div>
-    </header>
-    <div class="hq-table-wrap">
-        <table class="hq-table">
-            <thead>
-            <tr>
-                <th>Azienda</th><th>Qty richiesta</th><th>Stima listino</th><th>Stato</th><th>Nota</th><th>Conferma Core-One</th>
-            </tr>
-            </thead>
-            <tbody>
-            <?php foreach ($openRequests as $req):
-                $isQuoted = (string) ($req['status'] ?? '') === 'quoted';
-                ?>
-                <tr>
-                        <td>
-                        <a href="<?php echo e(accAppUrl('platform/billing.php?company_id=' . (int) $req['company_id'])); ?>">
-                            <?php echo e((string) ($req['company_name'] ?? '')); ?>
-                        </a>
-                        <?php
-                        $reqCo = hqCompanyById($pdo, (int) $req['company_id']);
-                        $reqPartner = $reqCo ? hqPartnerForCompany($pdo, $reqCo) : null;
-                        if ($reqPartner): ?>
-                            <div class="hq-muted">via <?php echo e((string) $reqPartner['firm_name']); ?></div>
-                        <?php endif; ?>
-                    </td>
-                    <td class="hq-muted">
-                        <?php
-                        $bits = [];
-                        if ((int) ($req['users_qty'] ?? 0) > 0) {
-                            $bits[] = (int) $req['users_qty'] . ' ut.';
-                        }
-                        if ((int) $req['antennas_qty'] > 0) {
-                            $bits[] = (int) $req['antennas_qty'] . ' ant.';
-                        }
-                        if ((int) $req['badges_qty'] > 0) {
-                            $bits[] = (int) $req['badges_qty'] . ' badge';
-                        }
-                        echo e($bits ? implode(' · ', $bits) : '—');
-                        ?>
-                    </td>
-                    <td><?php echo e(hqBillingFormatEur((int) $req['total_cents'])); ?></td>
-                    <td><?php echo e(hqBillingStatusLabel((string) $req['status'])); ?></td>
-                    <td class="hq-muted"><?php echo e((string) ($req['note'] ?: '—')); ?></td>
-                    <td>
-                        <form method="post" class="stack" style="gap:8px;min-width:260px">
-                            <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-                            <input type="hidden" name="order_id" value="<?php echo (int) $req['id']; ?>">
-                            <input type="hidden" name="company_id" value="<?php echo (int) $req['company_id']; ?>">
-                            <div class="hq-form-grid">
-                                <label>Utenti<?php echo hqFieldHelp('Utenti aggiuntivi da confermare nel preventivo.'); ?>
-                                    <input name="users_qty" type="number" min="0" value="<?php echo (int) ($req['users_qty'] ?? 0); ?>">
-                                </label>
-                                <label>Antenne<?php echo hqFieldHelp('Quantità antenne da confermare nel preventivo.'); ?>
-                                    <input name="antennas_qty" type="number" min="0" value="<?php echo (int) $req['antennas_qty']; ?>">
-                                </label>
-                                <label>Badge<?php echo hqFieldHelp('Quantità badge da confermare nel preventivo.'); ?>
-                                    <input name="badges_qty" type="number" min="0" value="<?php echo (int) $req['badges_qty']; ?>">
-                                </label>
-                                <label>Prezzo antenna (EUR)<?php echo hqFieldHelp('Prezzo unitario antenna in euro, es. 350,00.'); ?>
-                                    <input name="antenna_unit_eur" inputmode="decimal"
-                                           value="<?php echo e(hqBillingEurInputValue((int) $req['antenna_unit_cents'])); ?>"
-                                           placeholder="350,00">
-                                </label>
-                                <label>Prezzo badge (EUR)<?php echo hqFieldHelp('Prezzo unitario badge in euro, es. 0,70.'); ?>
-                                    <input name="badge_unit_eur" inputmode="decimal"
-                                           value="<?php echo e(hqBillingEurInputValue((int) $req['badge_unit_cents'])); ?>"
-                                           placeholder="0,70">
-                                </label>
-                            </div>
-                            <label>Nota preventivo<?php echo hqFieldHelp('Nota commerciale sul preventivo ufficiale.'); ?>
-                                <input name="note" maxlength="255" value="<?php echo e((string) ($req['note'] ?? '')); ?>">
-                            </label>
-                            <div class="btn-row">
-                                <button class="btn btn-primary" type="submit" name="action" value="issue_quote">
-                                    <?php echo $isQuoted ? 'Aggiorna preventivo' : 'Conferma preventivo'; ?>
-                                </button>
-                                <?php if ($isQuoted): ?>
-                                    <button class="btn" type="submit" name="action" value="mark_paid">Segna pagato</button>
-                                <?php endif; ?>
-                                <button class="btn" type="submit" name="action" value="cancel_order" onclick="return confirm('Annullare?');">Annulla</button>
-                            </div>
-                        </form>
-                    </td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    </div>
-</section>
-<?php endif; ?>
+        <?php endif; ?>
 
-<?php if ($company && $plan): ?>
-<section class="hq-panel">
-    <header class="hq-panel-head hq-toolbar">
-        <div><h2>Ordini</h2></div>
-        <a class="btn btn-primary" href="<?php echo e(accAppUrl('platform/billing.php?company_id=' . (int) $companyId . '&new=1')); ?>">Nuovo</a>
-    </header>
-    <?php if (!$orders): ?>
-        <p class="note">Nessun ordine per questo tenant.</p>
-    <?php else: ?>
-        <div class="hq-table-wrap">
-            <table class="hq-table">
-                <thead>
-                <tr>
-                    <th>Tipo</th><th>Dettaglio</th><th>Totale</th><th>Mensile rif.</th><th>Stato</th><th>Origine</th><th>Periodo</th><th>Quando</th>
-                </tr>
-                </thead>
-                <tbody>
-                <?php foreach ($orders as $o): ?>
-                    <tr>
-                        <td><?php echo e(hqBillingOrderLabel((string) $o['kind'])); ?></td>
-                        <td class="hq-muted">
-                            <?php
-                            $bits = [];
-                            if ((int) $o['users_qty'] > 0) {
-                                $bits[] = (int) $o['users_qty'] . ' utenti';
-                            }
-                            if ((int) $o['antennas_qty'] > 0) {
-                                $bits[] = (int) $o['antennas_qty'] . ' antenne';
-                            }
-                            if ((int) $o['badges_qty'] > 0) {
-                                $bits[] = (int) $o['badges_qty'] . ' badge';
-                            }
-                            echo e($bits ? implode(' · ', $bits) : '—');
+        <div class="hq-billing-stats">
+            <article><span>Piano</span><strong><?php echo e((string) $plan['name']); ?></strong></article>
+            <article><span>Utenti</span><strong><?php echo (int) ($company['billed_users'] ?? 0); ?></strong></article>
+            <article><span>Antenne</span><strong><?php echo (int) ($company['antennas_qty'] ?? 0); ?></strong></article>
+            <article><span>Badge</span><strong><?php echo (int) ($company['badges_qty'] ?? 0); ?></strong></article>
+            <article><span>Canone / mese</span><strong><?php echo e(hqBillingFormatEur($monthly)); ?></strong></article>
+        </div>
+        <p class="hq-billing-listino">
+            Listino:
+            <?php echo e(hqBillingFormatEur((int) $plan['user_month_cents'])); ?>/ut. ·
+            ant. <?php echo e(hqBillingFormatEur((int) $plan['antenna_cents'])); ?> ·
+            badge <?php echo e(hqBillingFormatEur((int) $plan['badge_cents'])); ?>
+            · <a href="<?php echo e(accAppUrl('platform/plans.php?edit=' . (int) $plan['id'])); ?>">modifica</a>
+        </p>
+
+        <nav class="hq-billing-tabs" aria-label="Sezioni billing">
+            <a class="btn<?php echo $billingTab === 'requests' ? ' btn-primary' : ''; ?>"
+               href="<?php echo e(accAppUrl($billingBase . '&tab=requests')); ?>">
+                Richieste<?php if ($openRequests): ?> <span class="hq-chip"><?php echo count($openRequests); ?></span><?php endif; ?>
+            </a>
+            <a class="btn<?php echo $billingTab === 'orders' ? ' btn-primary' : ''; ?>"
+               href="<?php echo e(accAppUrl($billingBase . '&tab=orders')); ?>">
+                Ordini<?php if ($orders): ?> <span class="hq-chip"><?php echo count($orders); ?></span><?php endif; ?>
+            </a>
+            <a class="btn<?php echo $billingTab === 'payments' ? ' btn-primary' : ''; ?>"
+               href="<?php echo e(accAppUrl($billingBase . '&tab=payments')); ?>">
+                Pagamenti<?php if ($payments): ?> <span class="hq-chip"><?php echo count($payments); ?></span><?php endif; ?>
+            </a>
+        </nav>
+
+        <?php if ($billingTab === 'requests'): ?>
+            <?php if (!$openRequests): ?>
+                <p class="note">Nessuna richiesta aperta dai clienti.</p>
+            <?php else: ?>
+                <div class="hq-table-wrap">
+                    <table class="hq-table hq-billing-table">
+                        <thead>
+                        <tr>
+                            <th>Azienda</th><th>Qty</th><th>Stima</th><th>Stato</th><th>Nota</th><th></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($openRequests as $req):
+                            $isQuoted = (string) ($req['status'] ?? '') === 'quoted';
+                            $reqId = (int) $req['id'];
+                            $reqCo = hqCompanyById($pdo, (int) $req['company_id']);
+                            $reqPartner = $reqCo ? hqPartnerForCompany($pdo, $reqCo) : null;
                             ?>
-                        </td>
-                        <td><?php echo e(hqBillingFormatEur((int) $o['total_cents'])); ?></td>
-                        <td><?php echo e(hqBillingFormatEur((int) $o['monthly_cents'])); ?></td>
-                        <td><?php echo e(hqBillingStatusLabel((string) $o['status'])); ?></td>
-                        <td><?php echo e((string) ($o['source'] ?? 'platform') === 'company' ? 'Cliente' : 'Platform'); ?></td>
-                        <td><?php echo e((string) $o['period_label']); ?></td>
-                        <td><?php echo e(accFormatWhen((string) ($o['paid_at'] ?: $o['created_at']))); ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
+                            <tr>
+                                <td>
+                                    <a href="<?php echo e(accAppUrl('platform/billing.php?company_id=' . (int) $req['company_id'] . '&tab=requests')); ?>">
+                                        <?php echo e((string) ($req['company_name'] ?? '')); ?>
+                                    </a>
+                                    <?php if ($reqPartner): ?>
+                                        <div class="hq-muted">via <?php echo e((string) $reqPartner['firm_name']); ?></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="hq-muted"><?php echo e($hqBillingQtyBits($req)); ?></td>
+                                <td><?php echo e(hqBillingFormatEur((int) $req['total_cents'])); ?></td>
+                                <td><?php echo e(hqBillingStatusLabel((string) $req['status'])); ?></td>
+                                <td class="hq-muted"><?php echo e(mb_substr((string) ($req['note'] ?: '—'), 0, 48)); ?></td>
+                                <td class="btn-row">
+                                    <button type="button" class="btn btn-primary" data-hq-dialog-open="billing-req-<?php echo $reqId; ?>">
+                                        <?php echo $isQuoted ? 'Gestisci' : 'Conferma'; ?>
+                                    </button>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        <?php elseif ($billingTab === 'payments'): ?>
+            <?php if (!$payments): ?>
+                <p class="note">Nessun pagamento per questo tenant.</p>
+            <?php else: ?>
+                <div class="hq-table-wrap">
+                    <table class="hq-table hq-billing-table">
+                        <thead><tr><th>Periodo</th><th>Importo</th><th>Tipo</th><th>Stato</th><th>Nota</th><th>Quando</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($payments as $p): ?>
+                            <tr>
+                                <td><?php echo e((string) $p['period_label']); ?></td>
+                                <td><?php echo e(hqBillingFormatEur((int) $p['amount_cents'])); ?></td>
+                                <td><?php echo e((string) ($p['kind'] ?? 'manual')); ?></td>
+                                <td><?php echo e((string) $p['status']); ?></td>
+                                <td class="hq-muted"><?php echo e(mb_substr((string) ($p['note'] ?: '—'), 0, 40)); ?></td>
+                                <td><?php echo e(accFormatWhen((string) ($p['paid_at'] ?: $p['created_at']))); ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        <?php else: ?>
+            <?php if (!$orders): ?>
+                <p class="note">Nessun ordine per questo tenant.</p>
+            <?php else: ?>
+                <div class="hq-table-wrap">
+                    <table class="hq-table hq-billing-table">
+                        <thead>
+                        <tr>
+                            <th>Tipo</th><th>Dettaglio</th><th>Totale</th><th>Mensile</th><th>Stato</th><th>Origine</th><th>Quando</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <?php foreach ($orders as $o): ?>
+                            <tr>
+                                <td><?php echo e(hqBillingOrderLabel((string) $o['kind'])); ?></td>
+                                <td class="hq-muted"><?php echo e($hqBillingQtyBits($o)); ?></td>
+                                <td><?php echo e(hqBillingFormatEur((int) $o['total_cents'])); ?></td>
+                                <td><?php echo e(hqBillingFormatEur((int) $o['monthly_cents'])); ?></td>
+                                <td><?php echo e(hqBillingStatusLabel((string) $o['status'])); ?></td>
+                                <td><?php echo e((string) ($o['source'] ?? 'platform') === 'company' ? 'Cliente' : 'Platform'); ?></td>
+                                <td><?php echo e(accFormatWhen((string) ($o['paid_at'] ?: $o['created_at']))); ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        <?php endif; ?>
+    <?php else: ?>
+        <p class="note">Seleziona un tenant con piano assegnato.</p>
     <?php endif; ?>
 </section>
 
-<section class="hq-panel">
-    <header class="hq-panel-head"><div><h2>Storico pagamenti</h2></div></header>
-    <?php if (!$payments): ?>
-        <p class="note">Nessun pagamento.</p>
-    <?php else: ?>
-        <div class="hq-table-wrap">
-            <table class="hq-table">
-                <thead><tr><th>Periodo</th><th>Importo</th><th>Tipo</th><th>Stato</th><th>Nota</th><th>Quando</th></tr></thead>
-                <tbody>
-                <?php foreach ($payments as $p): ?>
-                    <tr>
-                        <td><?php echo e((string) $p['period_label']); ?></td>
-                        <td><?php echo e(hqBillingFormatEur((int) $p['amount_cents'])); ?></td>
-                        <td><?php echo e((string) ($p['kind'] ?? 'manual')); ?></td>
-                        <td><?php echo e((string) $p['status']); ?></td>
-                        <td><?php echo e((string) ($p['note'] ?: '—')); ?></td>
-                        <td><?php echo e(accFormatWhen((string) ($p['paid_at'] ?: $p['created_at']))); ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
+<?php foreach ($openRequests as $req):
+    $isQuoted = (string) ($req['status'] ?? '') === 'quoted';
+    $reqId = (int) $req['id'];
+    ?>
+<div class="hq-glass-overlay" id="billing-req-<?php echo $reqId; ?>" hidden data-hq-dialog>
+    <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="billing-req-title-<?php echo $reqId; ?>">
+        <header class="hq-glass-head" data-hq-dialog-drag>
+            <div>
+                <h2 id="billing-req-title-<?php echo $reqId; ?>">Conferma preventivo</h2>
+                <p class="hq-muted"><?php echo e((string) ($req['company_name'] ?? '')); ?> · <?php echo e($hqBillingQtyBits($req)); ?></p>
+            </div>
+            <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
+        </header>
+        <div class="hq-glass-body">
+            <form method="post" class="stack">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="order_id" value="<?php echo $reqId; ?>">
+                <input type="hidden" name="company_id" value="<?php echo (int) $req['company_id']; ?>">
+                <div class="hq-form-grid">
+                    <label>Utenti<?php echo hqFieldHelp('Utenti aggiuntivi da confermare nel preventivo.'); ?>
+                        <input name="users_qty" type="number" min="0" value="<?php echo (int) ($req['users_qty'] ?? 0); ?>">
+                    </label>
+                    <label>Antenne<?php echo hqFieldHelp('Quantità antenne da confermare nel preventivo.'); ?>
+                        <input name="antennas_qty" type="number" min="0" value="<?php echo (int) $req['antennas_qty']; ?>">
+                    </label>
+                    <label>Badge<?php echo hqFieldHelp('Quantità badge da confermare nel preventivo.'); ?>
+                        <input name="badges_qty" type="number" min="0" value="<?php echo (int) $req['badges_qty']; ?>">
+                    </label>
+                    <label>Prezzo antenna (EUR)<?php echo hqFieldHelp('Prezzo unitario antenna in euro, es. 350,00.'); ?>
+                        <input name="antenna_unit_eur" inputmode="decimal"
+                               value="<?php echo e(hqBillingEurInputValue((int) $req['antenna_unit_cents'])); ?>"
+                               placeholder="350,00">
+                    </label>
+                    <label>Prezzo badge (EUR)<?php echo hqFieldHelp('Prezzo unitario badge in euro, es. 0,70.'); ?>
+                        <input name="badge_unit_eur" inputmode="decimal"
+                               value="<?php echo e(hqBillingEurInputValue((int) $req['badge_unit_cents'])); ?>"
+                               placeholder="0,70">
+                    </label>
+                </div>
+                <label>Nota preventivo<?php echo hqFieldHelp('Nota commerciale sul preventivo ufficiale.'); ?>
+                    <input name="note" maxlength="255" value="<?php echo e((string) ($req['note'] ?? '')); ?>">
+                </label>
+                <div class="btn-row">
+                    <button class="btn btn-primary" type="submit" name="action" value="issue_quote">
+                        <?php echo $isQuoted ? 'Aggiorna preventivo' : 'Conferma preventivo'; ?>
+                    </button>
+                    <?php if ($isQuoted): ?>
+                        <button class="btn" type="submit" name="action" value="mark_paid">Segna pagato</button>
+                    <?php endif; ?>
+                    <button class="btn" type="submit" name="action" value="cancel_order" onclick="return confirm('Annullare?');">Annulla richiesta</button>
+                    <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
+                </div>
+            </form>
         </div>
-    <?php endif; ?>
-</section>
+    </div>
+</div>
+<?php endforeach; ?>
 
 <div class="hq-glass-overlay" id="billing-form" hidden data-hq-dialog<?php echo $openBillingForm ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="billing-form-title">
