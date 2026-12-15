@@ -78,6 +78,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 accFlash('Utente già presente o non valido.', 'err');
             }
         }
+    } elseif ($action === 'user_delete') {
+        $id = (int) ($_POST['user_id'] ?? 0);
+        $me = (int) (accUser()['id'] ?? 0);
+        if ($id <= 0 || $id === $me) {
+            accFlash('Eliminazione non valida (non puoi eliminare te stesso).', 'err');
+        } else {
+            $st = $pdo->prepare('SELECT id, username, full_name, role, company_id FROM users WHERE id = ? LIMIT 1');
+            $st->execute([$id]);
+            $target = $st->fetch() ?: null;
+            if (!$target) {
+                accFlash('Utente non trovato.', 'err');
+            } elseif (accNormalizeRole((string) ($target['role'] ?? '')) === 'platform' && !accIsPlatform()) {
+                accFlash('Non puoi eliminare un account platform.', 'err');
+            } else {
+                $cid = accWorkingCompanyId();
+                $targetCid = (int) ($target['company_id'] ?? 0);
+                if ($cid > 0 && $targetCid > 0 && $targetCid !== $cid && !accIsPlatform()) {
+                    accFlash('Utente non appartenente a questa azienda.', 'err');
+                } else {
+                    $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
+                    accAudit($pdo, 'user.delete', 'user', $id, [
+                        'username' => (string) ($target['username'] ?? ''),
+                        'source' => 'console',
+                    ]);
+                    accFlash('Utente eliminato: ' . (string) ($target['full_name'] ?: $target['username']) . '.');
+                }
+            }
+        }
     } elseif ($action === 'user_reset_initial') {
         $id = (int) ($_POST['user_id'] ?? 0);
         $me = (int) (accUser()['id'] ?? 0);
@@ -307,14 +335,20 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                         <?php endif; ?>
                     </td>
                     <td>
-                        <div class="btn-row">
+                        <div class="btn-row" style="flex-wrap:wrap;gap:6px;justify-content:flex-end">
                             <button type="button" class="btn" data-hq-edit="<?php echo e((string) $uid); ?>">Modifica</button>
                             <?php if ($uid !== (int) (accUser()['id'] ?? 0)): ?>
-                                <form method="post" style="display:inline" onsubmit="return confirm('Reinviare le credenziali? Verrà impostata la password temporanea Pwd.<?php echo e((string) $u['username']); ?>1!, obbligato il cambio al login e inviata l’email (se presente).');">
+                                <form method="post" style="display:inline;margin:0" onsubmit="return confirm('Reinviare le credenziali? Verrà impostata la password temporanea Pwd.<?php echo e((string) $u['username']); ?>1!, obbligato il cambio al login e inviata l’email (se presente).');">
                                     <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                     <input type="hidden" name="action" value="user_reset_initial">
                                     <input type="hidden" name="user_id" value="<?php echo e((string) $uid); ?>">
                                     <button class="btn" type="submit">Reinvia credenziali</button>
+                                </form>
+                                <form method="post" style="display:inline;margin:0" onsubmit="return confirm('Eliminare definitivamente l’utente «<?php echo e((string) $u['full_name']); ?>»?');">
+                                    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                    <input type="hidden" name="action" value="user_delete">
+                                    <input type="hidden" name="user_id" value="<?php echo e((string) $uid); ?>">
+                                    <button class="btn btn-danger" type="submit">Elimina</button>
                                 </form>
                             <?php endif; ?>
                         </div>

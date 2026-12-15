@@ -13,7 +13,38 @@ $filterKeys = ['q', 'company', 'role', 'status'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
     $action = (string) ($_POST['action'] ?? '');
     try {
-        if ($action === 'save') {
+        if ($action === 'delete') {
+            $id = (int) ($_POST['id'] ?? 0);
+            $me = (int) (accUser()['id'] ?? 0);
+            if ($id <= 0) {
+                throw new InvalidArgumentException('Utente non valido.');
+            }
+            if ($id === $me) {
+                throw new InvalidArgumentException('Non puoi eliminare te stesso.');
+            }
+            $st = $pdo->prepare('SELECT id, username, full_name, role FROM users WHERE id = ? LIMIT 1');
+            $st->execute([$id]);
+            $target = $st->fetch();
+            if (!$target) {
+                throw new InvalidArgumentException('Utente non trovato.');
+            }
+            if (accNormalizeRole((string) ($target['role'] ?? '')) === 'platform') {
+                $left = (int) $pdo->query(
+                    "SELECT COUNT(*) FROM users WHERE role IN ('platform','admin') AND id <> " . (int) $id
+                )->fetchColumn();
+                if ($left < 1) {
+                    throw new InvalidArgumentException('Non puoi eliminare l’ultimo account platform.');
+                }
+            }
+            $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
+            if (function_exists('accAudit')) {
+                accAudit($pdo, 'user.delete', 'user', $id, [
+                    'username' => (string) ($target['username'] ?? ''),
+                    'full_name' => (string) ($target['full_name'] ?? ''),
+                ]);
+            }
+            accFlash('Utente eliminato: ' . (string) ($target['full_name'] ?: $target['username']) . '.');
+        } elseif ($action === 'save') {
             $id = (int) ($_POST['id'] ?? 0);
             $username = trim((string) ($_POST['username'] ?? ''));
             $name = trim((string) ($_POST['full_name'] ?? ''));
@@ -269,10 +300,10 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                                     <?php endif; ?>
                                 </td>
                                 <td>
-                                    <div class="btn-row">
+                                    <div class="btn-row" style="flex-wrap:wrap;gap:6px;justify-content:flex-end">
                                         <a class="btn" href="<?php echo e(accAppUrl('platform/users.php?edit=' . (int) $u['id'] . ($filterQs !== '' ? '&' . $filterQs : ''))); ?>">Modifica</a>
                                         <?php if ((int) $u['id'] !== (int) (accUser()['id'] ?? 0)): ?>
-                                            <form method="post" action="<?php echo e(accAppUrl($listBase)); ?>" style="display:inline" onsubmit="return confirm('Reinviare le credenziali? Password temporanea Pwd.<?php echo e((string) $u['username']); ?>1!, cambio obbligatorio al login e email (se presente).');">
+                                            <form method="post" action="<?php echo e(accAppUrl($listBase)); ?>" style="display:inline;margin:0" onsubmit="return confirm('Reinviare le credenziali? Password temporanea Pwd.<?php echo e((string) $u['username']); ?>1!, cambio obbligatorio al login e email (se presente).');">
                                                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                                 <input type="hidden" name="action" value="save">
                                                 <input type="hidden" name="id" value="<?php echo (int) $u['id']; ?>">
@@ -284,6 +315,12 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                                                 <input type="hidden" name="status" value="<?php echo e((string) ($u['status'] ?? 'active')); ?>">
                                                 <input type="hidden" name="reset_initial_access" value="1">
                                                 <button class="btn" type="submit">Reinvia credenziali</button>
+                                            </form>
+                                            <form method="post" action="<?php echo e(accAppUrl($listBase)); ?>" style="display:inline;margin:0" onsubmit="return confirm('Eliminare definitivamente l’utente «<?php echo e((string) $u['full_name']); ?>» (<?php echo e((string) $u['username']); ?>)?');">
+                                                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                                <input type="hidden" name="action" value="delete">
+                                                <input type="hidden" name="id" value="<?php echo (int) $u['id']; ?>">
+                                                <button class="btn btn-danger" type="submit">Elimina</button>
                                             </form>
                                         <?php endif; ?>
                                     </div>
@@ -364,6 +401,14 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                     <?php endif; ?>
                 </div>
             </form>
+            <?php if ($edit && (int) ($edit['id'] ?? 0) > 0 && (int) $edit['id'] !== (int) (accUser()['id'] ?? 0)): ?>
+                <form method="post" action="<?php echo e(accAppUrl($listBase)); ?>" style="margin-top:12px" onsubmit="return confirm('Eliminare definitivamente l’utente «<?php echo e((string) ($edit['full_name'] ?? '')); ?>»?');">
+                    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                    <input type="hidden" name="action" value="delete">
+                    <input type="hidden" name="id" value="<?php echo (int) $edit['id']; ?>">
+                    <button class="btn btn-danger" type="submit">Elimina utente</button>
+                </form>
+            <?php endif; ?>
         </div>
     </div>
 </div>

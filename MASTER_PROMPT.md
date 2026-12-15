@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 14/12/2026 — **v0.6** (partner canale + manuali + security checklist)
+> **Ultimo aggiornamento:** 15/12/2026 — policy git/deploy (bugfix auto vs feature da concordare)
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One)  
 **Licenziante:** Core-One  
@@ -24,8 +24,53 @@ Deployment **cloud Docker** e **on-premises** (stesso codice, env diversi).
 Devi:
 - Comunicare in **italiano**
 - Non avviare XAMPP; usare **Docker Compose**
-- Commit + push su `main` dopo modifiche (salvo indicazione contraria)
+- Seguire la **policy git/deploy** (§1b): bugfix → commit+push+pull prod in automatico; modifiche serie → concordare prima
 - Non portare automaticamente ogni fix di Accoglienza: **valutare** prima
+
+---
+
+## 1b. Git, commit e produzione (obbligatorio)
+
+### Cosa fare in automatico vs cosa concordare
+
+| Tipo di lavoro | Azione |
+|----------------|--------|
+| **Bugfix / correzione piccola** (UI rotta, mail, Tab, delete mancante, regressione, typo funzionale) | **Senza chiedere:** `commit` → `push` `origin/main` → **pull + restart in produzione** |
+| **Modifica seria** (feature nuova, schema DB, billing/listino, sicurezza ampia, redesign UX, onboarding, partner, legale) | **Concordare** con Giuseppe prima di commit/push/prod. Implementare in locale; deploy solo dopo OK esplicito |
+| **Dubbio** se è “bug” o “serio” | Chiedere in una riga, poi procedere |
+
+Non includere in commit: `graphify-out/`, `.env`, segreti, `config.local.php` con credenziali.
+
+### Procedura git (Windows / agente HostIQ)
+
+```powershell
+# 1) Controlla
+git status -sb
+git diff --stat
+git log -3 --oneline
+
+# 2) Stage solo i file della correzione (mai graphify-out)
+git add path\to\file1 path\to\file2
+
+# 3) Commit (PowerShell here-string; non usare bash HEREDOC)
+git commit -m @'
+Messaggio breve: perché / effetto utente.
+'@
+
+# 4) Push
+git push origin main
+
+# 5) Produzione (solo dopo push ok) — hostiq.core-one.eu
+ssh -i C:\Users\giuse\.ssh\id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=accept-new root@138.199.192.226 "cd /app/HostIQ && GIT_SSH_COMMAND='ssh -i /root/.ssh/id_ed25519 -o StrictHostKeyChecking=accept-new' git pull --ff-only origin main && docker restart hostiq_app && git -C /app/HostIQ log -1 --oneline"
+```
+
+Rispondi in chat con: hash commit, conferma push, hash in produzione.
+
+### Lesson rete Docker prod
+
+- Su rete NPM: **`DB_HOST=hostiq_db`** (non `db`).
+- Proxy: `core-ledger_core_ledger_net`.
+- Comando equivalente on-server: `cd /app/HostIQ && GIT_SSH_COMMAND="ssh -i /root/.ssh/id_ed25519" git pull --ff-only origin main && docker restart hostiq_app`
 
 ---
 
@@ -160,11 +205,9 @@ Cliente: `admin/quotes.php` → `requested` / `quoted` / `paid`.
 | Security doc | `docs/SECURITY.md` (hardening + ambito pentest) |
 | Privilegi admin | `accCan` su gates/badges/media/company |
 
-### Lesson deploy
+### Deploy
 
-- Su rete NPM: **`DB_HOST=hostiq_db`** (non `db`).  
-- Proxy: `core-ledger_core_ledger_net`.  
-- Prod update: `cd /app/HostIQ && GIT_SSH_COMMAND="ssh -i /root/.ssh/id_ed25519" git pull && docker restart hostiq_app`
+Vedi **§1b** (procedura completa commit → push → pull prod). Bugfix in automatico; feature serie da concordare.
 
 ### In corso / prossimo
 
@@ -248,7 +291,8 @@ Cliente: `admin/quotes.php` → `requested` / `quoted` / `paid`.
 2. Patch Accoglienza ≠ merge automatico  
 3. Cloud e on-prem condividono il codice; cambiano env/URL  
 4. O365/Graph sale: soft-fail se non configurato  
-5. Commit/push automatici su questo repo  
+5. **Git:** bugfix → commit+push+pull prod automatici (§1b); modifiche serie → concordare prima  
+
 6. **Dipendenti non check-inano al totem ospiti**  
 7. Emergenza = solo **già presenti**  
 8. **Canale partner:** Cliente = Titolare; Partner = fornitore commerciale/Responsabile tipico; Core-One = sub-responsabile infrastruttura (sempre citata)  
@@ -259,9 +303,9 @@ Cliente: `admin/quotes.php` → `requested` / `quoted` / `paid`.
 ## 8. Prompt rapido
 
 ```
-Leggi C:\Docker\HostIQ\MASTER_PROMPT.md (§5 / §5b / docs/SECURITY.md).
+Leggi C:\Docker\HostIQ\MASTER_PROMPT.md (§1b git/deploy, §5 / §5b, docs/SECURITY.md).
 Continua HostIQ (Docker). Italiano. Non toccare Accoglienza salvo richiesta.
-Commit+push su Dibb3r/HostIQ. Non avviare XAMPP.
+Bugfix: commit+push+pull prod automatici (§1b). Feature serie: concordare prima. Non avviare XAMPP.
 ```
 
 ## 9. Allineamento Obsidian
@@ -274,6 +318,8 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 15/12/2026 | Policy §1b: bugfix → commit/push/pull prod auto; modifiche serie da concordare; procedura git Windows+SSH |
+| 15/12/2026 | Help campi ?; dialog no-close backdrop; avviso piano; bootstrap mail 1° utente; Elimina persone/utenti |
 | 14/12/2026 | v0.6 docs: MASTER aggiornato; manuali Platform / company_admin / Partner; SECURITY hardening+piano pentest; gap P1 security |
 | 14/12/2026 | HQ-Partner: vendite indirette + legale/privacy canale |
 | 14/12/2026 | Evolutive filoni (preventivi, privilegi, privacy, Graph, mail, onboarding, onprem, report, legale) |
