@@ -283,18 +283,32 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                     <label>Telefono<?php echo hqFieldHelp('Numero di telefono di contatto (opzionale).'); ?>
                         <input name="phone" maxlength="60" value="<?php echo e((string) ($edit['phone'] ?? '')); ?>">
                     </label>
-                    <label>Accesso HostIQ<?php echo hqFieldHelp('Crea o aggiorna l’utente di login collegato a questa email. Amministratore = tutto; Receptionist = desk; Assistente sicurezza = desk + punto di raccolta.'); ?>
-                        <select name="app_access">
-                            <?php foreach ($appAccessDefs as $ak => $alabel): ?>
-                                <option value="<?php echo e($ak); ?>" <?php echo $editAppAccess === $ak ? 'selected' : ''; ?>>
-                                    <?php echo e($alabel); ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </label>
                 </div>
                 <fieldset class="hq-priv">
-                    <legend>Ruoli sicurezza<?php echo hqFieldHelp('Responsabilità H&S sull’anagrafica (RLS, RSPP, …). Non sostituiscono l’accesso app; servono per emergenza e organizzazione.'); ?></legend>
+                    <legend>Permessi app<?php echo hqFieldHelp('Crea o aggiorna l’utente di login collegato all’email. Serve un’email valida.'); ?></legend>
+                    <div class="choices">
+                        <?php foreach ($appAccessDefs as $ak => $alabel): ?>
+                            <label class="choice">
+                                <input type="radio" name="app_access" value="<?php echo e($ak); ?>"
+                                    <?php echo $editAppAccess === $ak ? 'checked' : ''; ?>>
+                                <span>
+                                    <strong><?php echo e($alabel); ?></strong>
+                                    <?php if ($ak === 'company_admin'): ?>
+                                        <small>Gestione completa del tenant</small>
+                                    <?php elseif ($ak === 'reception'): ?>
+                                        <small>Desk operativo (reception)</small>
+                                    <?php elseif ($ak === 'security'): ?>
+                                        <small>Desk + punto di raccolta emergenza</small>
+                                    <?php else: ?>
+                                        <small>Solo anagrafica, senza login</small>
+                                    <?php endif; ?>
+                                </span>
+                            </label>
+                        <?php endforeach; ?>
+                    </div>
+                </fieldset>
+                <fieldset class="hq-priv">
+                    <legend>Ruoli sicurezza<?php echo hqFieldHelp('Responsabilità H&S sull’anagrafica (RLS, RSPP, …). Si possono cumulare. Entrano anche tra i destinatari mail emergenza.'); ?></legend>
                     <?php foreach ($safetyDefs as $sk => $slabel): ?>
                         <label class="choice">
                             <input type="checkbox" name="safety_roles[<?php echo e($sk); ?>]" value="1"
@@ -303,7 +317,7 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                         </label>
                     <?php endforeach; ?>
                 </fieldset>
-                <p class="hint">L’accesso app usa l’email dell’anagrafica. Se crei un nuovo accesso, viene generata la password temporanea e (se possibile) inviata via mail. I ruoli sicurezza RLS/RSPP ricevono anche le mail di emergenza.</p>
+                <p class="hint">Con un permesso app diverso da «Nessun accesso» viene creato/aggiornato l’utente di login (password temporanea + mail se possibile).</p>
                 <div class="btn-row">
                     <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva' : 'Aggiungi'; ?></button>
                     <?php if ($edit): ?>
