@@ -81,8 +81,7 @@ function accLayoutStart(string $title, string $active): void
                 $settingsNav['admin/gates.php'] = ['Ingressi', 'in'];
             }
             if (accIsAdmin($user)) {
-                $settingsNav['admin/offices.php'] = ['Zone uffici', 'building'];
-                $settingsNav['admin/zones.php'] = ['Zone magazzino', 'warehouse'];
+                $settingsNav['admin/zones.php'] = ['Zone', 'building'];
             }
             if (accIsAdmin($user) || accCan('badges', $user)) {
                 $settingsNav['admin/rfid_badges.php'] = ['Badge', 'qr'];

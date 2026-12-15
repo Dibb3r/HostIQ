@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * @param list<array{id:int,name:string}> $rooms
- * @param list<array<string,mixed>> $zones Zone magazzino
+ * @param list<array<string,mixed>> $zones Zone magazzino (kind=warehouse)
  * @param list<array<string,mixed>> $offices Uffici configurati
  * @param array<string,mixed> $preset
  */
@@ -146,7 +146,7 @@ function accRenderVisitForm(
                 <label>Sala o ufficio<?php echo hqFieldHelp('Indica liberamente dove si troverà l’ospite (nessun ufficio ancora in elenco).'); ?>
                     <input name="place_office" maxlength="191" required value="<?php echo e((string) ($preset['place_label'] ?? '')); ?>">
                 </label>
-                <p class="hint">Nessun ufficio configurato. Un amministratore li aggiunge in Uffici.</p>
+                <p class="hint">Nessuna zona ufficio configurata. Un amministratore le aggiunge in Zone (tipo Ufficio).</p>
             <?php endif; ?>
         </div>
         <div class="when-warehouse">
@@ -160,7 +160,7 @@ function accRenderVisitForm(
                     </select>
                 </label>
             <?php else: ?>
-                <p class="hint">Nessuna zona configurata. Un amministratore le aggiunge in Zone magazzino.</p>
+                <p class="hint">Nessuna zona magazzino configurata. Un amministratore le aggiunge in Zone (tipo Magazzino).</p>
             <?php endif; ?>
         </div>
     </fieldset>
