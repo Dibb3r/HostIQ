@@ -74,7 +74,7 @@ Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 | `initial` | Prima fornitura antenne + badge + base utenti |
 | `addon` | Incrementi utenti / antenne / badge |
 | `renewal` | Canone mensile (solo utenti) |
-| Richiesta cliente | Da `admin/quotes.php` → stato `requested` → tu **Emetti preventivo** (`quoted`) → **Segna pagato** |
+| Richiesta cliente | Da Preventivi hardware → `requested` (stima listino) → tu **Conferma preventivo** (`quoted`, prezzi in EUR) → **Segna pagato** |
 
 Ad ogni cambio stato (`requested` / `quoted` / `paid` / `canceled`) parte una mail operativa:
 - **vendita diretta** → Posta Core-One

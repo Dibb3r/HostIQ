@@ -239,6 +239,32 @@ function hqBillingFormatEur(int $cents): string
     return number_format($cents / 100, 2, ',', '.') . ' EUR';
 }
 
+/** Valore per input decimali IT (es. 350,00). */
+function hqBillingEurInputValue(int $cents): string
+{
+    return number_format(max(0, $cents) / 100, 2, ',', '');
+}
+
+/** Parse «350,00» / «350.00» → centesimi. */
+function hqBillingParseEurToCents(string $value): int
+{
+    $value = trim(str_replace(["\xc2\xa0", ' '], '', $value));
+    if ($value === '') {
+        return 0;
+    }
+    // 1.234,56 → 1234.56 ; 1234.56 resta 1234.56
+    if (str_contains($value, ',') && str_contains($value, '.')) {
+        $value = str_replace('.', '', $value);
+        $value = str_replace(',', '.', $value);
+    } else {
+        $value = str_replace(',', '.', $value);
+    }
+    if (!is_numeric($value)) {
+        return 0;
+    }
+    return max(0, (int) round((float) $value * 100));
+}
+
 function hqBillingMinBadges(array $plan, int $employees): int
 {
     $extra = (int) ($plan['badge_extra_min'] ?? 20);

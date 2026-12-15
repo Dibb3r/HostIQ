@@ -28,19 +28,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             }
             $cid = (int) $order['company_id'];
             if ($action === 'issue_quote') {
+                $antennaCents = array_key_exists('antenna_unit_eur', $_POST)
+                    ? hqBillingParseEurToCents((string) $_POST['antenna_unit_eur'])
+                    : (int) ($_POST['antenna_unit_cents'] ?? $order['antenna_unit_cents']);
+                $badgeCents = array_key_exists('badge_unit_eur', $_POST)
+                    ? hqBillingParseEurToCents((string) $_POST['badge_unit_eur'])
+                    : (int) ($_POST['badge_unit_cents'] ?? $order['badge_unit_cents']);
                 $result = hqBillingIssueQuote($pdo, $oid, [
+                    'users_qty' => (int) ($_POST['users_qty'] ?? $order['users_qty'] ?? 0),
                     'antennas_qty' => (int) ($_POST['antennas_qty'] ?? $order['antennas_qty']),
                     'badges_qty' => (int) ($_POST['badges_qty'] ?? $order['badges_qty']),
-                    'antenna_unit_cents' => (int) ($_POST['antenna_unit_cents'] ?? $order['antenna_unit_cents']),
-                    'badge_unit_cents' => (int) ($_POST['badge_unit_cents'] ?? $order['badge_unit_cents']),
+                    'antenna_unit_cents' => $antennaCents,
+                    'badge_unit_cents' => $badgeCents,
                     'note' => trim((string) ($_POST['note'] ?? $order['note'] ?? '')),
                 ]);
                 if (empty($result['ok'])) {
-                    throw new InvalidArgumentException((string) ($result['error'] ?? 'Preventivo non emesso.'));
+                    throw new InvalidArgumentException((string) ($result['error'] ?? 'Preventivo non confermato.'));
                 }
                 $q = $result['quote'] ?? [];
                 $n = $result['notify'] ?? [];
-                $flash = 'Preventivo emesso: ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.';
+                $flash = 'Preventivo confermato: ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.';
                 if (($n['channel'] ?? '') === 'partner') {
                     $flash .= ' Mail a Core-One + partner.';
                 } else {
@@ -188,10 +195,11 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
 <section class="hq-panel">
     <header class="hq-panel-head">
         <div>
-            <h2>Richieste preventivo (clienti)</h2>
+            <h2>Richieste dal cliente</h2>
             <p>
-                Il company_admin invia da Preventivi hardware. Qui emetti il preventivo, poi segni il pagamento.
-                A ogni cambio stato: mail a Core-One; se il tenant ha partner, anche al partner.
+                Il cliente ha inviato una <strong>richiesta</strong> (stima di listino). Qui tu
+                <strong>confermi il preventivo ufficiale</strong> (puoi correggere quantità e prezzi),
+                poi segni il pagamento quando è saldato. Mail a ogni cambio stato (Core-One; + partner se indiretto).
             </p>
         </div>
     </header>
@@ -199,11 +207,13 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         <table class="hq-table">
             <thead>
             <tr>
-                <th>Azienda</th><th>Qty</th><th>Stima</th><th>Stato</th><th>Nota</th><th>Azioni</th>
+                <th>Azienda</th><th>Qty richiesta</th><th>Stima listino</th><th>Stato</th><th>Nota</th><th>Conferma Core-One</th>
             </tr>
             </thead>
             <tbody>
-            <?php foreach ($openRequests as $req): ?>
+            <?php foreach ($openRequests as $req):
+                $isQuoted = (string) ($req['status'] ?? '') === 'quoted';
+                ?>
                 <tr>
                         <td>
                         <a href="<?php echo e(accAppUrl('platform/billing.php?company_id=' . (int) $req['company_id'])); ?>">
@@ -235,30 +245,39 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                     <td><?php echo e(hqBillingStatusLabel((string) $req['status'])); ?></td>
                     <td class="hq-muted"><?php echo e((string) ($req['note'] ?: '—')); ?></td>
                     <td>
-                        <form method="post" class="stack" style="gap:8px;min-width:220px">
+                        <form method="post" class="stack" style="gap:8px;min-width:260px">
                             <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                             <input type="hidden" name="order_id" value="<?php echo (int) $req['id']; ?>">
                             <input type="hidden" name="company_id" value="<?php echo (int) $req['company_id']; ?>">
                             <div class="hq-form-grid">
+                                <label>Utenti<?php echo hqFieldHelp('Utenti aggiuntivi da confermare nel preventivo.'); ?>
+                                    <input name="users_qty" type="number" min="0" value="<?php echo (int) ($req['users_qty'] ?? 0); ?>">
+                                </label>
                                 <label>Antenne<?php echo hqFieldHelp('Quantità antenne da confermare nel preventivo.'); ?>
                                     <input name="antennas_qty" type="number" min="0" value="<?php echo (int) $req['antennas_qty']; ?>">
                                 </label>
                                 <label>Badge<?php echo hqFieldHelp('Quantità badge da confermare nel preventivo.'); ?>
                                     <input name="badges_qty" type="number" min="0" value="<?php echo (int) $req['badges_qty']; ?>">
                                 </label>
-                                <label>€ antenna (cent)<?php echo hqFieldHelp('Prezzo unitario antenna in centesimi di euro.'); ?>
-                                    <input name="antenna_unit_cents" type="number" min="0" value="<?php echo (int) $req['antenna_unit_cents']; ?>">
+                                <label>Prezzo antenna (EUR)<?php echo hqFieldHelp('Prezzo unitario antenna in euro, es. 350,00.'); ?>
+                                    <input name="antenna_unit_eur" inputmode="decimal"
+                                           value="<?php echo e(hqBillingEurInputValue((int) $req['antenna_unit_cents'])); ?>"
+                                           placeholder="350,00">
                                 </label>
-                                <label>€ badge (cent)<?php echo hqFieldHelp('Prezzo unitario badge in centesimi di euro.'); ?>
-                                    <input name="badge_unit_cents" type="number" min="0" value="<?php echo (int) $req['badge_unit_cents']; ?>">
+                                <label>Prezzo badge (EUR)<?php echo hqFieldHelp('Prezzo unitario badge in euro, es. 0,70.'); ?>
+                                    <input name="badge_unit_eur" inputmode="decimal"
+                                           value="<?php echo e(hqBillingEurInputValue((int) $req['badge_unit_cents'])); ?>"
+                                           placeholder="0,70">
                                 </label>
                             </div>
-                            <label>Nota preventivo<?php echo hqFieldHelp('Nota commerciale allegata al preventivo emesso.'); ?>
+                            <label>Nota preventivo<?php echo hqFieldHelp('Nota commerciale sul preventivo ufficiale.'); ?>
                                 <input name="note" maxlength="255" value="<?php echo e((string) ($req['note'] ?? '')); ?>">
                             </label>
                             <div class="btn-row">
-                                <button class="btn btn-primary" type="submit" name="action" value="issue_quote">Emetti preventivo</button>
-                                <?php if ((string) $req['status'] === 'quoted'): ?>
+                                <button class="btn btn-primary" type="submit" name="action" value="issue_quote">
+                                    <?php echo $isQuoted ? 'Aggiorna preventivo' : 'Conferma preventivo'; ?>
+                                </button>
+                                <?php if ($isQuoted): ?>
                                     <button class="btn" type="submit" name="action" value="mark_paid">Segna pagato</button>
                                 <?php endif; ?>
                                 <button class="btn" type="submit" name="action" value="cancel_order" onclick="return confirm('Annullare?');">Annulla</button>
