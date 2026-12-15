@@ -99,6 +99,132 @@ function accRfidStatusLabel(string $status): string
     };
 }
 
+/** Token QR univoco per badge digitali. */
+function accRfidUniqueDigitalToken(PDO $pdo): string
+{
+    for ($i = 0; $i < 16; $i++) {
+        $token = function_exists('accToken') ? accToken() : bin2hex(random_bytes(24));
+        $st = $pdo->prepare('SELECT id FROM badges WHERE token = ? LIMIT 1');
+        $st->execute([$token]);
+        if (!$st->fetch()) {
+            return $token;
+        }
+    }
+    return bin2hex(random_bytes(24));
+}
+
+/**
+ * Codice digitale univoco (B-00012) collegato al numero RFID.
+ * Se già usato da un altro badge digitale, aggiunge suffisso -R{id}.
+ */
+function accRfidUniqueDigitalCode(PDO $pdo, int $badgeNumber, int $excludeDigitalId = 0, int $rfidId = 0): string
+{
+    $base = 'B-' . str_pad((string) max(0, $badgeNumber), 4, '0', STR_PAD_LEFT);
+    $candidates = [$base];
+    if ($rfidId > 0) {
+        $candidates[] = $base . '-R' . $rfidId;
+    }
+    $candidates[] = $base . '-' . strtoupper(bin2hex(random_bytes(2)));
+    foreach ($candidates as $code) {
+        $st = $pdo->prepare('SELECT id FROM badges WHERE code = ? AND id <> ? LIMIT 1');
+        $st->execute([$code, $excludeDigitalId]);
+        if (!$st->fetch()) {
+            return $code;
+        }
+    }
+    return $base . '-' . strtoupper(bin2hex(random_bytes(4)));
+}
+
+/**
+ * Controlli di unicità: numeri badge, RFID, token QR digitali.
+ *
+ * @return list<string> messaggi di avviso (vuoto = ok)
+ */
+function accRfidIntegrityWarnings(PDO $pdo, int $companyId = 0): array
+{
+    $companyId = $companyId > 0 ? $companyId : (function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0);
+    $warnings = [];
+    $scopeSql = '';
+    $scopeArgs = [];
+    if ($companyId > 0) {
+        $scopeSql = ' AND (company_id = ? OR company_id IS NULL)';
+        $scopeArgs[] = $companyId;
+    }
+
+    try {
+        $st = $pdo->prepare(
+            "SELECT badge_number, COUNT(*) AS c, GROUP_CONCAT(id ORDER BY id) AS ids
+             FROM rfid_badges WHERE 1=1{$scopeSql}
+             GROUP BY badge_number HAVING c > 1"
+        );
+        $st->execute($scopeArgs);
+        foreach ($st->fetchAll() ?: [] as $row) {
+            $warnings[] = 'Numero badge duplicato: n° ' . (int) $row['badge_number']
+                . ' usato da ' . (int) $row['c'] . ' badge (id ' . (string) $row['ids'] . ').';
+        }
+
+        $st = $pdo->prepare(
+            "SELECT rfid_code, COUNT(*) AS c, GROUP_CONCAT(id ORDER BY id) AS ids
+             FROM rfid_badges WHERE 1=1{$scopeSql}
+             GROUP BY rfid_code HAVING c > 1"
+        );
+        $st->execute($scopeArgs);
+        foreach ($st->fetchAll() ?: [] as $row) {
+            $warnings[] = 'Codice RFID duplicato: «' . (string) $row['rfid_code'] . '»'
+                . ' su ' . (int) $row['c'] . ' badge (id ' . (string) $row['ids'] . ').';
+        }
+
+        // Stesso badge digitale (stesso QR) collegato a più RFID
+        $st = $pdo->prepare(
+            "SELECT digital_badge_id, COUNT(*) AS c, GROUP_CONCAT(id ORDER BY id) AS ids
+             FROM rfid_badges
+             WHERE digital_badge_id IS NOT NULL{$scopeSql}
+             GROUP BY digital_badge_id HAVING c > 1"
+        );
+        $st->execute($scopeArgs);
+        foreach ($st->fetchAll() ?: [] as $row) {
+            $warnings[] = 'Stesso QR digitale collegato a ' . (int) $row['c']
+                . ' badge RFID (digital id ' . (int) $row['digital_badge_id']
+                . ', rfid id ' . (string) $row['ids'] . ').';
+        }
+
+        // Token QR duplicati nella tabella badges (payload QR = t.php?b=token)
+        $sql = "SELECT d.token, COUNT(*) AS c, GROUP_CONCAT(d.id ORDER BY d.id) AS ids
+                FROM badges d
+                INNER JOIN rfid_badges r ON r.digital_badge_id = d.id
+                WHERE d.token <> ''";
+        $args = [];
+        if ($companyId > 0) {
+            $sql .= ' AND (r.company_id = ? OR r.company_id IS NULL)';
+            $args[] = $companyId;
+        }
+        $sql .= ' GROUP BY d.token HAVING c > 1';
+        $st = $pdo->prepare($sql);
+        $st->execute($args);
+        foreach ($st->fetchAll() ?: [] as $row) {
+            $warnings[] = 'Codice QR (token) duplicato: stesso token su ' . (int) $row['c']
+                . ' badge digitali (id ' . (string) $row['ids'] . ').';
+        }
+
+        // Anche token duplicati globali in badges (tutti i permanenti)
+        $st = $pdo->query(
+            "SELECT token, COUNT(*) AS c, GROUP_CONCAT(id ORDER BY id) AS ids
+             FROM badges WHERE token <> '' GROUP BY token HAVING c > 1 LIMIT 20"
+        );
+        foreach ($st ? ($st->fetchAll() ?: []) : [] as $row) {
+            $msg = 'Codice QR duplicato nel sistema: token ripetuto su badge digitali id '
+                . (string) $row['ids'] . '.';
+            if (!in_array($msg, $warnings, true)) {
+                $warnings[] = $msg;
+            }
+        }
+    } catch (Throwable $e) {
+        // ignore soft
+    }
+
+    return $warnings;
+}
+
 /** @return list<array<string,mixed>> */
 function accRfidBadgeList(PDO $pdo, string $status = '', string $kind = '', int $companyId = 0): array
 {
@@ -303,8 +429,22 @@ function accRfidSyncDigitalBadge(PDO $pdo, int $rfidId): void
     $name = trim((string) ($row['holder_name'] ?? ''));
     $email = strtolower(trim((string) ($row['holder_email'] ?? '')));
     $company = trim((string) ($row['holder_company'] ?? ''));
-    $code = 'B-' . str_pad((string) (int) $row['badge_number'], 4, '0', STR_PAD_LEFT);
     $digitalId = (int) ($row['digital_badge_id'] ?? 0);
+    $code = accRfidUniqueDigitalCode($pdo, (int) $row['badge_number'], $digitalId, $rfidId);
+
+    // Un solo RFID per badge digitale (stesso QR)
+    if ($digitalId > 0) {
+        $shared = $pdo->prepare(
+            'SELECT id FROM rfid_badges WHERE digital_badge_id = ? AND id <> ? LIMIT 1'
+        );
+        $shared->execute([$digitalId, $rfidId]);
+        if ($shared->fetch()) {
+            // Distacca e ricrea un QR dedicato
+            $digitalId = 0;
+            $pdo->prepare('UPDATE rfid_badges SET digital_badge_id = NULL WHERE id = ?')->execute([$rfidId]);
+            $code = accRfidUniqueDigitalCode($pdo, (int) $row['badge_number'], 0, $rfidId);
+        }
+    }
 
     if ($kind === 'consultant') {
         $hostIn = [
@@ -315,7 +455,7 @@ function accRfidSyncDigitalBadge(PDO $pdo, int $rfidId): void
             'host_phone' => (string) ($row['host_phone'] ?? ''),
         ];
         if ($digitalId > 0 && function_exists('accUpdateConsultantBadge')) {
-            accUpdateConsultantBadge(
+            $updated = accUpdateConsultantBadge(
                 $pdo,
                 $digitalId,
                 $name,
@@ -326,10 +466,29 @@ function accRfidSyncDigitalBadge(PDO $pdo, int $rfidId): void
                 ($row['status'] ?? '') === 'retired' ? 'retired' : 'issued',
                 $hostIn
             );
+            if (empty($updated['ok'])) {
+                // codice già usato → riprova con codice univoco forzato
+                $code = accRfidUniqueDigitalCode($pdo, (int) $row['badge_number'], $digitalId, $rfidId);
+                accUpdateConsultantBadge(
+                    $pdo,
+                    $digitalId,
+                    $name,
+                    $company,
+                    $email,
+                    '',
+                    $code,
+                    ($row['status'] ?? '') === 'retired' ? 'retired' : 'issued',
+                    $hostIn
+                );
+            }
             return;
         }
         if (function_exists('accCreateConsultantBadge')) {
             $created = accCreateConsultantBadge($pdo, $name, $company, $email, '', $code, $hostIn);
+            if (empty($created['ok'])) {
+                $code = accRfidUniqueDigitalCode($pdo, (int) $row['badge_number'], 0, $rfidId);
+                $created = accCreateConsultantBadge($pdo, $name, $company, $email, '', $code, $hostIn);
+            }
             if (!empty($created['ok']) && !empty($created['badge']['id'])) {
                 $pdo->prepare('UPDATE rfid_badges SET digital_badge_id = ? WHERE id = ?')
                     ->execute([(int) $created['badge']['id'], $rfidId]);
@@ -338,15 +497,26 @@ function accRfidSyncDigitalBadge(PDO $pdo, int $rfidId): void
         return;
     }
 
-    // Dipendente / fornitore: stesso canale QR totem dei consulenti
+    // Dipendente / fornitore / cliente: stesso canale QR totem dei consulenti
     if ($digitalId > 0) {
-        $pdo->prepare(
-            "UPDATE badges SET code = ?, status = ?, person_id = COALESCE(person_id, person_id) WHERE id = ?"
-        )->execute([
-            $code,
-            ($row['status'] ?? '') === 'retired' ? 'retired' : 'issued',
-            $digitalId,
-        ]);
+        try {
+            $pdo->prepare(
+                'UPDATE badges SET code = ?, status = ? WHERE id = ?'
+            )->execute([
+                $code,
+                ($row['status'] ?? '') === 'retired' ? 'retired' : 'issued',
+                $digitalId,
+            ]);
+        } catch (Throwable $e) {
+            $code = accRfidUniqueDigitalCode($pdo, (int) $row['badge_number'], $digitalId, $rfidId);
+            $pdo->prepare(
+                'UPDATE badges SET code = ?, status = ? WHERE id = ?'
+            )->execute([
+                $code,
+                ($row['status'] ?? '') === 'retired' ? 'retired' : 'issued',
+                $digitalId,
+            ]);
+        }
         if ($name !== '') {
             $st = $pdo->prepare('SELECT person_id FROM badges WHERE id = ?');
             $st->execute([$digitalId]);
@@ -360,25 +530,46 @@ function accRfidSyncDigitalBadge(PDO $pdo, int $rfidId): void
     }
     $kind = (string) ($row['holder_kind'] ?? 'consultant');
     $personCategory = accRfidHolderKindToPersonCategory($kind);
-    $personId = accSavePerson($pdo, $name !== '' ? $name : $code, $company, $email, '', $personCategory);
+    $personId = (int) ($row['person_id'] ?? 0);
+    if ($personId <= 0) {
+        $personId = accSavePerson($pdo, $name !== '' ? $name : $code, $company, $email, '', $personCategory);
+    }
     if (function_exists('hqRefuseIfPersonBlocked')) {
         $blockedMsg = hqRefuseIfPersonBlocked($pdo, $personId);
         if ($blockedMsg !== null) {
             return;
         }
     }
-    $token = accToken();
-    $pdo->prepare(
-        "INSERT INTO badges (code, token, category, person_id, status, host_name, host_email, host_phone)
-         VALUES (?, ?, 'consultant', ?, 'issued', ?, ?, ?)"
-    )->execute([
-        $code,
-        $token,
-        $personId,
-        (string) ($row['host_name'] ?? ''),
-        strtolower(trim((string) ($row['host_email'] ?? ''))),
-        (string) ($row['host_phone'] ?? ''),
-    ]);
+    $token = accRfidUniqueDigitalToken($pdo);
+    try {
+        $pdo->prepare(
+            "INSERT INTO badges (code, token, category, person_id, status, host_name, host_email, host_phone)
+             VALUES (?, ?, ?, ?, 'issued', ?, ?, ?)"
+        )->execute([
+            $code,
+            $token,
+            in_array($personCategory, ['consultant', 'employee', 'supplier', 'client'], true) ? $personCategory : 'consultant',
+            $personId,
+            (string) ($row['host_name'] ?? ''),
+            strtolower(trim((string) ($row['host_email'] ?? ''))),
+            (string) ($row['host_phone'] ?? ''),
+        ]);
+    } catch (Throwable $e) {
+        $code = accRfidUniqueDigitalCode($pdo, (int) $row['badge_number'], 0, $rfidId);
+        $token = accRfidUniqueDigitalToken($pdo);
+        $pdo->prepare(
+            "INSERT INTO badges (code, token, category, person_id, status, host_name, host_email, host_phone)
+             VALUES (?, ?, ?, ?, 'issued', ?, ?, ?)"
+        )->execute([
+            $code,
+            $token,
+            in_array($personCategory, ['consultant', 'employee', 'supplier', 'client'], true) ? $personCategory : 'consultant',
+            $personId,
+            (string) ($row['host_name'] ?? ''),
+            strtolower(trim((string) ($row['host_email'] ?? ''))),
+            (string) ($row['host_phone'] ?? ''),
+        ]);
+    }
     $pdo->prepare('UPDATE rfid_badges SET digital_badge_id = ? WHERE id = ?')
         ->execute([(int) $pdo->lastInsertId(), $rfidId]);
 }
@@ -481,15 +672,66 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
         }
     }
 
-    $dupN = $pdo->prepare('SELECT id FROM rfid_badges WHERE badge_number = ? AND id <> ? LIMIT 1');
+    $dupN = $pdo->prepare(
+        'SELECT id, badge_number FROM rfid_badges WHERE badge_number = ? AND id <> ? LIMIT 1'
+    );
     $dupN->execute([$number, $id]);
-    if ($dupN->fetch()) {
-        return ['ok' => false, 'error' => 'Questo numero badge è già in elenco.'];
+    $dupNumber = $dupN->fetch();
+    if ($dupNumber) {
+        return [
+            'ok' => false,
+            'error' => 'Numero badge già assegnato: il n° ' . $number
+                . ' è già usato da un altro badge (id ' . (int) $dupNumber['id']
+                . '). Scegli un numero diverso.',
+        ];
     }
-    $dupR = $pdo->prepare('SELECT id FROM rfid_badges WHERE rfid_code = ? AND id <> ? LIMIT 1');
+    $dupR = $pdo->prepare(
+        'SELECT id, rfid_code FROM rfid_badges WHERE rfid_code = ? AND id <> ? LIMIT 1'
+    );
     $dupR->execute([$rfid, $id]);
-    if ($dupR->fetch()) {
-        return ['ok' => false, 'error' => 'Questo codice RFID è già in elenco.'];
+    $dupRfid = $dupR->fetch();
+    if ($dupRfid) {
+        return [
+            'ok' => false,
+            'error' => 'Codice RFID già assegnato: «' . $rfid
+                . '» è già usato da un altro badge (id ' . (int) $dupRfid['id']
+                . '). Ogni chip deve avere un codice univoco.',
+        ];
+    }
+
+    // QR digitale: se in modifica e già collegato, il token deve restare univoco
+    if ($id > 0) {
+        $existing = accRfidBadgeById($pdo, $id);
+        $digitalId = (int) ($existing['digital_badge_id'] ?? 0);
+        if ($digitalId > 0) {
+            $tokSt = $pdo->prepare('SELECT token FROM badges WHERE id = ? LIMIT 1');
+            $tokSt->execute([$digitalId]);
+            $tok = strtolower(trim((string) ($tokSt->fetchColumn() ?: '')));
+            if ($tok !== '') {
+                $dupTok = $pdo->prepare(
+                    'SELECT id FROM badges WHERE token = ? AND id <> ? LIMIT 1'
+                );
+                $dupTok->execute([$tok, $digitalId]);
+                if ($dupTok->fetch()) {
+                    return [
+                        'ok' => false,
+                        'error' => 'Codice QR già in uso: lo stesso token QR risulta su più badge digitali. '
+                            . 'Salvataggio bloccato: contatta assistenza o ricrea il badge digitale.',
+                    ];
+                }
+            }
+            $sharedDig = $pdo->prepare(
+                'SELECT id FROM rfid_badges WHERE digital_badge_id = ? AND id <> ? LIMIT 1'
+            );
+            $sharedDig->execute([$digitalId, $id]);
+            if ($sharedDig->fetch()) {
+                return [
+                    'ok' => false,
+                    'error' => 'Codice QR già collegato: lo stesso badge digitale (QR) è associato a più badge RFID. '
+                        . 'Ogni badge deve avere un QR distinto.',
+                ];
+            }
+        }
     }
 
     $statusIn = (string) ($in['status'] ?? '');
@@ -522,11 +764,50 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
             $status = 'assigned';
         }
 
+        try {
+            $pdo->prepare(
+                'UPDATE rfid_badges SET company_id = ?, badge_number = ?, rfid_code = ?, holder_kind = ?, status = ?, notes = ?,
+                    person_id = ?, holder_name = ?, holder_email = ?, holder_phone = ?, holder_company = ?,
+                    host_person_id = ?, host_name = ?, host_email = ?, host_phone = ?
+                 WHERE id = ?'
+            )->execute([
+                $companyId > 0 ? $companyId : null,
+                $number, $rfid, $kind, $status, $notes,
+                $personId > 0 ? $personId : null,
+                $holderName,
+                $holderEmail,
+                $holderPhone,
+                $holderCompany,
+                $storeHost && $hostPersonId > 0 ? $hostPersonId : null,
+                $storeHost ? $hostName : '',
+                $storeHost ? $hostEmail : '',
+                $storeHost ? $hostPhone : '',
+                $id,
+            ]);
+        } catch (PDOException $e) {
+            $msg = $e->getMessage();
+            if (stripos($msg, 'uq_rfid_number') !== false || stripos($msg, 'badge_number') !== false) {
+                return ['ok' => false, 'error' => 'Numero badge già assegnato a un altro badge. Scegli un numero diverso.'];
+            }
+            if (stripos($msg, 'uq_rfid_code') !== false || stripos($msg, 'rfid_code') !== false) {
+                return ['ok' => false, 'error' => 'Codice RFID già assegnato a un altro badge. Ogni chip deve essere univoco.'];
+            }
+            throw $e;
+        }
+        if ($kind !== 'pool') {
+            accRfidSyncDigitalBadge($pdo, $id);
+        }
+        return ['ok' => true, 'id' => $id];
+    }
+
+    $status = $kind === 'pool' ? 'available' : 'assigned';
+    try {
         $pdo->prepare(
-            'UPDATE rfid_badges SET company_id = ?, badge_number = ?, rfid_code = ?, holder_kind = ?, status = ?, notes = ?,
-                person_id = ?, holder_name = ?, holder_email = ?, holder_phone = ?, holder_company = ?,
-                host_person_id = ?, host_name = ?, host_email = ?, host_phone = ?
-             WHERE id = ?'
+            "INSERT INTO rfid_badges (
+                company_id, badge_number, rfid_code, holder_kind, status, notes,
+                person_id, holder_name, holder_email, holder_phone, holder_company,
+                host_person_id, host_name, host_email, host_phone
+             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
         )->execute([
             $companyId > 0 ? $companyId : null,
             $number, $rfid, $kind, $status, $notes,
@@ -539,34 +820,17 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
             $storeHost ? $hostName : '',
             $storeHost ? $hostEmail : '',
             $storeHost ? $hostPhone : '',
-            $id,
         ]);
-        if ($kind !== 'pool') {
-            accRfidSyncDigitalBadge($pdo, $id);
+    } catch (PDOException $e) {
+        $msg = $e->getMessage();
+        if (stripos($msg, 'uq_rfid_number') !== false || stripos($msg, 'badge_number') !== false) {
+            return ['ok' => false, 'error' => 'Numero badge già assegnato a un altro badge. Scegli un numero diverso.'];
         }
-        return ['ok' => true, 'id' => $id];
+        if (stripos($msg, 'uq_rfid_code') !== false || stripos($msg, 'rfid_code') !== false) {
+            return ['ok' => false, 'error' => 'Codice RFID già assegnato a un altro badge. Ogni chip deve essere univoco.'];
+        }
+        throw $e;
     }
-
-    $status = $kind === 'pool' ? 'available' : 'assigned';
-    $pdo->prepare(
-        "INSERT INTO rfid_badges (
-            company_id, badge_number, rfid_code, holder_kind, status, notes,
-            person_id, holder_name, holder_email, holder_phone, holder_company,
-            host_person_id, host_name, host_email, host_phone
-         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
-    )->execute([
-        $companyId > 0 ? $companyId : null,
-        $number, $rfid, $kind, $status, $notes,
-        $personId > 0 ? $personId : null,
-        $holderName,
-        $holderEmail,
-        $holderPhone,
-        $holderCompany,
-        $storeHost && $hostPersonId > 0 ? $hostPersonId : null,
-        $storeHost ? $hostName : '',
-        $storeHost ? $hostEmail : '',
-        $storeHost ? $hostPhone : '',
-    ]);
     $newId = (int) $pdo->lastInsertId();
     if ($kind !== 'pool') {
         accRfidSyncDigitalBadge($pdo, $newId);

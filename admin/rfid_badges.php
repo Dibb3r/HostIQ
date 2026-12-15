@@ -83,6 +83,7 @@ require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Badge', 'admin/rfid_badges.php');
 
 $stock = accRfidStockSummary($pdo);
+$integrityWarnings = accRfidIntegrityWarnings($pdo);
 $rows = accRfidBadgeList($pdo, '', in_array($filterKind, accRfidHolderKinds(), true) ? $filterKind : '');
 $next = accRfidNextAvailable($pdo);
 $formKind = (string) ($editing['holder_kind'] ?? ($wantNew && in_array($filterKind, accRfidHolderKinds(), true) ? $filterKind : 'pool'));
@@ -140,6 +141,9 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
             <?php if ((int) $stock['purchased'] > 0 && (int) $stock['slots_free'] <= 0): ?>
                 <p class="note">Stock esaurito: richiedi un add-on badge in Billing / preventivo hardware.</p>
             <?php endif; ?>
+            <?php foreach ($integrityWarnings as $warn): ?>
+                <p class="banner is-err" role="alert"><?php echo e($warn); ?></p>
+            <?php endforeach; ?>
         </div>
         <div class="btn-row">
             <a class="btn<?php echo $filterKind === '' ? ' btn-primary' : ''; ?>" href="<?php echo e(accAppUrl('admin/rfid_badges.php')); ?>">Tutti</a>
