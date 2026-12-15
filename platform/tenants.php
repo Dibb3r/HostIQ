@@ -220,10 +220,15 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                     </label>
                     <label>Piano listino<?php echo hqFieldHelp('Piano commerciale: determina utenti inclusi e canone di listino.'); ?>
                         <select name="plan_id" id="tenant-plan-id">
-                            <option value="0" data-included="0">— legacy —</option>
+                            <option value="0" data-included="0" data-user-cents="0" data-badge-cents="0" data-badge-extra="0" data-sort="0" data-name="">— legacy —</option>
                             <?php foreach ($plans as $p): ?>
                                 <option value="<?php echo (int) $p['id']; ?>"
                                         data-included="<?php echo (int) $p['included_users']; ?>"
+                                        data-user-cents="<?php echo (int) $p['user_month_cents']; ?>"
+                                        data-badge-cents="<?php echo (int) $p['badge_cents']; ?>"
+                                        data-badge-extra="<?php echo (int) $p['badge_extra_min']; ?>"
+                                        data-sort="<?php echo (int) $p['sort_order']; ?>"
+                                        data-name="<?php echo e((string) $p['name']); ?>"
                                     <?php echo $defaultPlanId === (int) $p['id'] ? 'selected' : ''; ?>>
                                     <?php echo e((string) $p['name']); ?> (<?php echo (int) $p['included_users']; ?> ut. · <?php echo e(hqBillingFormatEur((int) $p['user_month_cents'])); ?>/mese)
                                 </option>
@@ -241,6 +246,7 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                                value="<?php echo e((string) $defaultMax); ?>"
                                title="Limite account nel tenant (≥ utenti fatturati)">
                     </label>
+                    <p class="banner is-warn" id="tenant-plan-upsell-warn" hidden role="status" style="grid-column:1/-1;margin:0"></p>
                     <label>Modalità<?php echo hqFieldHelp('Cloud SaaS oppure installazione on-premises presso il cliente.'); ?>
                         <select name="deployment_mode">
                             <?php foreach (['cloud' => 'Cloud (SaaS)', 'onprem' => 'On-premises'] as $dm => $dl): ?>
@@ -377,11 +383,112 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
   }
 
   if (!plan || !billed || !maxUsers) return;
+  var warn = document.getElementById('tenant-plan-upsell-warn');
   var lastIncluded = parseInt((plan.options[plan.selectedIndex] && plan.options[plan.selectedIndex].getAttribute('data-included')) || '0', 10) || 0;
+
+  function planMeta(opt) {
+    if (!opt) return null;
+    var id = parseInt(opt.value, 10) || 0;
+    if (id <= 0) return null;
+    return {
+      id: id,
+      name: opt.getAttribute('data-name') || opt.textContent || '',
+      included: parseInt(opt.getAttribute('data-included') || '0', 10) || 0,
+      userCents: parseInt(opt.getAttribute('data-user-cents') || '0', 10) || 0,
+      badgeCents: parseInt(opt.getAttribute('data-badge-cents') || '0', 10) || 0,
+      badgeExtra: parseInt(opt.getAttribute('data-badge-extra') || '0', 10) || 0,
+      sort: parseInt(opt.getAttribute('data-sort') || '0', 10) || 0
+    };
+  }
+
+  function formatEur(cents) {
+    var n = (Math.max(0, cents) / 100);
+    return n.toFixed(2).replace('.', ',') + ' EUR';
+  }
+
+  function nextPlan(current) {
+    if (!current) return null;
+    var best = null;
+    for (var i = 0; i < plan.options.length; i++) {
+      var m = planMeta(plan.options[i]);
+      if (!m || m.id === current.id) continue;
+      var after =
+        m.sort > current.sort ||
+        (m.sort === current.sort && m.included > current.included) ||
+        (m.sort === current.sort && m.included === current.included && m.id > current.id);
+      if (!after) continue;
+      if (!best) {
+        best = m;
+        continue;
+      }
+      var better =
+        m.sort < best.sort ||
+        (m.sort === best.sort && m.included < best.included) ||
+        (m.sort === best.sort && m.included === best.included && m.id < best.id);
+      if (better) best = m;
+    }
+    return best;
+  }
+
+  function updateUpsellWarn() {
+    if (!warn) return;
+    var cur = planMeta(plan.options[plan.selectedIndex]);
+    var billedVal = parseInt(billed.value, 10) || 0;
+    var maxVal = parseInt(maxUsers.value, 10) || 0;
+    var users = Math.max(billedVal, maxVal);
+    if (!cur || users <= 0 || users <= cur.included) {
+      warn.hidden = true;
+      warn.textContent = '';
+      return;
+    }
+    var nxt = nextPlan(cur);
+    if (!nxt) {
+      warn.hidden = true;
+      warn.textContent = '';
+      return;
+    }
+    var monthlyCur = users * cur.userCents;
+    var monthlyNext = users * nxt.userCents;
+    var badgesCur = users + cur.badgeExtra;
+    var badgesNext = users + nxt.badgeExtra;
+    var badgesCostCur = badgesCur * cur.badgeCents;
+    var badgesCostNext = badgesNext * nxt.badgeCents;
+    var worseUsers = monthlyCur > monthlyNext;
+    var worseBadges = badgesCostCur > badgesCostNext;
+    if (!worseUsers && !worseBadges) {
+      warn.hidden = true;
+      warn.textContent = '';
+      return;
+    }
+    var parts = [];
+    parts.push(
+      'Con ' + users + ' utenti su «' + cur.name + '» (oltre i ' + cur.included +
+      ' del listino) il cliente paga più che sul piano successivo «' + nxt.name + '».'
+    );
+    if (worseUsers) {
+      parts.push(
+        'Canone mensile stimato: ' + formatEur(monthlyCur) + ' vs ' + formatEur(monthlyNext) +
+        ' (−' + formatEur(monthlyCur - monthlyNext) + '/mese).'
+      );
+    }
+    if (worseBadges) {
+      parts.push(
+        'Badge minimi stimati (utenti + extra): ' + formatEur(badgesCostCur) + ' vs ' + formatEur(badgesCostNext) +
+        ' (−' + formatEur(badgesCostCur - badgesCostNext) + ' una tantum).'
+      );
+    }
+    parts.push('Valuta di passare al piano successivo: non viene cambiato in automatico.');
+    warn.textContent = parts.join(' ');
+    warn.hidden = false;
+  }
+
   function syncFromPlan(force) {
     var opt = plan.options[plan.selectedIndex];
     var included = parseInt((opt && opt.getAttribute('data-included')) || '0', 10) || 0;
-    if (included <= 0) return;
+    if (included <= 0) {
+      updateUpsellWarn();
+      return;
+    }
     var billedVal = parseInt(billed.value, 10) || 0;
     var maxVal = parseInt(maxUsers.value, 10) || 0;
     if (force || billedVal === lastIncluded || billedVal <= 0) {
@@ -391,10 +498,17 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
       maxUsers.value = String(Math.max(included, parseInt(billed.value, 10) || included));
     }
     lastIncluded = included;
+    updateUpsellWarn();
   }
   plan.addEventListener('change', function () { syncFromPlan(false); });
+  billed.addEventListener('input', updateUpsellWarn);
+  billed.addEventListener('change', updateUpsellWarn);
+  maxUsers.addEventListener('input', updateUpsellWarn);
+  maxUsers.addEventListener('change', updateUpsellWarn);
   <?php if (!$isExisting): ?>
   syncFromPlan(true);
+  <?php else: ?>
+  updateUpsellWarn();
   <?php endif; ?>
 })();
 </script>

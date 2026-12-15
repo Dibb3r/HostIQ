@@ -172,8 +172,12 @@
   }
 
   function bindOverlay(overlay) {
+    // Non chiudere al click sullo sfondo: evita uscite involontarie mentre si compila.
+    // Chiusura solo con X / Annulla / Esc (o data-hq-dialog-close).
     overlay.addEventListener('click', function (e) {
-      if (e.target === overlay) closeDialog(overlay);
+      if (e.target === overlay) {
+        e.preventDefault();
+      }
     });
     qsa('[data-hq-dialog-close]', overlay).forEach(function (btn) {
       btn.addEventListener('click', function () {
