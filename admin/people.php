@@ -55,7 +55,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         $cid = (int) ($_POST['company_id'] ?? 0);
         $appAccess = (string) ($_POST['app_access'] ?? '');
         if ($appAccess !== '' && $cid > 0 && function_exists('hqPersonSyncAppAccess')) {
-            $sync = hqPersonSyncAppAccess($pdo, $savedId, $appAccess, $cid);
+            $sync = hqPersonSyncAppAccess(
+                $pdo,
+                $savedId,
+                $appAccess,
+                $cid,
+                (array) ($_POST['priv'] ?? [])
+            );
             if (empty($sync['ok'])) {
                 throw new RuntimeException((string) ($sync['error'] ?? 'Accesso app non configurato.'));
             }
@@ -150,12 +156,18 @@ if ($editId > 0 && !$edit) {
 }
 $editSafety = $edit ? hqParseSafetyRoles((string) ($edit['safety_roles'] ?? '')) : [];
 $editAppAccess = '';
+$editPrivs = [];
+$linked = null;
 if ($edit && $companyId > 0) {
     $linked = hqPersonLinkedUser($pdo, $companyId, (string) ($edit['email'] ?? ''));
     $editAppAccess = hqPersonAppAccessFromUser($linked);
+    if ($linked) {
+        $editPrivs = accParsePrivileges((string) ($linked['privileges'] ?? ''));
+    }
 }
 $safetyDefs = hqSafetyRoleList();
 $appAccessDefs = hqPersonAppAccessList();
+$privDefs = accPrivilegeList();
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Anagrafiche', 'admin/people.php');
@@ -198,6 +210,7 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                         ? hqPersonLinkedUser($pdo, $companyId, (string) $p['email'])
                         : null;
                     $appProfile = hqPersonAppAccessFromUser($linkedUser);
+                    $rowPrivs = $linkedUser ? accParsePrivileges((string) ($linkedUser['privileges'] ?? '')) : [];
                     ?>
                     <tr>
                         <td><strong><?php echo e((string) $p['full_name']); ?></strong></td>
@@ -206,10 +219,13 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                             <?php if ($appProfile !== ''): ?>
                                 <span class="hq-chip"><?php echo e($appAccessDefs[$appProfile] ?? $appProfile); ?></span>
                             <?php endif; ?>
+                            <?php foreach ($rowPrivs as $pk): ?>
+                                <span class="hq-chip"><?php echo e($privDefs[$pk] ?? $pk); ?></span>
+                            <?php endforeach; ?>
                             <?php foreach ($roles as $rk): ?>
                                 <span class="hq-chip"><?php echo e($safetyDefs[$rk] ?? $rk); ?></span>
                             <?php endforeach; ?>
-                            <?php if ($appProfile === '' && !$roles): ?>
+                            <?php if ($appProfile === '' && !$roles && !$rowPrivs): ?>
                                 <span class="hq-muted">—</span>
                             <?php endif; ?>
                         </td>
@@ -285,20 +301,19 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                     </label>
                 </div>
                 <fieldset class="hq-priv">
-                    <legend>Permessi app<?php echo hqFieldHelp('Crea o aggiorna l’utente di login collegato all’email. Serve un’email valida.'); ?></legend>
+                    <legend>Permessi app<?php echo hqFieldHelp('Come in Console: ruolo di login + privilegi. Serve un’email valida.'); ?></legend>
                     <div class="choices">
                         <?php foreach ($appAccessDefs as $ak => $alabel): ?>
                             <label class="choice">
                                 <input type="radio" name="app_access" value="<?php echo e($ak); ?>"
-                                    <?php echo $editAppAccess === $ak ? 'checked' : ''; ?>>
+                                    <?php echo $editAppAccess === $ak ? 'checked' : ''; ?>
+                                    data-hq-app-access>
                                 <span>
                                     <strong><?php echo e($alabel); ?></strong>
                                     <?php if ($ak === 'company_admin'): ?>
-                                        <small>Gestione completa del tenant</small>
+                                        <small>Tutti i privilegi del tenant</small>
                                     <?php elseif ($ak === 'reception'): ?>
-                                        <small>Desk operativo (reception)</small>
-                                    <?php elseif ($ak === 'security'): ?>
-                                        <small>Desk + punto di raccolta emergenza</small>
+                                        <small>Desk operativo; spunta sotto i moduli consentiti</small>
                                     <?php else: ?>
                                         <small>Solo anagrafica, senza login</small>
                                     <?php endif; ?>
@@ -306,6 +321,16 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                             </label>
                         <?php endforeach; ?>
                     </div>
+                </fieldset>
+                <fieldset class="hq-priv" id="hq-person-privs">
+                    <legend>Moduli consentiti<?php echo hqFieldHelp('Stessi privilegi della Console azienda. Valgono per il Receptionist (l’Amministratore li ha già tutti).'); ?></legend>
+                    <?php foreach ($privDefs as $pk => $plabel): ?>
+                        <label class="choice">
+                            <input type="checkbox" name="priv[<?php echo e($pk); ?>]" value="1"
+                                <?php echo in_array($pk, $editPrivs, true) || ($editAppAccess === 'company_admin') ? 'checked' : ''; ?>>
+                            <span><?php echo e($plabel); ?></span>
+                        </label>
+                    <?php endforeach; ?>
                 </fieldset>
                 <fieldset class="hq-priv">
                     <legend>Ruoli sicurezza<?php echo hqFieldHelp('Responsabilità H&S sull’anagrafica (RLS, RSPP, …). Si possono cumulare. Entrano anche tra i destinatari mail emergenza.'); ?></legend>
@@ -317,7 +342,7 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                         </label>
                     <?php endforeach; ?>
                 </fieldset>
-                <p class="hint">Con un permesso app diverso da «Nessun accesso» viene creato/aggiornato l’utente di login (password temporanea + mail se possibile).</p>
+                <p class="hint">Con un permesso app diverso da «Nessun accesso» viene creato/aggiornato l’utente di login (password temporanea + mail se possibile). «Prenotazione sale riunioni» abilita Sale / sedi / posta aziendale.</p>
                 <div class="btn-row">
                     <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva' : 'Aggiungi'; ?></button>
                     <?php if ($edit): ?>
@@ -347,4 +372,38 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
         </div>
     </div>
 </div>
+<script>
+(function () {
+    var form = document.querySelector('#person-form form.stack');
+    if (!form) return;
+    var privBox = document.getElementById('hq-person-privs');
+    var privInputs = privBox ? privBox.querySelectorAll('input[type="checkbox"]') : [];
+    function syncPrivs() {
+        var access = form.querySelector('input[name="app_access"]:checked');
+        var val = access ? access.value : '';
+        var isAdmin = val === 'company_admin';
+        var enabled = val === 'reception';
+        privInputs.forEach(function (el) {
+            if (isAdmin) {
+                el.checked = true;
+                el.disabled = true;
+            } else if (enabled) {
+                el.disabled = false;
+            } else {
+                el.disabled = true;
+            }
+        });
+        if (privBox) {
+            privBox.hidden = val === '' || val === 'none';
+        }
+    }
+    form.querySelectorAll('input[name="app_access"]').forEach(function (el) {
+        el.addEventListener('change', syncPrivs);
+    });
+    form.addEventListener('submit', function () {
+        privInputs.forEach(function (el) { el.disabled = false; });
+    });
+    syncPrivs();
+})();
+</script>
 <?php accLayoutEnd(); ?>

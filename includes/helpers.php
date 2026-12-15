@@ -157,7 +157,7 @@ function accRoleLabel(string $role): string
 function accPrivilegeList(): array
 {
     return [
-        'meetings' => 'Riunioni / inviti (posta aziendale)',
+        'meetings' => 'Prenotazione sale riunioni',
         'badges' => 'Badge RFID e stock',
         'company' => 'Identità aziendale (logo, Pantone)',
         'gates' => 'Ingressi / totem',

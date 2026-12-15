@@ -619,7 +619,8 @@ function hqSafetyRolesToCsv(mixed $raw): string
 }
 
 /**
- * Profili accesso HostIQ collegabili all’anagrafica (creano/aggiornano users).
+ * Ruoli accesso HostIQ sull’anagrafica (allineati a Console azienda).
+ * I privilegi granulari (sale, emergenza, …) si scelgono a parte.
  *
  * @return array<string,string>
  */
@@ -629,26 +630,45 @@ function hqPersonAppAccessList(): array
         '' => 'Nessun accesso app',
         'company_admin' => 'Amministratore azienda',
         'reception' => 'Receptionist',
-        'security' => 'Assistente sicurezza',
     ];
 }
 
 /**
+ * @param list<string>|string $extraPrivs privilegi spuntati (meetings, emergency, …)
  * @return array{role:string,privileges:string}
  */
-function hqPersonAppAccessResolve(string $profile): array
+function hqPersonAppAccessResolve(string $profile, array|string $extraPrivs = []): array
 {
     $profile = strtolower(trim($profile));
+    // Compat: vecchi profili radio «security» / «meetings»
+    if ($profile === 'security') {
+        $profile = 'reception';
+        $extraPrivs = array_merge(
+            is_array($extraPrivs) ? $extraPrivs : [],
+            ['emergency']
+        );
+    } elseif ($profile === 'meetings') {
+        $profile = 'reception';
+        $extraPrivs = array_merge(
+            is_array($extraPrivs) ? $extraPrivs : [],
+            ['meetings']
+        );
+    }
     $allPriv = implode(',', array_keys(function_exists('accPrivilegeList') ? accPrivilegeList() : []));
-    return match ($profile) {
-        'company_admin', 'admin' => ['role' => 'company_admin', 'privileges' => $allPriv],
-        'security' => ['role' => 'reception', 'privileges' => 'emergency'],
-        'reception' => ['role' => 'reception', 'privileges' => ''],
-        default => ['role' => '', 'privileges' => ''],
-    };
+    if ($profile === 'company_admin' || $profile === 'admin') {
+        return ['role' => 'company_admin', 'privileges' => $allPriv];
+    }
+    if ($profile === 'reception') {
+        $csv = is_array($extraPrivs)
+            ? implode(',', $extraPrivs)
+            : (string) $extraPrivs;
+        $privs = function_exists('accParsePrivileges') ? accParsePrivileges($csv) : [];
+        return ['role' => 'reception', 'privileges' => implode(',', $privs)];
+    }
+    return ['role' => '', 'privileges' => ''];
 }
 
-/** Profilo accesso ricavato dall’utente login collegato (stessa email + company). */
+/** Ruolo accesso ricavato dall’utente login collegato (stessa email + company). */
 function hqPersonAppAccessFromUser(?array $user): string
 {
     if (!$user) {
@@ -660,16 +680,10 @@ function hqPersonAppAccessFromUser(?array $user): string
     if ($role === 'company_admin') {
         return 'company_admin';
     }
-    if ($role !== 'reception') {
-        return '';
+    if ($role === 'reception') {
+        return 'reception';
     }
-    $privs = function_exists('accParsePrivileges')
-        ? accParsePrivileges((string) ($user['privileges'] ?? ''))
-        : [];
-    if (in_array('emergency', $privs, true)) {
-        return 'security';
-    }
-    return 'reception';
+    return '';
 }
 
 /** Utente login della stessa azienda con la stessa email dell’anagrafica. */
@@ -714,15 +728,18 @@ function hqSuggestUsernameFromEmail(PDO $pdo, string $email): string
 /**
  * Crea o aggiorna l’utente login in base al profilo accesso scelto sull’anagrafica.
  *
+ * @param list<string>|array<string,mixed>|string $extraPrivs
  * @return array{ok:bool,skipped?:bool,created?:bool,updated?:bool,message?:string,error?:string,username?:string,password?:string}
  */
-function hqPersonSyncAppAccess(PDO $pdo, int $personId, string $appAccess, int $companyId): array
+function hqPersonSyncAppAccess(PDO $pdo, int $personId, string $appAccess, int $companyId, array|string $extraPrivs = []): array
 {
     $appAccess = strtolower(trim($appAccess));
     if ($appAccess === '' || $appAccess === 'none') {
         return ['ok' => true, 'skipped' => true];
     }
-    if (!isset(hqPersonAppAccessList()[$appAccess]) || $appAccess === '') {
+    $known = hqPersonAppAccessList();
+    // Accetta anche i vecchi valori radio meetings/security
+    if (!isset($known[$appAccess]) && !in_array($appAccess, ['meetings', 'security'], true)) {
         return ['ok' => false, 'error' => 'Profilo accesso non valido.'];
     }
     if ($companyId <= 0) {
@@ -738,7 +755,25 @@ function hqPersonSyncAppAccess(PDO $pdo, int $personId, string $appAccess, int $
     if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         return ['ok' => false, 'error' => 'Per l’accesso app serve un’email valida sull’anagrafica.'];
     }
-    $resolved = hqPersonAppAccessResolve($appAccess);
+    if (is_array($extraPrivs)) {
+        $keys = [];
+        $isMap = false;
+        foreach ($extraPrivs as $k => $v) {
+            if (!is_int($k)) {
+                $isMap = true;
+                break;
+            }
+        }
+        if ($isMap) {
+            foreach ($extraPrivs as $k => $v) {
+                if ($v) {
+                    $keys[] = (string) $k;
+                }
+            }
+            $extraPrivs = $keys;
+        }
+    }
+    $resolved = hqPersonAppAccessResolve($appAccess, $extraPrivs);
     $role = $resolved['role'];
     $privCsv = $resolved['privileges'];
     $name = trim((string) ($person['full_name'] ?? ''));
@@ -759,7 +794,10 @@ function hqPersonSyncAppAccess(PDO $pdo, int $personId, string $appAccess, int $
                 'app_access' => $appAccess,
             ]);
         }
-        $label = hqPersonAppAccessList()[$appAccess] ?? $appAccess;
+        $label = function_exists('accRoleLabel') ? accRoleLabel($role) : $role;
+        if ($privCsv !== '' && $role === 'reception') {
+            $label .= ' · ' . $privCsv;
+        }
         return [
             'ok' => true,
             'updated' => true,
@@ -818,7 +856,10 @@ function hqPersonSyncAppAccess(PDO $pdo, int $personId, string $appAccess, int $
             $mailMsg = hqAppendCredentialEmailNotice('', $mail, 'welcome');
         }
     }
-    $label = hqPersonAppAccessList()[$appAccess] ?? $appAccess;
+    $label = function_exists('accRoleLabel') ? accRoleLabel($role) : $role;
+    if ($privCsv !== '' && $role === 'reception') {
+        $label .= ' · ' . $privCsv;
+    }
     return [
         'ok' => true,
         'created' => true,

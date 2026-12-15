@@ -46,7 +46,7 @@ I privilegi CSV (`meetings`, `badges`, `company`, `gates`, `media`, `emergency`)
 
 In **Anagrafiche** puoi anche:
 - assegnare **ruoli sicurezza** (RSPP, ASPP, RLS, preposto, addetti antincendio / primo soccorso / evacuazione);
-- creare/aggiornare l’**accesso HostIQ** (Amministratore azienda, Receptionist, Assistente sicurezza) collegato all’email dell’anagrafica.
+- creare/aggiornare l’**accesso HostIQ** collegato all’email: Amministratore azienda oppure Receptionist + moduli (prenotazione sale, badge, emergenza, …) come in Console.
 
 ---
 
