@@ -276,11 +276,17 @@ accLayoutStart('Utenti platform', 'platform/users.php');
     <?php if (!$users): ?>
         <p class="note">Nessun utente con questi filtri.</p>
     <?php else: ?>
-        <?php foreach ($grouped as $group): ?>
-            <div class="hq-group">
+        <?php foreach ($grouped as $group):
+            $isPlatformGroup = (int) ($group['company_id'] ?? 0) <= 0;
+            $groupCount = count($group['users']);
+            ?>
+            <div class="hq-group <?php echo $isPlatformGroup ? 'is-platform' : 'is-tenant'; ?>">
                 <div class="hq-group-head">
-                    <h3><?php echo e((string) $group['label']); ?></h3>
-                    <span class="hq-muted"><?php echo count($group['users']); ?> ut.</span>
+                    <div class="hq-group-title">
+                        <span class="hq-group-kicker"><?php echo $isPlatformGroup ? 'Platform' : 'Azienda'; ?></span>
+                        <h3><?php echo e((string) $group['label']); ?></h3>
+                    </div>
+                    <span class="hq-group-count"><?php echo $groupCount; ?> <?php echo $groupCount === 1 ? 'utente' : 'utenti'; ?></span>
                 </div>
                 <div class="hq-table-wrap">
                     <table class="hq-table">
@@ -289,12 +295,12 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                         <?php foreach ($group['users'] as $u): ?>
                             <tr>
                                 <td>
-                                    <strong><?php echo e((string) $u['full_name']); ?></strong>
+                                    <strong class="hq-person-name"><?php echo e((string) $u['full_name']); ?></strong>
                                     <div class="hq-muted"><?php echo e((string) $u['username']); ?><?php echo !empty($u['email']) ? ' · ' . e((string) $u['email']) : ''; ?></div>
                                 </td>
-                                <td><?php echo e(accRoleLabel((string) $u['role'])); ?></td>
+                                <td><span class="hq-role-pill"><?php echo e(accRoleLabel((string) $u['role'])); ?></span></td>
                                 <td>
-                                    <?php echo e((string) $u['status']); ?>
+                                    <span class="hq-status-pill is-<?php echo e((string) $u['status']); ?>"><?php echo e((string) $u['status']); ?></span>
                                     <?php if (!empty($u['must_change_password'])): ?>
                                         <div><span class="hq-chip">cambio password</span></div>
                                     <?php endif; ?>

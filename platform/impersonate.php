@@ -175,7 +175,9 @@ accLayoutStart('Simula utenti', 'platform/impersonate.php');
             if (u.group !== lastGroup) {
                 lastGroup = u.group;
                 var h = document.createElement('div');
-                h.className = 'hq-impersonate-group';
+                var isPlatform = (u.group || '').indexOf('Platform') === 0;
+                var isPartner = (u.group || '').indexOf('Partner') === 0;
+                h.className = 'hq-impersonate-group' + (isPlatform ? ' is-platform' : (isPartner ? ' is-partner' : ' is-tenant'));
                 h.textContent = u.group;
                 list.appendChild(h);
             }
