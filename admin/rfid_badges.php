@@ -11,6 +11,7 @@ hqRequireTenantOps();
 
 $editId = (int) ($_GET['edit'] ?? 0);
 $filterKind = (string) ($_GET['kind'] ?? '');
+$wantNew = isset($_GET['new']);
 $editing = $editId > 0 ? accRfidBadgeById($pdo, $editId) : null;
 if ($editId > 0 && !$editing) {
     accFlash('Badge non trovato.', 'err');
@@ -80,21 +81,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Badge', 'admin/rfid_badges.php');
+
+$stock = accRfidStockSummary($pdo);
 $rows = accRfidBadgeList($pdo, '', in_array($filterKind, accRfidHolderKinds(), true) ? $filterKind : '');
 $next = accRfidNextAvailable($pdo);
-$poolAvail = count(array_filter($rows, static fn ($r) => ($r['holder_kind'] ?? '') === 'pool' && ($r['status'] ?? '') === 'available'));
-$formKind = (string) ($editing['holder_kind'] ?? 'pool');
+$formKind = (string) ($editing['holder_kind'] ?? ($wantNew && in_array($filterKind, accRfidHolderKinds(), true) ? $filterKind : 'pool'));
+$peopleSearchUrl = accAppUrl('api/people_search.php');
+$openDialog = $editing || $wantNew;
+
+$hostLabel = trim((string) ($editing['host_name'] ?? ''));
+$hostEmail = trim((string) ($editing['host_email'] ?? ''));
+$hostPhone = trim((string) ($editing['host_phone'] ?? ''));
+$holderLabel = trim((string) ($editing['holder_name'] ?? ''));
 ?>
-<p class="lead">Anagrafica unica dei badge fisici RFID: ospiti temporanei, dipendenti, consulenti, fornitori/clienti.</p>
+<p class="lead">Anagrafica badge RFID: stock da badge acquistati; associazione a dipendenti, ospiti, consulenti, fornitori e clienti.</p>
 
 <section class="hq-panel">
     <header class="hq-panel-head hq-toolbar">
         <div>
             <h2>Badge</h2>
             <p>
-                Ospiti liberi: <strong><?php echo (int) $poolAvail; ?></strong>
-                · Prossimo ospite: <strong><?php echo $next ? ('n° ' . (int) $next['badge_number']) : 'nessuno'; ?></strong>
+                Acquistati: <strong><?php echo (int) $stock['purchased']; ?></strong>
+                · Registrati: <strong><?php echo (int) $stock['registered']; ?></strong>
+                · Liberi: <strong><?php echo (int) $stock['slots_free']; ?></strong>
+                · Pool ospiti disponibili: <strong><?php echo (int) $stock['pool_available']; ?></strong>
+                <?php if ($next): ?>
+                    · Prossimo ospite: <strong>n° <?php echo (int) $next['badge_number']; ?></strong>
+                <?php endif; ?>
             </p>
+            <?php if ((int) $stock['purchased'] > 0 && (int) $stock['slots_free'] <= 0): ?>
+                <p class="note">Stock esaurito: richiedi un add-on badge in Billing / preventivo hardware.</p>
+            <?php endif; ?>
         </div>
         <div class="btn-row">
             <a class="btn<?php echo $filterKind === '' ? ' btn-primary' : ''; ?>" href="<?php echo e(accAppUrl('admin/rfid_badges.php')); ?>">Tutti</a>
@@ -116,7 +133,8 @@ $formKind = (string) ($editing['holder_kind'] ?? 'pool');
                         <th>RFID</th>
                         <th>Tipo</th>
                         <th>Stato</th>
-                        <th>Titolare / ospite</th>
+                        <th>Titolare</th>
+                        <th>Referente</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -124,10 +142,12 @@ $formKind = (string) ($editing['holder_kind'] ?? 'pool');
                 <?php foreach ($rows as $row): ?>
                     <?php
                     $kind = (string) ($row['holder_kind'] ?? 'pool');
-                    $who = $kind === 'pool'
-                        ? (string) ($row['visitor_name'] ?? '—')
-                        : trim((string) ($row['holder_name'] ?? '—'));
+                    $who = trim((string) ($row['holder_name'] ?? ''));
+                    if ($who === '' && $kind === 'pool') {
+                        $who = (string) ($row['visitor_name'] ?? '');
+                    }
                     $digitalToken = trim((string) ($row['digital_token'] ?? ''));
+                    $ref = trim((string) ($row['host_name'] ?? ''));
                     ?>
                     <tr>
                         <td><strong><?php echo (int) $row['badge_number']; ?></strong></td>
@@ -136,10 +156,11 @@ $formKind = (string) ($editing['holder_kind'] ?? 'pool');
                         <td><?php echo e(accRfidStatusLabel((string) ($row['status'] ?? ''))); ?></td>
                         <td>
                             <?php echo e($who !== '' ? $who : '—'); ?>
-                            <?php if ($kind !== 'pool' && !empty($row['holder_company'])): ?>
+                            <?php if (!empty($row['holder_company'])): ?>
                                 <div class="hq-muted"><?php echo e((string) $row['holder_company']); ?></div>
                             <?php endif; ?>
                         </td>
+                        <td><?php echo e($ref !== '' ? $ref : '—'); ?></td>
                         <td class="btn-row">
                             <a class="btn" href="<?php echo e(accAppUrl('admin/rfid_badges.php?edit=' . (int) $row['id'] . ($filterKind !== '' ? '&kind=' . urlencode($filterKind) : ''))); ?>">Modifica</a>
                             <?php if (($row['status'] ?? '') === 'in_use'): ?>
@@ -185,7 +206,7 @@ $formKind = (string) ($editing['holder_kind'] ?? 'pool');
     <?php endif; ?>
 </section>
 
-<div class="hq-glass-overlay" id="badge-form-overlay" hidden data-hq-dialog<?php echo $editing ? ' data-hq-dialog-open-on-load' : ''; ?>>
+<div class="hq-glass-overlay" id="badge-form-overlay" hidden data-hq-dialog<?php echo $openDialog ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="badge-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
@@ -194,10 +215,12 @@ $formKind = (string) ($editing['holder_kind'] ?? 'pool');
             <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
         </header>
         <div class="hq-glass-body">
-            <form class="stack" method="post" id="badge-form">
+            <form class="stack" method="post" id="badge-form" data-people-url="<?php echo e($peopleSearchUrl); ?>">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo (int) ($editing['id'] ?? 0); ?>">
+                <input type="hidden" name="person_id" id="badge-person-id" value="<?php echo (int) ($editing['person_id'] ?? 0); ?>">
+                <input type="hidden" name="host_person_id" id="badge-host-person-id" value="<?php echo (int) ($editing['host_person_id'] ?? 0); ?>">
 
                 <fieldset style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0">
                     <legend style="padding:0 6px">Tipo</legend>
@@ -225,28 +248,79 @@ $formKind = (string) ($editing['holder_kind'] ?? 'pool');
                     </label>
                 </div>
 
-                <div class="filters js-kind-permanent" style="align-items:end" <?php echo $formKind === 'pool' ? 'hidden' : ''; ?>>
-                    <label>Nome e cognome titolare<?php echo hqFieldHelp('Persona a cui è assegnato il badge permanente.'); ?>
-                        <input name="holder_name" maxlength="160" value="<?php echo e((string) ($editing['holder_name'] ?? '')); ?>">
-                    </label>
-                    <label>Email<?php echo hqFieldHelp('Email del titolare del badge.'); ?>
-                        <input name="holder_email" type="email" maxlength="190" value="<?php echo e((string) ($editing['holder_email'] ?? '')); ?>">
-                    </label>
-                    <label>Azienda<?php echo hqFieldHelp('Azienda del titolare (utile per consulenti/fornitori).'); ?>
-                        <input name="holder_company" maxlength="160" value="<?php echo e((string) ($editing['holder_company'] ?? '')); ?>">
-                    </label>
+                <!-- Ospite: campi liberi titolare -->
+                <div class="js-kind-pool" <?php echo $formKind === 'pool' ? '' : 'hidden'; ?>>
+                    <div class="filters" style="align-items:end">
+                        <label>Nome e cognome titolare<?php echo hqFieldHelp('Ospite a cui è associato il badge.'); ?>
+                            <input name="holder_name" id="badge-holder-name-pool" maxlength="160"
+                                   value="<?php echo e($formKind === 'pool' ? $holderLabel : ''); ?>"
+                                   placeholder="Nome e cognome" autocomplete="off">
+                        </label>
+                        <label>Email<?php echo hqFieldHelp('Email dell’ospite.'); ?>
+                            <input name="holder_email" id="badge-holder-email-pool" type="email" maxlength="190"
+                                   value="<?php echo e($formKind === 'pool' ? (string) ($editing['holder_email'] ?? '') : ''); ?>"
+                                   placeholder="Opzionale" autocomplete="off">
+                        </label>
+                        <label>Telefono<?php echo hqFieldHelp('Telefono dell’ospite.'); ?>
+                            <input name="holder_phone" id="badge-holder-phone-pool" maxlength="60"
+                                   value="<?php echo e($formKind === 'pool' ? (string) ($editing['holder_phone'] ?? '') : ''); ?>"
+                                   placeholder="Opzionale" autocomplete="off">
+                        </label>
+                        <label>Azienda<?php echo hqFieldHelp('Azienda dell’ospite.'); ?>
+                            <input name="holder_company" id="badge-holder-company-pool" maxlength="160"
+                                   value="<?php echo e($formKind === 'pool' ? (string) ($editing['holder_company'] ?? '') : ''); ?>"
+                                   placeholder="Opzionale" autocomplete="off">
+                        </label>
+                    </div>
                 </div>
 
-                <div class="filters js-kind-consultant" style="align-items:end" <?php echo $formKind === 'consultant' ? '' : 'hidden'; ?>>
-                    <label>Referente interno<?php echo hqFieldHelp('Dipendente HostIQ di riferimento per questo consulente.'); ?>
-                        <input name="host_name" maxlength="160" value="<?php echo e((string) ($editing['host_name'] ?? '')); ?>">
+                <!-- Dipendente / consulente / fornitore / cliente: picker anagrafica -->
+                <div class="js-kind-person" <?php echo $formKind === 'pool' ? 'hidden' : ''; ?>>
+                    <label>Titolare<?php echo hqFieldHelp('Cerca e seleziona dall’anagrafica (filtro per tipo).'); ?>
+                        <input type="search" id="badge-person-search" maxlength="160" autocomplete="off"
+                               placeholder="Cerca per nome, email o azienda…"
+                               value="<?php echo e($formKind !== 'pool' ? $holderLabel : ''); ?>"
+                               data-people-picker="person">
+                        <div class="suggests" id="badge-person-suggests" hidden></div>
                     </label>
-                    <label>Email referente<?php echo hqFieldHelp('Email del referente interno.'); ?>
-                        <input name="host_email" type="email" maxlength="190" value="<?php echo e((string) ($editing['host_email'] ?? '')); ?>">
+                    <div class="filters" style="align-items:end">
+                        <label>Email titolare
+                            <input name="holder_email" id="badge-holder-email" type="email" maxlength="190" readonly
+                                   value="<?php echo e($formKind !== 'pool' ? (string) ($editing['holder_email'] ?? '') : ''); ?>">
+                        </label>
+                        <label>Telefono titolare
+                            <input name="holder_phone" id="badge-holder-phone" maxlength="60" readonly
+                                   value="<?php echo e($formKind !== 'pool' ? (string) ($editing['holder_phone'] ?? '') : ''); ?>">
+                        </label>
+                        <label>Azienda
+                            <input name="holder_company" id="badge-holder-company" maxlength="160" readonly
+                                   value="<?php echo e($formKind !== 'pool' ? (string) ($editing['holder_company'] ?? '') : ''); ?>">
+                        </label>
+                    </div>
+                    <input type="hidden" name="holder_name" id="badge-holder-name" value="<?php echo e($formKind !== 'pool' ? $holderLabel : ''); ?>">
+                </div>
+
+                <!-- Referente: sempre dropdown solo referenti (dipendenti); obbligatorio tranne dipendente (opzionale) -->
+                <div class="js-kind-host">
+                    <label><span id="badge-host-label">Referente aziendale</span><?php echo hqFieldHelp('Solo referenti interni (dipendenti). Email e telefono si compilano dalla selezione.'); ?>
+                        <input type="search" id="badge-host-search" maxlength="160" autocomplete="off"
+                               placeholder="Cerca referente…"
+                               value="<?php echo e($hostLabel); ?>"
+                               data-people-picker="host">
+                        <div class="suggests" id="badge-host-suggests" hidden></div>
                     </label>
-                    <label>Telefono referente<?php echo hqFieldHelp('Telefono del referente interno (opzionale).'); ?>
-                        <input name="host_phone" maxlength="60" value="<?php echo e((string) ($editing['host_phone'] ?? '')); ?>">
-                    </label>
+                    <div class="filters" style="align-items:end">
+                        <label>Email referente
+                            <input name="host_email" id="badge-host-email" type="email" maxlength="190" readonly
+                                   value="<?php echo e($hostEmail); ?>">
+                        </label>
+                        <label>Telefono referente
+                            <input name="host_phone" id="badge-host-phone" maxlength="60" readonly
+                                   value="<?php echo e($hostPhone); ?>">
+                        </label>
+                    </div>
+                    <input type="hidden" name="host_name" id="badge-host-name" value="<?php echo e($hostLabel); ?>">
+                    <p class="note js-host-optional" <?php echo $formKind === 'employee' ? '' : 'hidden'; ?>>Per i dipendenti il referente interno è opzionale (utile per H&amp;S / sicurezza).</p>
                 </div>
 
                 <?php if ($editing && !in_array(($editing['status'] ?? ''), ['in_use'], true)): ?>
@@ -270,16 +344,161 @@ $formKind = (string) ($editing['holder_kind'] ?? 'pool');
 (function () {
     var form = document.getElementById('badge-form');
     if (!form) return;
-    function syncKind() {
+    var searchUrl = form.getAttribute('data-people-url') || '';
+    var timers = {};
+
+    function kind() {
         var checked = form.querySelector('input[name="holder_kind"]:checked');
-        var kind = checked ? checked.value : 'pool';
-        form.querySelectorAll('.js-kind-permanent').forEach(function (el) {
-            el.hidden = kind === 'pool';
-        });
-        form.querySelectorAll('.js-kind-consultant').forEach(function (el) {
-            el.hidden = kind !== 'consultant';
+        return checked ? checked.value : 'pool';
+    }
+
+    function personCategoryForKind(k) {
+        if (k === 'employee') return 'employee';
+        if (k === 'supplier') return 'supplier';
+        if (k === 'client') return 'client';
+        if (k === 'consultant') return 'consultant';
+        return 'visitor';
+    }
+
+    function setDisabled(root, disabled) {
+        if (!root) return;
+        root.querySelectorAll('input, select, textarea').forEach(function (el) {
+            if (el.type === 'hidden' && (el.name === 'person_id' || el.name === 'host_person_id')) return;
+            if (el.name === 'holder_kind' || el.name === 'csrf' || el.name === 'action' || el.name === 'id' || el.name === 'status') return;
+            // Keep search inputs enabled for UX; only disable duplicate named fields in hidden panels
+            if (root.hidden) {
+                el.disabled = true;
+            } else {
+                el.disabled = false;
+            }
         });
     }
+
+    function syncKind() {
+        var k = kind();
+        var pool = form.querySelector('.js-kind-pool');
+        var person = form.querySelector('.js-kind-person');
+        var hostOpt = form.querySelector('.js-host-optional');
+        var hostLabel = document.getElementById('badge-host-label');
+        if (pool) pool.hidden = k !== 'pool';
+        if (person) person.hidden = k === 'pool';
+        if (hostOpt) hostOpt.hidden = k !== 'employee';
+        if (hostLabel) {
+            hostLabel.textContent = (k === 'pool')
+                ? 'Referente aziendale'
+                : (k === 'employee' ? 'Referente interno (opzionale)' : 'Referente interno');
+        }
+        setDisabled(pool, k !== 'pool');
+        setDisabled(person, k === 'pool');
+        // Clear person id when switching to pool
+        if (k === 'pool') {
+            var pid = document.getElementById('badge-person-id');
+            if (pid) pid.value = '';
+        }
+    }
+
+    function clearSuggest(box) {
+        if (!box) return;
+        box.innerHTML = '';
+        box.hidden = true;
+    }
+
+    function bindPicker(opts) {
+        var input = document.getElementById(opts.searchId);
+        var box = document.getElementById(opts.boxId);
+        if (!input || !box) return;
+        input.addEventListener('input', function () {
+            if (opts.onClear) opts.onClear();
+            window.clearTimeout(timers[opts.searchId]);
+            var q = input.value.trim();
+            if (q.length < 1) {
+                clearSuggest(box);
+                return;
+            }
+            timers[opts.searchId] = window.setTimeout(function () {
+                var cat = opts.category();
+                fetch(searchUrl + '?q=' + encodeURIComponent(q) + '&category=' + encodeURIComponent(cat), {
+                    credentials: 'same-origin'
+                })
+                    .then(function (res) { return res.json(); })
+                    .then(function (rows) {
+                        box.innerHTML = '';
+                        (rows || []).forEach(function (row) {
+                            var button = document.createElement('button');
+                            button.type = 'button';
+                            button.className = 'suggest';
+                            button.textContent = row.name
+                                + (row.hint ? ' · ' + row.hint : '')
+                                + (row.company ? ' · ' + row.company : '')
+                                + (row.email ? ' — ' + row.email : '');
+                            button.addEventListener('click', function () {
+                                opts.onPick(row);
+                                clearSuggest(box);
+                            });
+                            box.appendChild(button);
+                        });
+                        box.hidden = !rows || rows.length === 0;
+                    })
+                    .catch(function () { clearSuggest(box); });
+            }, 200);
+        });
+        input.addEventListener('blur', function () {
+            window.setTimeout(function () { clearSuggest(box); }, 180);
+        });
+    }
+
+    bindPicker({
+        searchId: 'badge-person-search',
+        boxId: 'badge-person-suggests',
+        category: function () { return personCategoryForKind(kind()); },
+        onClear: function () {
+            var pid = document.getElementById('badge-person-id');
+            if (pid) pid.value = '';
+        },
+        onPick: function (row) {
+            var pid = document.getElementById('badge-person-id');
+            var name = document.getElementById('badge-holder-name');
+            var email = document.getElementById('badge-holder-email');
+            var phone = document.getElementById('badge-holder-phone');
+            var company = document.getElementById('badge-holder-company');
+            var search = document.getElementById('badge-person-search');
+            if (pid) pid.value = row.id || '';
+            if (name) name.value = row.name || '';
+            if (email) email.value = row.email || '';
+            if (phone) phone.value = row.phone || '';
+            if (company) company.value = row.company || '';
+            if (search) search.value = row.name || '';
+        }
+    });
+
+    bindPicker({
+        searchId: 'badge-host-search',
+        boxId: 'badge-host-suggests',
+        category: function () { return 'referent'; },
+        onClear: function () {
+            var hid = document.getElementById('badge-host-person-id');
+            var hn = document.getElementById('badge-host-name');
+            var he = document.getElementById('badge-host-email');
+            var hp = document.getElementById('badge-host-phone');
+            if (hid) hid.value = '';
+            if (hn) hn.value = '';
+            if (he) he.value = '';
+            if (hp) hp.value = '';
+        },
+        onPick: function (row) {
+            var hid = document.getElementById('badge-host-person-id');
+            var hn = document.getElementById('badge-host-name');
+            var he = document.getElementById('badge-host-email');
+            var hp = document.getElementById('badge-host-phone');
+            var search = document.getElementById('badge-host-search');
+            if (hid) hid.value = row.id || '';
+            if (hn) hn.value = row.name || '';
+            if (he) he.value = row.email || '';
+            if (hp) hp.value = row.phone || '';
+            if (search) search.value = row.name || '';
+        }
+    });
+
     form.querySelectorAll('[data-kind-radio]').forEach(function (el) {
         el.addEventListener('change', syncKind);
     });

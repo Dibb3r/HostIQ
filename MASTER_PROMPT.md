@@ -146,10 +146,13 @@ Seed demo: `tools/seed_demo_company.php` → **Demo SpA**.
 | Caso | Comportamento |
 |------|----------------|
 | Invito / QR | Check-in ospite (+ ack privacy) |
-| RFID consulente / fornitore | Ingresso permanente |
-| RFID dipendente | Bloccato: timbratura aziendale |
+| RFID consulente / fornitore / cliente | Ingresso permanente (referente interno obbligatorio) |
+| RFID dipendente | Bloccato: timbratura aziendale; referente H&S opzionale |
+| RFID ospite (pool) | Temporaneo; titolare + referente aziendale in anagrafica badge |
 | RFID pool in uso | Uscita visita |
 | Manuale «Usa» | RFID + invito anche senza fotocamera |
+
+**Stock:** `companies.badges_qty` (acquistati) − badge registrati = **liberi**. Form Nuovo: ospite (campi liberi) · dipendente/consulente/fornitore/cliente (picker anagrafica) · referente sempre da menù dipendenti (email/tel dal referente).
 
 ### 4.6 Emergenza
 
@@ -214,7 +217,8 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 
 **v0.6** — multi-azienda + RFID + billing + filoni Evolutive + **canale partner** + manuali.  
 **v0.6.1** — **cantiere** + posta/log platform + filtri liste + UX tenant (slug live, default piano).  
-**v0.6.2** — WhatsApp allerta emergenza **per sede** (template Meta + foto muster + auto/button).
+**v0.6.2** — WhatsApp allerta emergenza **per sede** (template Meta + foto muster + auto/button).  
+**v0.6.3** — Anagrafiche (ruoli H&S + accesso app), Zone unificate (+ cantiere), billing UI/mail cliente.
 
 ### Completato
 
@@ -226,7 +230,9 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 | Mail tenant | Microsoft / Google / SMTP (`admin/auth_mail.php`) |
 | WhatsApp emergenza | Meta Cloud API; messaggio/foto/mode per sede; board + auto |
 | Sale | Prenotazioni + Graph soft-fail |
-| Billing + preventivi HW | Listino + quotes; default utenti da piano |
+| Billing + preventivi HW | Listino + quotes; mail cliente+Core-One(+partner); UI billing tab |
+| Anagrafiche | Accesso app + privilegi + ruoli H&S (RLS/RSPP/…) |
+| Zone | Voce unica Ufficio / Magazzino / Cantiere; area visita `cantiere` |
 | Privacy / audit / export | Ack, retention, anonymize, audit_log, CSV |
 | Onboarding | Wizard + tipo sede |
 | Partner | Vendite indirette + brand legale canale |
@@ -242,6 +248,8 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 
 ### In corso / prossimo
+
+- Collaudo badge RFID (stock + form Nuovo anagrafica/referente) in cloud  
 
 - Collaudo mail emergenza **in cloud**  
 - Google Calendar sale  
@@ -362,6 +370,8 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 15/12/2026 | Badge: stock da badges_qty; form Nuovo ospite/anagrafica/referente; people_search API |
+| 15/12/2026 | Anagrafiche permessi+H&S; Zone unificate+cantiere; mail preventivo al cliente; billing UI |
 | 15/12/2026 | WhatsApp allerta emergenza per sede + manuali aggiornati; deploy cloud |
 | 15/12/2026 | WhatsApp allerta emergenza per sede (auth_mail tab, branches muster, board notify) |
 | 15/12/2026 | MASTER allineato v0.6.1: §4.11 cantiere, §4.12 platform ops, filtri, TODO/roadmap |

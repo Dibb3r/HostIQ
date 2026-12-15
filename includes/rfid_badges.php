@@ -5,18 +5,87 @@ declare(strict_types=1);
 /** @return list<string> */
 function accRfidHolderKinds(): array
 {
-    return ['pool', 'employee', 'consultant', 'supplier'];
+    return ['pool', 'employee', 'consultant', 'supplier', 'client'];
 }
 
 function accRfidHolderKindLabel(string $kind): string
 {
     return match ($kind) {
-        'pool' => 'Ospite (temporaneo)',
+        'pool' => 'Ospite',
         'employee' => 'Dipendente',
         'consultant' => 'Consulente',
-        'supplier' => 'Fornitore / cliente',
+        'supplier' => 'Fornitore',
+        'client' => 'Cliente',
         default => $kind,
     };
+}
+
+/** Categoria anagrafica people collegata al tipo badge. */
+function accRfidHolderKindToPersonCategory(string $kind): string
+{
+    return match ($kind) {
+        'employee' => 'employee',
+        'supplier' => 'supplier',
+        'client' => 'client',
+        'consultant' => 'consultant',
+        default => 'visitor',
+    };
+}
+
+/**
+ * Stock badge del tenant: acquistati (billing) vs registrati RFID.
+ *
+ * @return array{purchased:int,registered:int,slots_free:int,pool_available:int,assigned:int,in_use:int}
+ */
+function accRfidStockSummary(PDO $pdo, int $companyId = 0): array
+{
+    $companyId = $companyId > 0 ? $companyId : (function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0);
+    $purchased = 0;
+    if ($companyId > 0 && function_exists('hqCompanyById')) {
+        $co = hqCompanyById($pdo, $companyId);
+        $purchased = (int) ($co['badges_qty'] ?? 0);
+    }
+    $registered = 0;
+    $poolAvailable = 0;
+    $assigned = 0;
+    $inUse = 0;
+    try {
+        $sql = "SELECT holder_kind, status, COUNT(*) AS n FROM rfid_badges
+                WHERE status <> 'retired'";
+        $args = [];
+        if ($companyId > 0) {
+            $sql .= ' AND (company_id = ? OR company_id IS NULL)';
+            $args[] = $companyId;
+        }
+        $sql .= ' GROUP BY holder_kind, status';
+        $st = $pdo->prepare($sql);
+        $st->execute($args);
+        foreach ($st->fetchAll() ?: [] as $row) {
+            $n = (int) ($row['n'] ?? 0);
+            $registered += $n;
+            $kind = (string) ($row['holder_kind'] ?? '');
+            $status = (string) ($row['status'] ?? '');
+            if ($kind === 'pool' && $status === 'available') {
+                $poolAvailable += $n;
+            }
+            if ($status === 'assigned') {
+                $assigned += $n;
+            }
+            if ($status === 'in_use') {
+                $inUse += $n;
+            }
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+    return [
+        'purchased' => $purchased,
+        'registered' => $registered,
+        'slots_free' => max(0, $purchased - $registered),
+        'pool_available' => $poolAvailable,
+        'assigned' => $assigned,
+        'in_use' => $inUse,
+    ];
 }
 
 function accRfidStatusLabel(string $status): string
@@ -31,14 +100,19 @@ function accRfidStatusLabel(string $status): string
 }
 
 /** @return list<array<string,mixed>> */
-function accRfidBadgeList(PDO $pdo, string $status = '', string $kind = ''): array
+function accRfidBadgeList(PDO $pdo, string $status = '', string $kind = '', int $companyId = 0): array
 {
+    $companyId = $companyId > 0 ? $companyId : (function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0);
     $sql = 'SELECT b.*, v.visitor_name, v.token AS visit_token, d.token AS digital_token
             FROM rfid_badges b
             LEFT JOIN visits v ON v.id = b.visit_id
             LEFT JOIN badges d ON d.id = b.digital_badge_id
             WHERE 1=1';
     $args = [];
+    if ($companyId > 0) {
+        $sql .= ' AND (b.company_id = ? OR b.company_id IS NULL)';
+        $args[] = $companyId;
+    }
     if (in_array($status, ['available', 'in_use', 'assigned', 'retired'], true)) {
         $sql .= ' AND b.status = ?';
         $args[] = $status;
@@ -122,15 +196,20 @@ function accRfidEnsureDigital(PDO $pdo, int $rfidId): array
 }
 
 /** Primo badge ospite libero (solo stock temporaneo). */
-function accRfidNextAvailable(PDO $pdo): ?array
+function accRfidNextAvailable(PDO $pdo, int $companyId = 0): ?array
 {
-    $st = $pdo->query(
-        "SELECT * FROM rfid_badges
-         WHERE status = 'available' AND holder_kind = 'pool'
-         ORDER BY badge_number ASC, id ASC
-         LIMIT 1"
-    );
-    $row = $st ? $st->fetch() : false;
+    $companyId = $companyId > 0 ? $companyId : (function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0);
+    $sql = "SELECT * FROM rfid_badges
+            WHERE status = 'available' AND holder_kind = 'pool'";
+    $args = [];
+    if ($companyId > 0) {
+        $sql .= ' AND (company_id = ? OR company_id IS NULL)';
+        $args[] = $companyId;
+    }
+    $sql .= ' ORDER BY badge_number ASC, id ASC LIMIT 1';
+    $st = $pdo->prepare($sql);
+    $st->execute($args);
+    $row = $st->fetch();
     return $row ?: null;
 }
 
@@ -147,14 +226,18 @@ function accRfidAssignToVisit(PDO $pdo, int $visitId): array
         $pdo->beginTransaction();
     }
     try {
-        $st = $pdo->query(
-            "SELECT * FROM rfid_badges
-             WHERE status = 'available' AND holder_kind = 'pool'
-             ORDER BY badge_number ASC, id ASC
-             LIMIT 1
-             FOR UPDATE"
-        );
-        $badge = $st ? $st->fetch() : false;
+        $companyId = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+        $sql = "SELECT * FROM rfid_badges
+                WHERE status = 'available' AND holder_kind = 'pool'";
+        $args = [];
+        if ($companyId > 0) {
+            $sql .= ' AND (company_id = ? OR company_id IS NULL)';
+            $args[] = $companyId;
+        }
+        $sql .= ' ORDER BY badge_number ASC, id ASC LIMIT 1 FOR UPDATE';
+        $st = $pdo->prepare($sql);
+        $st->execute($args);
+        $badge = $st->fetch();
         if (!$badge) {
             if (!$own) {
                 $pdo->rollBack();
@@ -276,11 +359,7 @@ function accRfidSyncDigitalBadge(PDO $pdo, int $rfidId): void
         return;
     }
     $kind = (string) ($row['holder_kind'] ?? 'consultant');
-    $personCategory = match ($kind) {
-        'employee' => 'employee',
-        'supplier' => 'supplier',
-        default => 'consultant',
-    };
+    $personCategory = accRfidHolderKindToPersonCategory($kind);
     $personId = accSavePerson($pdo, $name !== '' ? $name : $code, $company, $email, '', $personCategory);
     if (function_exists('hqRefuseIfPersonBlocked')) {
         $blockedMsg = hqRefuseIfPersonBlocked($pdo, $personId);
@@ -309,6 +388,10 @@ function accRfidSyncDigitalBadge(PDO $pdo, int $rfidId): void
  */
 function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
 {
+    $companyId = (int) ($in['company_id'] ?? 0);
+    if ($companyId <= 0 && function_exists('accWorkingCompanyId')) {
+        $companyId = accWorkingCompanyId();
+    }
     $number = (int) ($in['badge_number'] ?? 0);
     $rfid = accRfidNormalizeCode((string) ($in['rfid_code'] ?? ''));
     $notes = mb_substr(trim((string) ($in['notes'] ?? '')), 0, 255);
@@ -316,12 +399,49 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
     if (!in_array($kind, accRfidHolderKinds(), true)) {
         $kind = 'pool';
     }
+
+    $personId = (int) ($in['person_id'] ?? 0);
     $holderName = trim((string) ($in['holder_name'] ?? ''));
     $holderEmail = strtolower(trim((string) ($in['holder_email'] ?? '')));
+    $holderPhone = trim((string) ($in['holder_phone'] ?? ''));
     $holderCompany = trim((string) ($in['holder_company'] ?? ''));
+
+    // Anagrafica selezionata → completa i campi titolare
+    if ($personId > 0 && function_exists('hqPeople')) {
+        $stP = $pdo->prepare('SELECT * FROM people WHERE id = ? LIMIT 1');
+        $stP->execute([$personId]);
+        $person = $stP->fetch() ?: null;
+        if ($person) {
+            if ($companyId > 0 && (int) ($person['company_id'] ?? 0) > 0 && (int) $person['company_id'] !== $companyId) {
+                return ['ok' => false, 'error' => 'Anagrafica non appartenente a questa azienda.'];
+            }
+            $holderName = trim((string) ($person['full_name'] ?? '')) ?: $holderName;
+            $holderEmail = strtolower(trim((string) ($person['email'] ?? ''))) ?: $holderEmail;
+            $holderPhone = trim((string) ($person['phone'] ?? '')) ?: $holderPhone;
+            $holderCompany = trim((string) ($person['company'] ?? '')) ?: $holderCompany;
+        } else {
+            $personId = 0;
+        }
+    }
+
+    $hostPersonId = (int) ($in['host_person_id'] ?? 0);
     $hostName = trim((string) ($in['host_name'] ?? ''));
     $hostEmail = strtolower(trim((string) ($in['host_email'] ?? '')));
     $hostPhone = trim((string) ($in['host_phone'] ?? ''));
+    if ($hostPersonId > 0) {
+        $stH = $pdo->prepare('SELECT * FROM people WHERE id = ? LIMIT 1');
+        $stH->execute([$hostPersonId]);
+        $host = $stH->fetch() ?: null;
+        if ($host) {
+            $hostName = trim((string) ($host['full_name'] ?? ''));
+            $hostEmail = strtolower(trim((string) ($host['email'] ?? '')));
+            $hostPhone = trim((string) ($host['phone'] ?? ''));
+        } else {
+            $hostPersonId = 0;
+        }
+    }
+
+    $needsHost = in_array($kind, ['consultant', 'supplier', 'client'], true);
 
     if ($number <= 0 || $number > 999999) {
         return ['ok' => false, 'error' => 'Indica un numero badge valido (1–999999).'];
@@ -329,12 +449,35 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
     if ($rfid === '' || strlen($rfid) < 3) {
         return ['ok' => false, 'error' => 'Indica il codice RFID del badge.'];
     }
-    if ($kind !== 'pool') {
+    if ($kind === 'pool') {
+        // Ospite: anagrafica/titolare richiesti in creazione (come da UX)
         if ($holderName === '') {
-            return ['ok' => false, 'error' => 'Per i badge permanenti indica nome e cognome del titolare.'];
+            return ['ok' => false, 'error' => 'Per l’ospite indica nome e cognome del titolare.'];
         }
-        if ($kind === 'consultant' && $hostName === '') {
-            return ['ok' => false, 'error' => 'Per i consulenti indica anche il referente interno.'];
+        if ($hostName === '') {
+            return ['ok' => false, 'error' => 'Per l’ospite indica il referente aziendale.'];
+        }
+    } elseif ($kind === 'employee') {
+        if ($holderName === '' && $personId <= 0) {
+            return ['ok' => false, 'error' => 'Seleziona un dipendente dall’anagrafica.'];
+        }
+    } elseif ($needsHost) {
+        if ($holderName === '' && $personId <= 0) {
+            return ['ok' => false, 'error' => 'Seleziona il titolare dall’anagrafica.'];
+        }
+        if ($hostName === '') {
+            return ['ok' => false, 'error' => 'Referente interno obbligatorio per ' . accRfidHolderKindLabel($kind) . '.'];
+        }
+    }
+
+    if ($id <= 0 && $companyId > 0) {
+        $stock = accRfidStockSummary($pdo, $companyId);
+        if ($stock['slots_free'] <= 0) {
+            return [
+                'ok' => false,
+                'error' => 'Stock badge esaurito: acquistati ' . $stock['purchased']
+                    . ', già registrati ' . $stock['registered'] . '. Richiedi un add-on badge.',
+            ];
         }
     }
 
@@ -350,6 +493,13 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
     }
 
     $statusIn = (string) ($in['status'] ?? '');
+    $storeHost = ($kind !== 'employee') || $hostName !== '';
+    // Dipendente: referente opzionale; ospite e esterni: sì
+    if ($kind === 'employee' && $hostName === '') {
+        $storeHost = false;
+        $hostPersonId = 0;
+    }
+
     if ($id > 0) {
         $row = accRfidBadgeById($pdo, $id);
         if (!$row) {
@@ -373,18 +523,22 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
         }
 
         $pdo->prepare(
-            'UPDATE rfid_badges SET badge_number = ?, rfid_code = ?, holder_kind = ?, status = ?, notes = ?,
-                holder_name = ?, holder_email = ?, holder_company = ?,
-                host_name = ?, host_email = ?, host_phone = ?
+            'UPDATE rfid_badges SET company_id = ?, badge_number = ?, rfid_code = ?, holder_kind = ?, status = ?, notes = ?,
+                person_id = ?, holder_name = ?, holder_email = ?, holder_phone = ?, holder_company = ?,
+                host_person_id = ?, host_name = ?, host_email = ?, host_phone = ?
              WHERE id = ?'
         )->execute([
+            $companyId > 0 ? $companyId : null,
             $number, $rfid, $kind, $status, $notes,
-            $kind === 'pool' ? '' : $holderName,
-            $kind === 'pool' ? '' : $holderEmail,
-            $kind === 'pool' ? '' : $holderCompany,
-            $kind === 'consultant' ? $hostName : '',
-            $kind === 'consultant' ? $hostEmail : '',
-            $kind === 'consultant' ? $hostPhone : '',
+            $personId > 0 ? $personId : null,
+            $holderName,
+            $holderEmail,
+            $holderPhone,
+            $holderCompany,
+            $storeHost && $hostPersonId > 0 ? $hostPersonId : null,
+            $storeHost ? $hostName : '',
+            $storeHost ? $hostEmail : '',
+            $storeHost ? $hostPhone : '',
             $id,
         ]);
         if ($kind !== 'pool') {
@@ -396,17 +550,22 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
     $status = $kind === 'pool' ? 'available' : 'assigned';
     $pdo->prepare(
         "INSERT INTO rfid_badges (
-            badge_number, rfid_code, holder_kind, status, notes,
-            holder_name, holder_email, holder_company, host_name, host_email, host_phone
-         ) VALUES (?,?,?,?,?,?,?,?,?,?,?)"
+            company_id, badge_number, rfid_code, holder_kind, status, notes,
+            person_id, holder_name, holder_email, holder_phone, holder_company,
+            host_person_id, host_name, host_email, host_phone
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
     )->execute([
+        $companyId > 0 ? $companyId : null,
         $number, $rfid, $kind, $status, $notes,
-        $kind === 'pool' ? '' : $holderName,
-        $kind === 'pool' ? '' : $holderEmail,
-        $kind === 'pool' ? '' : $holderCompany,
-        $kind === 'consultant' ? $hostName : '',
-        $kind === 'consultant' ? $hostEmail : '',
-        $kind === 'consultant' ? $hostPhone : '',
+        $personId > 0 ? $personId : null,
+        $holderName,
+        $holderEmail,
+        $holderPhone,
+        $holderCompany,
+        $storeHost && $hostPersonId > 0 ? $hostPersonId : null,
+        $storeHost ? $hostName : '',
+        $storeHost ? $hostEmail : '',
+        $storeHost ? $hostPhone : '',
     ]);
     $newId = (int) $pdo->lastInsertId();
     if ($kind !== 'pool') {

@@ -37,7 +37,8 @@ Poi entri in **Console azienda**.
 | **Badge** | Stock RFID / permanenti |
 | **Ingressi** | Totem, token, sede, fotocamera |
 | **Sedi / Sale riunioni** | Struttura |
-| **Zone** | Aree ufficio, magazzino o cantiere: dove si trova l’ospite / emergenza |
+| **Zone** | Aree **ufficio / magazzino / cantiere**: dove si trova l’ospite (check-in, presenti, emergenza) |
+| **Badge** | RFID: stock da badge acquistati; ospite/dipendente/consulente/fornitore/cliente |
 | **Autenticazione aziendale** | Posta (Microsoft / Google / SMTP) + **WhatsApp** allerte emergenza |
 | **Identità cliente** | Nome, logo, Pantone/hex + privacy retention |
 | **Preventivi hardware** | Richiesta antenne / badge a Core-One |
@@ -81,10 +82,14 @@ Senza template Meta approvato l’invio business-initiated non parte.
 ## 5. Kiosk e badge
 
 - Walk-in / invito QR: check-in ospite con **ack informativa privacy** obbligatorio.  
-- RFID **consulente/fornitore**: ingresso permanente.  
-- RFID **dipendente**: bloccato al totem (timbratura aziendale).  
+- RFID **consulente/fornitore/cliente**: ingresso permanente (**referente interno obbligatorio**, scelto da menù dipendenti; email/telefono dal referente).  
+- RFID **dipendente**: bloccato al totem ospiti (timbratura aziendale); selezioni il dipendente dall’anagrafica; **referente interno opzionale** (H&S / sicurezza).  
+- RFID **ospite**: nome e cognome titolare, email, telefono, azienda + **referente aziendale** (menù referenti).  
 - RFID **pool** già in uso: uscita visita.  
 - Pulsante **Usa**: codice a mano anche senza fotocamera.
+
+In **Badge** vedi: **acquistati** (billing) · **registrati** · **liberi** (acquistati − registrati) · pool ospiti disponibili.  
+Crea badge fisici fino agli slot liberi; associali a dipendenti / ospiti / consulenti / fornitori / clienti e al referente.
 
 ---
 

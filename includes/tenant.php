@@ -445,6 +445,80 @@ function hqPeople(PDO $pdo, int $companyId = 0, string $category = ''): array
     return $st->fetchAll() ?: [];
 }
 
+/**
+ * Ricerca anagrafiche per autocomplete (badge, referenti, …).
+ *
+ * @param list<string>|string $categories una categoria o lista (es. employee, oppure referent → employee)
+ * @return list<array{id:int,name:string,email:string,phone:string,company:string,category:string,hint:string}>
+ */
+function hqSearchPeople(PDO $pdo, string $query, int $companyId = 0, $categories = '', int $limit = 20): array
+{
+    $query = trim($query);
+    if (mb_strlen($query) < 1) {
+        return [];
+    }
+    $companyId = $companyId > 0 ? $companyId : (function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0);
+    $cats = [];
+    if (is_array($categories)) {
+        $cats = $categories;
+    } elseif (is_string($categories) && $categories !== '') {
+        if ($categories === 'referent') {
+            $cats = ['employee'];
+        } else {
+            $cats = array_filter(array_map('trim', explode(',', $categories)));
+        }
+    }
+    $allowed = ['visitor', 'consultant', 'employee', 'supplier', 'client'];
+    $cats = array_values(array_intersect($cats, $allowed));
+
+    $like = '%' . addcslashes($query, '%_\\') . '%';
+    $sql = "SELECT id, full_name, email, phone, company, category
+            FROM people
+            WHERE (status IS NULL OR status = '' OR status = 'active')
+              AND (full_name LIKE ? OR email LIKE ? OR company LIKE ? OR phone LIKE ?)";
+    $args = [$like, $like, $like, $like];
+    if ($companyId > 0) {
+        $sql .= ' AND company_id = ?';
+        $args[] = $companyId;
+    }
+    if ($cats) {
+        $ph = implode(',', array_fill(0, count($cats), '?'));
+        $sql .= " AND category IN ($ph)";
+        foreach ($cats as $c) {
+            $args[] = $c;
+        }
+    }
+    $sql .= ' ORDER BY full_name ASC LIMIT ' . max(1, min(50, $limit));
+    try {
+        $st = $pdo->prepare($sql);
+        $st->execute($args);
+    } catch (Throwable $e) {
+        return [];
+    }
+    $out = [];
+    foreach ($st->fetchAll() ?: [] as $row) {
+        $cat = (string) ($row['category'] ?? '');
+        $hint = match ($cat) {
+            'employee' => 'Dipendente',
+            'consultant' => 'Consulente',
+            'supplier' => 'Fornitore',
+            'client' => 'Cliente',
+            'visitor' => 'Ospite',
+            default => $cat,
+        };
+        $out[] = [
+            'id' => (int) $row['id'],
+            'name' => (string) ($row['full_name'] ?? ''),
+            'email' => strtolower(trim((string) ($row['email'] ?? ''))),
+            'phone' => trim((string) ($row['phone'] ?? '')),
+            'company' => trim((string) ($row['company'] ?? '')),
+            'category' => $cat,
+            'hint' => $hint,
+        ];
+    }
+    return $out;
+}
+
 function hqSavePerson(PDO $pdo, array $in, ?int $id = null): int
 {
     hqEnsureTenantSchema($pdo);

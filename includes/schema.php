@@ -333,15 +333,19 @@ function migrateAccoglienzaSchema(PDO $pdo): void
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS rfid_badges (
           id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          company_id INT UNSIGNED NULL,
           badge_number INT UNSIGNED NOT NULL,
           rfid_code VARCHAR(64) NOT NULL,
-          holder_kind ENUM('pool','employee','consultant','supplier') NOT NULL DEFAULT 'pool',
+          holder_kind ENUM('pool','employee','consultant','supplier','client') NOT NULL DEFAULT 'pool',
           status ENUM('available','in_use','assigned','retired') NOT NULL DEFAULT 'available',
           visit_id INT UNSIGNED NULL,
           digital_badge_id INT UNSIGNED NULL,
+          person_id INT UNSIGNED NULL,
           holder_name VARCHAR(160) NOT NULL DEFAULT '',
           holder_email VARCHAR(190) NOT NULL DEFAULT '',
+          holder_phone VARCHAR(60) NOT NULL DEFAULT '',
           holder_company VARCHAR(160) NOT NULL DEFAULT '',
+          host_person_id INT UNSIGNED NULL,
           host_name VARCHAR(160) NOT NULL DEFAULT '',
           host_email VARCHAR(190) NOT NULL DEFAULT '',
           host_phone VARCHAR(60) NOT NULL DEFAULT '',
@@ -352,17 +356,22 @@ function migrateAccoglienzaSchema(PDO $pdo): void
           UNIQUE KEY uq_rfid_code (rfid_code),
           INDEX idx_rfid_status (status, badge_number),
           INDEX idx_rfid_kind (holder_kind, status, badge_number),
-          INDEX idx_rfid_visit (visit_id)
+          INDEX idx_rfid_visit (visit_id),
+          INDEX idx_rfid_company (company_id, status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
 
     $rfidExtra = [
-        'holder_kind' => "ALTER TABLE rfid_badges ADD COLUMN holder_kind ENUM('pool','employee','consultant','supplier') NOT NULL DEFAULT 'pool' AFTER rfid_code",
+        'company_id' => "ALTER TABLE rfid_badges ADD COLUMN company_id INT UNSIGNED NULL AFTER id",
+        'holder_kind' => "ALTER TABLE rfid_badges ADD COLUMN holder_kind ENUM('pool','employee','consultant','supplier','client') NOT NULL DEFAULT 'pool' AFTER rfid_code",
         'digital_badge_id' => "ALTER TABLE rfid_badges ADD COLUMN digital_badge_id INT UNSIGNED NULL AFTER visit_id",
-        'holder_name' => "ALTER TABLE rfid_badges ADD COLUMN holder_name VARCHAR(160) NOT NULL DEFAULT '' AFTER digital_badge_id",
+        'person_id' => "ALTER TABLE rfid_badges ADD COLUMN person_id INT UNSIGNED NULL AFTER digital_badge_id",
+        'holder_name' => "ALTER TABLE rfid_badges ADD COLUMN holder_name VARCHAR(160) NOT NULL DEFAULT '' AFTER person_id",
         'holder_email' => "ALTER TABLE rfid_badges ADD COLUMN holder_email VARCHAR(190) NOT NULL DEFAULT '' AFTER holder_name",
-        'holder_company' => "ALTER TABLE rfid_badges ADD COLUMN holder_company VARCHAR(160) NOT NULL DEFAULT '' AFTER holder_email",
-        'host_name' => "ALTER TABLE rfid_badges ADD COLUMN host_name VARCHAR(160) NOT NULL DEFAULT '' AFTER holder_company",
+        'holder_phone' => "ALTER TABLE rfid_badges ADD COLUMN holder_phone VARCHAR(60) NOT NULL DEFAULT '' AFTER holder_email",
+        'holder_company' => "ALTER TABLE rfid_badges ADD COLUMN holder_company VARCHAR(160) NOT NULL DEFAULT '' AFTER holder_phone",
+        'host_person_id' => "ALTER TABLE rfid_badges ADD COLUMN host_person_id INT UNSIGNED NULL AFTER holder_company",
+        'host_name' => "ALTER TABLE rfid_badges ADD COLUMN host_name VARCHAR(160) NOT NULL DEFAULT '' AFTER host_person_id",
         'host_email' => "ALTER TABLE rfid_badges ADD COLUMN host_email VARCHAR(190) NOT NULL DEFAULT '' AFTER host_name",
         'host_phone' => "ALTER TABLE rfid_badges ADD COLUMN host_phone VARCHAR(60) NOT NULL DEFAULT '' AFTER host_email",
     ];
@@ -383,6 +392,18 @@ function migrateAccoglienzaSchema(PDO $pdo): void
             $pdo->exec(
                 "ALTER TABLE rfid_badges
                  MODIFY status ENUM('available','in_use','assigned','retired') NOT NULL DEFAULT 'available'"
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+    try {
+        $hk = $pdo->query("SHOW COLUMNS FROM rfid_badges LIKE 'holder_kind'")->fetch(PDO::FETCH_ASSOC);
+        $hkType = strtolower((string) ($hk['Type'] ?? ''));
+        if ($hkType !== '' && !str_contains($hkType, 'client')) {
+            $pdo->exec(
+                "ALTER TABLE rfid_badges
+                 MODIFY COLUMN holder_kind ENUM('pool','employee','consultant','supplier','client') NOT NULL DEFAULT 'pool'"
             );
         }
     } catch (Throwable $e) {
