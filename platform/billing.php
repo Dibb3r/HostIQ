@@ -49,6 +49,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'badges_qty' => (int) ($_POST['badges_qty'] ?? $order['badges_qty']),
                     'antenna_unit_cents' => $antennaCents,
                     'badge_unit_cents' => $badgeCents,
+                    'hw_payment_mode' => (string) ($_POST['hw_payment_mode'] ?? $order['hw_payment_mode'] ?? 'upfront'),
+                    'hw_lease_months' => (int) ($_POST['hw_lease_months'] ?? $order['hw_lease_months'] ?? 0),
                     'note' => trim((string) ($_POST['note'] ?? $order['note'] ?? '')),
                 ]);
                 if (empty($result['ok'])) {
@@ -93,6 +95,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'users_qty' => (int) ($_POST['users_qty'] ?? 0),
                     'antennas_qty' => (int) ($_POST['antennas_qty'] ?? 0),
                     'badges_qty' => (int) ($_POST['badges_qty'] ?? 0),
+                    'hw_payment_mode' => (string) ($_POST['hw_payment_mode'] ?? 'upfront'),
+                    'hw_lease_months' => (int) ($_POST['hw_lease_months'] ?? 0),
                     'source' => 'platform',
                 ];
                 if ($action === 'update_order') {
@@ -201,6 +205,8 @@ if ($editOrderId > 0 && $billingDraft === []) {
             'status' => (string) $editOrder['status'],
             'note' => (string) ($editOrder['note'] ?? ''),
             'plan_id' => (int) $editOrder['plan_id'],
+            'hw_payment_mode' => (string) ($editOrder['hw_payment_mode'] ?? 'upfront'),
+            'hw_lease_months' => (int) ($editOrder['hw_lease_months'] ?? 24),
             'order_id' => $editOrderId,
         ];
     }
@@ -222,6 +228,14 @@ $formPeriod = (string) ($billingDraft['period_label'] ?? date('Y-m'));
 $formStatus = (string) ($billingDraft['status'] ?? ($isEditingOrder ? 'draft' : 'paid'));
 $formNote = (string) ($billingDraft['note'] ?? '');
 $formPlanId = (int) ($billingDraft['plan_id'] ?? ($plan['id'] ?? 0));
+$formHwMode = (string) ($billingDraft['hw_payment_mode'] ?? 'upfront');
+if ($formHwMode !== 'lease') {
+    $formHwMode = 'upfront';
+}
+$formLeaseMonths = (int) ($billingDraft['hw_lease_months'] ?? 24);
+if (!in_array($formLeaseMonths, [12, 24, 36], true)) {
+    $formLeaseMonths = 24;
+}
 if ($formKind === 'initial') {
     $minBadges = $plan ? hqBillingMinBadges($plan, $formEmployees) : $minBadges;
 }
@@ -444,13 +458,19 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                                 ? 'Eliminare l’acquisto iniziale pagato? Verranno azzerati utenti/antenne/badge fatturati sul tenant.'
                                 : 'Eliminare definitivamente questo movimento?';
                             $custTot = (int) ($o['customer_total_cents'] ?? 0);
-                            if ($custTot <= 0) {
+                            $hwMode = (string) ($o['hw_payment_mode'] ?? 'upfront');
+                            $hwLeaseMonths = (int) ($o['hw_lease_months'] ?? 0);
+                            $hwLeaseMonthly = (int) ($o['hw_lease_monthly_cents'] ?? 0);
+                            if ($custTot <= 0 && $hwMode !== 'lease') {
                                 $custTot = (int) ($o['total_cents'] ?? 0);
                             }
                             $chanTot = (int) ($o['channel_total_cents'] ?? 0);
                             if ($chanTot <= 0) {
                                 $chanTot = (int) ($o['list_total_cents'] ?? $custTot);
                             }
+                            $custLabel = $hwMode === 'lease' && $hwLeaseMonths > 0
+                                ? ('Noleggio ' . $hwLeaseMonths . '× ' . hqBillingFormatEur($hwLeaseMonthly))
+                                : hqBillingFormatEur($custTot);
                             $src = (string) ($o['source'] ?? 'platform');
                             $srcLabel = match ($src) {
                                 'company' => 'Cliente',
@@ -461,7 +481,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                             <tr>
                                 <td><?php echo e(hqBillingOrderLabel($oKind)); ?></td>
                                 <td class="hq-muted"><?php echo e($hqBillingQtyBits($o)); ?></td>
-                                <td><?php echo e(hqBillingFormatEur($custTot)); ?></td>
+                                <td><?php echo e($custLabel); ?></td>
                                 <td><?php echo e(hqBillingFormatEur($chanTot)); ?></td>
                                 <td><?php echo e(hqBillingFormatEur((int) $o['monthly_cents'])); ?></td>
                                 <td><?php echo e(hqBillingStatusLabel($oStatus)); ?></td>
@@ -647,6 +667,19 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                     <label>Nota<?php echo hqFieldHelp('Nota interna (opzionale).'); ?>
                         <input name="note" maxlength="255" value="<?php echo e($formNote); ?>" placeholder="Opzionale">
                     </label>
+                    <label class="billing-field-hw-pay">Pagamento HW<?php echo hqFieldHelp('Noleggio: il cliente paga rate; tu rientri subito del listino HW (canale = 100%).'); ?>
+                        <select name="hw_payment_mode" id="billing-hw-mode">
+                            <option value="upfront" <?php echo $formHwMode === 'upfront' ? 'selected' : ''; ?>>Acquisto one-shot</option>
+                            <option value="lease" <?php echo $formHwMode === 'lease' ? 'selected' : ''; ?>>Noleggio operativo</option>
+                        </select>
+                    </label>
+                    <label class="billing-field-hw-lease">Durata noleggio
+                        <select name="hw_lease_months" id="billing-hw-months">
+                            <option value="12" <?php echo $formLeaseMonths === 12 ? 'selected' : ''; ?>>12 mesi</option>
+                            <option value="24" <?php echo $formLeaseMonths === 24 ? 'selected' : ''; ?>>24 mesi</option>
+                            <option value="36" <?php echo $formLeaseMonths === 36 ? 'selected' : ''; ?>>36 mesi</option>
+                        </select>
+                    </label>
                 </div>
 
                 <div class="hq-billing-totals-strip" id="billing-totals">
@@ -755,6 +788,12 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         setVisible('.billing-field-antennas', kind !== 'renewal');
         setVisible('.billing-field-badges', kind !== 'renewal');
         setVisible('.billing-field-users', true);
+        setVisible('.billing-field-hw-pay', kind !== 'renewal');
+        var hwModeEl = document.getElementById('billing-hw-mode');
+        var hwMonthsEl = document.getElementById('billing-hw-months');
+        var hwMode = hwModeEl ? hwModeEl.value : 'upfront';
+        var hwMonths = hwMonthsEl ? Math.max(1, Number(hwMonthsEl.value || 24)) : 24;
+        setVisible('.billing-field-hw-lease', kind !== 'renewal' && hwMode === 'lease');
 
         var antAmt = 0, badAmt = 0, userAmt = 0, total = 0, msg = '';
         if (kind === 'initial') {
@@ -781,10 +820,17 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             }
             validateInitial();
         }
+        if (kind !== 'renewal' && hwMode === 'lease' && total > 0) {
+            var leaseM = Math.ceil(total / hwMonths);
+            msg += ' Noleggio operativo: ' + hwMonths + ' rate da ' + euros(leaseM)
+                + ' (canone mese ≈ ' + euros(userAmt + leaseM) + ').';
+            document.getElementById('sum-total').textContent = '0 + ' + hwMonths + '× ' + euros(leaseM);
+        } else {
+            document.getElementById('sum-total').textContent = euros(total);
+        }
         document.getElementById('sum-antennas').textContent = euros(antAmt);
         document.getElementById('sum-badges').textContent = euros(badAmt);
         document.getElementById('sum-users').textContent = euros(userAmt);
-        document.getElementById('sum-total').textContent = euros(total);
         summary.textContent = msg;
     }
     form.addEventListener('submit', function (ev) {

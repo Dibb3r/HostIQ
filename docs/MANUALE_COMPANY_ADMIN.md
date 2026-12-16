@@ -148,7 +148,7 @@ Export CSV: link in pagina emergenza (raccolta attiva) e presenti dalla home.
 
 1. Indica quantità utenti / antenne / badge + nota.  
 2. Invia → stato *Richiesta cliente* (mail a Core-One; se sei sotto partner, anche al partner).  
-3. Core-One emette il preventivo e conferma il pagamento (a ogni cambio stato ricevete di nuovo una mail operativa).  
+3. Core-One o il partner emette il preventivo: **acquisto one-shot** oppure **noleggio operativo** (rate sull’HW + canone SaaS). A ogni cambio stato ricevete una mail.  
 4. Lo stock aziendale si aggiorna quando l’ordine è *Pagato*.
 
 I prezzi in pagina sono **indicativi di listino**.

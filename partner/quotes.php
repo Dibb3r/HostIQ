@@ -66,6 +66,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'users_qty' => (int) ($_POST['users_qty'] ?? 0),
                 'antennas_qty' => (int) ($_POST['antennas_qty'] ?? 0),
                 'badges_qty' => (int) ($_POST['badges_qty'] ?? 0),
+                'hw_payment_mode' => (string) ($_POST['hw_payment_mode'] ?? 'upfront'),
+                'hw_lease_months' => (int) ($_POST['hw_lease_months'] ?? 0),
                 'note' => trim((string) ($_POST['note'] ?? '')),
                 'kind' => $kind,
             ];
@@ -80,7 +82,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             $q = $result['quote'] ?? [];
             $n = $result['notify'] ?? [];
             $msg = $status === 'quoted' ? 'Offerta inviata al cliente.' : 'Bozza salvata.';
-            if (isset($q['customer_total_cents']) || isset($q['total_cents'])) {
+            if ((string) ($q['hw_payment_mode'] ?? '') === 'lease'
+                && (int) ($q['hw_lease_months'] ?? 0) > 0
+            ) {
+                $msg .= ' Noleggio '
+                    . (int) $q['hw_lease_months'] . '× '
+                    . hqBillingFormatEur((int) ($q['hw_lease_monthly_cents'] ?? 0));
+                if (!empty($q['channel_total_cents'])) {
+                    $msg .= ' · canale Core-One (HW 100%) '
+                        . hqBillingFormatEur((int) $q['channel_total_cents']);
+                }
+                $msg .= '.';
+            } elseif (isset($q['customer_total_cents']) || isset($q['total_cents'])) {
                 $msg .= ' Totale cliente '
                     . hqBillingFormatEur((int) ($q['customer_total_cents'] ?? $q['total_cents'] ?? 0));
                 if (!empty($q['channel_total_cents'])) {
@@ -140,6 +153,14 @@ $formStatus = (string) ($editOrder['status'] ?? 'quoted');
 if (!in_array($formStatus, ['draft', 'quoted'], true)) {
     $formStatus = 'quoted';
 }
+$formHwMode = (string) ($editOrder['hw_payment_mode'] ?? 'upfront');
+if ($formHwMode !== 'lease') {
+    $formHwMode = 'upfront';
+}
+$formLeaseMonths = (int) ($editOrder['hw_lease_months'] ?? 24);
+if (!in_array($formLeaseMonths, [12, 24, 36], true)) {
+    $formLeaseMonths = 24;
+}
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Offerte canale', 'partner/quotes.php');
@@ -149,8 +170,10 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
         <div>
             <h2>Offerte ai tuoi clienti</h2>
             <p>
-                Prezzi cliente = listino Core-One + tuo markup (<?php echo e(number_format($markup, 1, ',', '.')); ?>%).
-                Core-One ti fattura il <?php echo e(number_format($commission, 1, ',', '.')); ?>% del listino.
+                Cliente = listino + markup (<?php echo e(number_format($markup, 1, ',', '.')); ?>%).
+                HW: Core-One ti fattura il <strong>100% listino</strong> (recupero materiale).
+                Canone SaaS: ti fattura il <?php echo e(number_format($commission, 1, ',', '.')); ?>% del listino.
+                Opzionale: noleggio operativo HW al cliente.
             </p>
         </div>
         <div class="btn-row">
@@ -199,11 +222,20 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                     <tbody>
                     <?php foreach ($orders as $o):
                         $st = (string) ($o['status'] ?? '');
-                        $cust = (int) ($o['customer_total_cents'] ?? $o['total_cents'] ?? 0);
+                        $hwMode = (string) ($o['hw_payment_mode'] ?? 'upfront');
+                        $hwLeaseMonths = (int) ($o['hw_lease_months'] ?? 0);
+                        $hwLeaseMonthly = (int) ($o['hw_lease_monthly_cents'] ?? 0);
+                        $cust = (int) ($o['customer_total_cents'] ?? 0);
+                        if ($cust <= 0 && $hwMode !== 'lease') {
+                            $cust = (int) ($o['total_cents'] ?? 0);
+                        }
                         $chan = (int) ($o['channel_total_cents'] ?? 0);
                         if ($chan <= 0) {
                             $chan = (int) ($o['list_total_cents'] ?? $cust);
                         }
+                        $custLabel = $hwMode === 'lease' && $hwLeaseMonths > 0
+                            ? ('Noleggio ' . $hwLeaseMonths . '× ' . hqBillingFormatEur($hwLeaseMonthly))
+                            : hqBillingFormatEur($cust);
                         $editable = in_array($st, ['draft', 'pending', 'quoted', 'requested'], true);
                         ?>
                         <tr>
@@ -223,7 +255,7 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                                 echo e($bits ? implode(' · ', $bits) : '—');
                                 ?>
                             </td>
-                            <td><?php echo e(hqBillingFormatEur($cust)); ?></td>
+                            <td><?php echo e($custLabel); ?></td>
                             <td><?php echo e(hqBillingFormatEur($chan)); ?></td>
                             <td><?php echo e(hqBillingStatusLabel($st)); ?></td>
                             <td class="btn-row">
@@ -302,14 +334,27 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                     <label>Badge
                         <input name="badges_qty" id="po-bad" type="number" min="0" value="<?php echo (int) $formBadges; ?>">
                     </label>
+                    <label class="po-field-hw-pay">Pagamento HW
+                        <select name="hw_payment_mode" id="po-hw-mode">
+                            <option value="upfront" <?php echo $formHwMode === 'upfront' ? 'selected' : ''; ?>>Acquisto one-shot</option>
+                            <option value="lease" <?php echo $formHwMode === 'lease' ? 'selected' : ''; ?>>Noleggio operativo</option>
+                        </select>
+                    </label>
+                    <label class="po-field-hw-lease">Durata noleggio
+                        <select name="hw_lease_months" id="po-hw-months">
+                            <option value="12" <?php echo $formLeaseMonths === 12 ? 'selected' : ''; ?>>12 mesi</option>
+                            <option value="24" <?php echo $formLeaseMonths === 24 ? 'selected' : ''; ?>>24 mesi</option>
+                            <option value="36" <?php echo $formLeaseMonths === 36 ? 'selected' : ''; ?>>36 mesi</option>
+                        </select>
+                    </label>
                 </div>
                 <label>Nota
                     <input name="note" maxlength="255" value="<?php echo e($formNote); ?>" placeholder="Opzionale">
                 </label>
                 <div class="hq-billing-totals-strip" id="po-totals">
-                    <span>Listino <strong id="po-sum-list">0,00 EUR</strong></span>
+                    <span>Listino HW <strong id="po-sum-list">0,00 EUR</strong></span>
                     <span>Cliente <strong id="po-sum-cust">0,00 EUR</strong></span>
-                    <span class="is-total">Canale Core-One <strong id="po-sum-chan">0,00 EUR</strong></span>
+                    <span class="is-total">Canale HW 100% <strong id="po-sum-chan">0,00 EUR</strong></span>
                 </div>
                 <p class="hint" id="po-summary"></p>
                 <div class="btn-row">
@@ -332,31 +377,62 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
     function euros(cents) {
         return (cents / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' EUR';
     }
+    function setVisible(sel, on) {
+        document.querySelectorAll(sel).forEach(function (el) {
+            el.style.display = on ? '' : 'none';
+            el.querySelectorAll('input,select').forEach(function (inp) { inp.disabled = !on; });
+        });
+    }
     function recalc() {
         var kind = document.getElementById('po-kind').value;
         var users = Math.max(0, Number(document.getElementById('po-users').value || 0));
         var ant = Math.max(0, Number(document.getElementById('po-ant').value || 0));
         var bad = Math.max(0, Number(document.getElementById('po-bad').value || 0));
+        var hwModeEl = document.getElementById('po-hw-mode');
+        var hwMonthsEl = document.getElementById('po-hw-months');
+        var hwMode = hwModeEl ? hwModeEl.value : 'upfront';
+        var hwMonths = hwMonthsEl ? Math.max(1, Number(hwMonthsEl.value || 24)) : 24;
+        setVisible('.po-field-hw-pay', kind !== 'renewal');
+        setVisible('.po-field-hw-lease', kind !== 'renewal' && hwMode === 'lease');
         var listTotal = 0, listMonthly = 0, msg = '';
         if (kind === 'renewal') {
             listTotal = users * listU;
             listMonthly = listTotal;
-            msg = 'Rinnovo: canone mensile listino.';
-        } else if (kind === 'initial') {
+            msg = 'Rinnovo: canone SaaS (margine Core-One sul ricorrente).';
+            var cust = Math.round(listTotal * (1 + markup / 100));
+            var chan = Math.round(listTotal * (commission / 100));
+            document.getElementById('po-sum-list').textContent = euros(listTotal);
+            document.getElementById('po-sum-cust').textContent = euros(cust);
+            document.getElementById('po-sum-chan').textContent = euros(chan);
+            document.getElementById('po-summary').textContent = msg
+                + ' Cliente ' + euros(cust) + ' · canale ' + euros(chan) + '.';
+            return;
+        }
+        if (kind === 'initial') {
             listTotal = ant * listA + bad * listB;
             listMonthly = users * listU;
-            msg = 'Iniziale: HW listino; canone mensile separato.';
+            msg = 'Iniziale: HW a listino pieno verso Core-One; canone con margine.';
         } else {
             listTotal = ant * listA + bad * listB;
             listMonthly = users * listU;
-            msg = 'Add-on: HW listino; utenti solo canone.';
+            msg = 'Add-on: HW 100% canale; utenti solo canone.';
         }
-        var cust = Math.round(listTotal * (1 + markup / 100));
-        var chan = Math.round(listTotal * (commission / 100));
+        var custHw = Math.round(listTotal * (1 + markup / 100));
+        var chan = listTotal; // HW canale = 100% listino
         var custM = Math.round(listMonthly * (1 + markup / 100));
         var chanM = Math.round(listMonthly * (commission / 100));
+        var custShow = custHw;
+        var leaseM = 0;
+        if (hwMode === 'lease' && custHw > 0) {
+            leaseM = Math.ceil(custHw / hwMonths);
+            custShow = 0;
+            msg += ' Noleggio ' + hwMonths + '× ' + euros(leaseM) + '.';
+            custM += leaseM;
+        }
         document.getElementById('po-sum-list').textContent = euros(listTotal);
-        document.getElementById('po-sum-cust').textContent = euros(cust);
+        document.getElementById('po-sum-cust').textContent = hwMode === 'lease' && leaseM > 0
+            ? (hwMonths + '× ' + euros(leaseM))
+            : euros(custShow);
         document.getElementById('po-sum-chan').textContent = euros(chan);
         document.getElementById('po-summary').textContent = msg
             + ' Canone cliente ' + euros(custM) + ' · canone canale ' + euros(chanM) + '.';

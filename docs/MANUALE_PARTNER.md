@@ -10,7 +10,7 @@ Core-One fornisce prodotto e infrastruttura; tu gestisci il rapporto commerciale
 | Flusso | Chi |
 |--------|-----|
 | Contratto / fattura al cliente finale | **Tu (partner)** |
-| Fattura listino canale (SaaS + HW) | **Core-One → te** |
+| Fattura canale: **HW 100% listino** + canone SaaS × margine | **Core-One → te** |
 | Hosting, codice, aggiornamenti HostIQ | **Core-One** |
 | Configurazione operativa del cliente (sedi, totem, badge…) | **Tu** (ambiente cliente) e/o il `company_admin` del cliente |
 
@@ -75,14 +75,16 @@ Tutti **bozze** fino a revisione avvocato.
 | Voce | Formula |
 |------|---------|
 | Listino Core-One | Prezzi piano (antenne, badge, utente/mese) |
-| Fattura **Core-One → te** | `listino × margine_Core-One%` (es. 50% → paghi metà listino) |
+| Fattura **Core-One → te (HW)** | `100% listino` (recupero materiale RFID) |
+| Fattura **Core-One → te (canone SaaS)** | `listino_canone × margine_Core-One%` (es. 50%) |
 | Offerta **tu → cliente** | `listino × (1 + tuo_markup%)` (markup entro il tetto Platform) |
+| **Noleggio operativo HW** | Cliente: rate 12/24/36 mesi sul HW (con markup). Tu paghi subito a Core-One il 100% listino HW. Il canone SaaS resta mensile. |
 
 1. Il cliente richiede HW/utenti da Preventivi (notifica a te e Core-One).  
-2. Tu emetti l’offerta da **Offerte canale** (bozza o «Invia offerta»).  
-3. Core-One vede entrambi i totali (cliente / canale); i pagamenti registrati verso Core-One usano l’importo **canale**.  
+2. Tu emetti l’offerta da **Offerte canale** (bozza o «Invia offerta»): scegli **acquisto one-shot** o **noleggio operativo**.  
+3. Core-One vede totali cliente / canale; i pagamenti verso Core-One usano l’importo **canale** (HW pieno + eventuale rinnovo con margine).  
 4. Segna pagato (tu o Platform): si aggiorna lo stock del tenant.  
-5. Tu fatturi il cliente ai tuoi prezzi; Core-One fattura te all’importo canale.
+5. Tu fatturi il cliente (one-shot o rate noleggio + canone); Core-One fattura te sul canale.
 
 L’offerta PDF da far firmare arriverà in un passo successivo.
 

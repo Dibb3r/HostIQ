@@ -64,8 +64,8 @@ Le liste lunghe (utenti, tenant, partner, log) hanno **filtri live** in cima (co
 2. Crea **login partner** (username + password ≥ 8; cambio obbligatorio se policy attiva).  
 3. **Collega al partner:** dalla scheda partner (o campo Partner in Aziende) scegli un tenant in **vendita diretta** (senza partner). Sì: un cliente Core-One diretto può essere passato al canale. Dopo, sparisce dalla diretta e compare in console partner. Per spostarlo da un altro partner: scollega prima (torna diretto) poi collega.  
 4. Il partner aggiorna anagrafica e **markup %** (entro il tetto) dalla console; codice, margine Core-One e tetto restano Platform.  
-5. **Prezzi canale:** fattura al partner = `listino × margine_Core-One%`; offerta partner→cliente = `listino × (1 + markup%)`. In Billing vedi colonne Cliente / Canale.  
-6. Il partner emette le offerte da `partner/quotes.php`; tu confermi/segni pagato anche da Platform se serve.  
+5. **Prezzi canale:** HW → partner = **100% listino** (recupero materiale); canone SaaS → partner = `listino × margine_Core-One%`; offerta partner→cliente = `listino × (1 + markup%)`. Opzionale **noleggio operativo** HW (12/24/36 mesi): il cliente paga rate, tu rientri subito del 100% HW sul canale.  
+6. Il partner emette le offerte da `partner/quotes.php` (anche noleggio); tu confermi/segni pagato anche da Platform se serve.  
 7. **Anonimizza** / **Elimina** partner come prima.  
 8. Anteprima legale: `legal/?company_id=<id>` — fornitore commerciale = partner, Core-One = sub-responsabile.
 
@@ -83,7 +83,7 @@ Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 | Richiesta cliente (diretta) | Preventivi → `requested` → tu **Conferma preventivo** → **Segna pagato** |
 | Richiesta cliente (canale) | Preventivi → notifica partner + Core-One; **il partner** emette l’offerta (`partner/quotes.php`) ai suoi prezzi |
 | Movimento Platform | **Nuovo movimento** / bozza → **Modifica** / **Invia offerta** / **Segna pagato** / **Elimina** (iniziale pagato azzera stock se unico) |
-| Totali canale | Ordine memorizza listino, **customer_total** (offerta), **channel_total** (fattura a te→partner); pagamenti Core-One = channel |
+| Totali canale | Listino HW, **customer_total** (one-shot cliente; 0 se noleggio), **channel_total** (HW 100% a partner), **hw_lease_*** (rate); canone con commission solo su SaaS; pagamenti Core-One = channel |
 
 Ad ogni cambio stato (`requested` / `quoted` / `paid` / `canceled`) parte una mail:
 - **cliente** → `billing_email` del tenant + utenti `company_admin` / `admin`

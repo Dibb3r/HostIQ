@@ -141,6 +141,9 @@ function hqBillingEnsureSchema(PDO $pdo): void
             'list_monthly_cents' => "ALTER TABLE company_orders ADD COLUMN list_monthly_cents INT NOT NULL DEFAULT 0 AFTER monthly_cents",
             'channel_monthly_cents' => "ALTER TABLE company_orders ADD COLUMN channel_monthly_cents INT NOT NULL DEFAULT 0 AFTER list_monthly_cents",
             'customer_monthly_cents' => "ALTER TABLE company_orders ADD COLUMN customer_monthly_cents INT NOT NULL DEFAULT 0 AFTER channel_monthly_cents",
+            'hw_payment_mode' => "ALTER TABLE company_orders ADD COLUMN hw_payment_mode ENUM('upfront','lease') NOT NULL DEFAULT 'upfront' AFTER customer_monthly_cents",
+            'hw_lease_months' => "ALTER TABLE company_orders ADD COLUMN hw_lease_months INT UNSIGNED NOT NULL DEFAULT 0 AFTER hw_payment_mode",
+            'hw_lease_monthly_cents' => "ALTER TABLE company_orders ADD COLUMN hw_lease_monthly_cents INT NOT NULL DEFAULT 0 AFTER hw_lease_months",
         ] as $col => $sql
     ) {
         try {
@@ -298,88 +301,183 @@ function hqBillingMinBadges(array $plan, int $employees): int
 }
 
 /**
- * Applica margine Core-One + markup partner su totali listino.
- * - channel = list × commission_rate/100 (fattura Core-One → partner)
- * - customer = list × (1 + reseller_markup_rate/100) (offerta partner → cliente)
- * Senza partner: channel = customer = list.
+ * Opzioni pagamento HW da input / ordine esistente.
  *
- * @param array<string,mixed>|null $partner
- * @return array{
- *   list_total_cents:int,channel_total_cents:int,customer_total_cents:int,
- *   list_monthly_cents:int,channel_monthly_cents:int,customer_monthly_cents:int,
- *   commission_rate:float,reseller_markup_rate:float,has_partner:bool
- * }
+ * @param array<string,mixed> $in
+ * @param array<string,mixed>|null $fallback
+ * @return array{hw_payment_mode:string,hw_lease_months:int,kind:string}
  */
-function hqBillingChannelPrices(int $listTotalCents, int $listMonthlyCents, ?array $partner): array
+function hqBillingHwPaymentOpts(array $in, ?array $fallback = null): array
 {
-    $listTotal = max(0, $listTotalCents);
-    $listMonthly = max(0, $listMonthlyCents);
-    $hasPartner = is_array($partner) && (int) ($partner['id'] ?? 0) > 0
-        && (string) ($partner['status'] ?? '') === 'active';
-    if (!$hasPartner) {
-        return [
-            'list_total_cents' => $listTotal,
-            'channel_total_cents' => $listTotal,
-            'customer_total_cents' => $listTotal,
-            'list_monthly_cents' => $listMonthly,
-            'channel_monthly_cents' => $listMonthly,
-            'customer_monthly_cents' => $listMonthly,
-            'commission_rate' => 100.0,
-            'reseller_markup_rate' => 0.0,
-            'has_partner' => false,
-        ];
+    $mode = (string) ($in['hw_payment_mode'] ?? ($fallback['hw_payment_mode'] ?? 'upfront'));
+    if ($mode !== 'lease') {
+        $mode = 'upfront';
     }
-    $commission = (float) ($partner['commission_rate'] ?? 0);
-    if ($commission < 0) {
-        $commission = 0;
+    $months = (int) ($in['hw_lease_months'] ?? ($fallback['hw_lease_months'] ?? 0));
+    $kind = (string) ($in['kind'] ?? ($fallback['kind'] ?? ''));
+    if ($kind === 'renewal') {
+        $mode = 'upfront';
+        $months = 0;
     }
-    if ($commission > 100) {
-        $commission = 100;
-    }
-    $markup = (float) ($partner['reseller_markup_rate'] ?? 0);
-    $cap = (float) ($partner['reseller_markup_cap'] ?? 30);
-    if ($cap < 0) {
-        $cap = 0;
-    }
-    if ($cap > 100) {
-        $cap = 100;
-    }
-    if ($markup < 0) {
-        $markup = 0;
-    }
-    if ($markup > $cap) {
-        $markup = $cap;
-    }
-    $channelTotal = (int) round($listTotal * ($commission / 100));
-    $customerTotal = (int) round($listTotal * (1 + $markup / 100));
-    $channelMonthly = (int) round($listMonthly * ($commission / 100));
-    $customerMonthly = (int) round($listMonthly * (1 + $markup / 100));
     return [
-        'list_total_cents' => $listTotal,
-        'channel_total_cents' => $channelTotal,
-        'customer_total_cents' => $customerTotal,
-        'list_monthly_cents' => $listMonthly,
-        'channel_monthly_cents' => $channelMonthly,
-        'customer_monthly_cents' => $customerMonthly,
-        'commission_rate' => $commission,
-        'reseller_markup_rate' => $markup,
-        'has_partner' => true,
+        'hw_payment_mode' => $mode,
+        'hw_lease_months' => $months,
+        'kind' => $kind,
     ];
 }
 
 /**
- * Arricchisce un quote listino con totali canale (se il tenant ha partner).
+ * Prezzi canale:
+ * - HW (initial/addon total): Core-One→partner = 100% listino (recupero materiale).
+ *   Cliente = listino × (1 + markup%). Opzionale noleggio operativo → rate mensili.
+ * - Canone (monthly): Core-One→partner = listino × commission_rate% (solo ricorrente).
+ *   Cliente = listino × (1 + markup%).
+ * - Rinnovo: tutto ricorrente → commission/markup sull’importo (niente 100% HW).
  *
- * @param array<string,mixed> $quote
+ * @param array<string,mixed>|null $partner
+ * @param array{hw_payment_mode?:string,hw_lease_months?:int,kind?:string} $opts
  * @return array<string,mixed>
  */
-function hqBillingEnrichQuoteWithChannel(PDO $pdo, int $companyId, array $quote): array
+function hqBillingChannelPrices(int $listHwCents, int $listMonthlyCents, ?array $partner, array $opts = []): array
+{
+    $listHw = max(0, $listHwCents);
+    $listMonthly = max(0, $listMonthlyCents);
+    $kind = (string) ($opts['kind'] ?? '');
+    $isRenewal = $kind === 'renewal';
+
+    $mode = (string) ($opts['hw_payment_mode'] ?? 'upfront');
+    if ($mode !== 'lease' || $isRenewal || $listHw <= 0) {
+        $mode = 'upfront';
+    }
+    $leaseMonths = (int) ($opts['hw_lease_months'] ?? 0);
+    if (!in_array($leaseMonths, [12, 24, 36], true)) {
+        $leaseMonths = $mode === 'lease' ? 24 : 0;
+    }
+    if ($mode === 'upfront') {
+        $leaseMonths = 0;
+    }
+
+    $hasPartner = is_array($partner) && (int) ($partner['id'] ?? 0) > 0
+        && (string) ($partner['status'] ?? '') === 'active';
+
+    $commission = 100.0;
+    $markup = 0.0;
+    if ($hasPartner) {
+        $commission = (float) ($partner['commission_rate'] ?? 0);
+        if ($commission < 0) {
+            $commission = 0;
+        }
+        if ($commission > 100) {
+            $commission = 100;
+        }
+        $markup = (float) ($partner['reseller_markup_rate'] ?? 0);
+        $cap = (float) ($partner['reseller_markup_cap'] ?? 30);
+        if ($cap < 0) {
+            $cap = 0;
+        }
+        if ($cap > 100) {
+            $cap = 100;
+        }
+        if ($markup < 0) {
+            $markup = 0;
+        }
+        if ($markup > $cap) {
+            $markup = $cap;
+        }
+    }
+
+    if ($isRenewal) {
+        // Rinnovo SaaS: commission/markup sull’importo (non HW)
+        $channelTotal = $hasPartner
+            ? (int) round($listHw * ($commission / 100))
+            : $listHw;
+        $customerTotal = $hasPartner
+            ? (int) round($listHw * (1 + $markup / 100))
+            : $listHw;
+        return [
+            'list_total_cents' => $listHw,
+            'channel_total_cents' => $channelTotal,
+            'customer_total_cents' => $customerTotal,
+            'customer_hw_cents' => 0,
+            'list_monthly_cents' => $listMonthly,
+            'channel_monthly_cents' => $channelTotal,
+            'customer_monthly_cents' => $customerTotal,
+            'customer_monthly_saas_cents' => $customerTotal,
+            'hw_payment_mode' => 'upfront',
+            'hw_lease_months' => 0,
+            'hw_lease_monthly_cents' => 0,
+            'commission_rate' => $commission,
+            'reseller_markup_rate' => $markup,
+            'has_partner' => $hasPartner,
+        ];
+    }
+
+    // HW: canale sempre 100% listino; cliente = listino + markup
+    $channelHw = $listHw;
+    $customerHw = $hasPartner
+        ? (int) round($listHw * (1 + $markup / 100))
+        : $listHw;
+
+    // Canone: commission solo sul ricorrente
+    $channelMonthlySaas = $hasPartner
+        ? (int) round($listMonthly * ($commission / 100))
+        : $listMonthly;
+    $customerMonthlySaas = $hasPartner
+        ? (int) round($listMonthly * (1 + $markup / 100))
+        : $listMonthly;
+
+    $leaseMonthly = 0;
+    $customerUpfront = $customerHw;
+    if ($mode === 'lease' && $customerHw > 0 && $leaseMonths > 0) {
+        $leaseMonthly = (int) ceil($customerHw / $leaseMonths);
+        $customerUpfront = 0; // HW in rate: niente one-shot al cliente
+    }
+
+    $customerMonthly = $customerMonthlySaas + $leaseMonthly;
+    // Canale one-shot: Core-One rientra subito del 100% HW (anche con noleggio al cliente)
+    $channelTotal = $channelHw;
+    $channelMonthly = $channelMonthlySaas;
+
+    return [
+        'list_total_cents' => $listHw,
+        'channel_total_cents' => $channelTotal,
+        'customer_total_cents' => $customerUpfront,
+        'customer_hw_cents' => $customerHw,
+        'list_monthly_cents' => $listMonthly,
+        'channel_monthly_cents' => $channelMonthly,
+        'customer_monthly_cents' => $customerMonthly,
+        'customer_monthly_saas_cents' => $customerMonthlySaas,
+        'hw_payment_mode' => $mode,
+        'hw_lease_months' => $leaseMonths,
+        'hw_lease_monthly_cents' => $leaseMonthly,
+        'commission_rate' => $commission,
+        'reseller_markup_rate' => $markup,
+        'has_partner' => $hasPartner,
+    ];
+}
+
+/**
+ * Arricchisce un quote listino con totali canale / noleggio.
+ *
+ * @param array<string,mixed> $quote
+ * @param array{hw_payment_mode?:string,hw_lease_months?:int,kind?:string} $opts
+ * @return array<string,mixed>
+ */
+function hqBillingEnrichQuoteWithChannel(PDO $pdo, int $companyId, array $quote, array $opts = []): array
 {
     $listTotal = (int) ($quote['total_cents'] ?? 0);
     $listMonthly = (int) ($quote['monthly_cents'] ?? ($quote['monthly_delta_cents'] ?? 0));
     $company = $companyId > 0 && function_exists('hqCompanyById') ? hqCompanyById($pdo, $companyId) : null;
     $partner = $company && function_exists('hqPartnerForCompany') ? hqPartnerForCompany($pdo, $company) : null;
-    $ch = hqBillingChannelPrices($listTotal, $listMonthly, $partner);
+    if ($opts === []) {
+        $opts = hqBillingHwPaymentOpts($quote);
+    } else {
+        $opts = hqBillingHwPaymentOpts($opts, $quote);
+    }
+    if (($opts['kind'] ?? '') === '' && isset($quote['kind'])) {
+        $opts['kind'] = (string) $quote['kind'];
+    }
+    $ch = hqBillingChannelPrices($listTotal, $listMonthly, $partner, $opts);
     return array_merge($quote, $ch);
 }
 
@@ -544,7 +642,8 @@ function hqBillingPlaceOrder(
     if (empty($quote['ok'])) {
         return ['ok' => false, 'error' => (string) ($quote['error'] ?? 'Preventivo non valido.')];
     }
-    $quote = hqBillingEnrichQuoteWithChannel($pdo, $companyId, $quote);
+    $hwOpts = hqBillingHwPaymentOpts(array_merge($in, ['kind' => $kind]));
+    $quote = hqBillingEnrichQuoteWithChannel($pdo, $companyId, $quote, $hwOpts);
 
     if (!in_array($status, ['draft', 'requested', 'quoted', 'pending', 'paid', 'canceled'], true)) {
         $status = 'pending';
@@ -563,9 +662,19 @@ function hqBillingPlaceOrder(
     $customerTotal = (int) ($quote['customer_total_cents'] ?? $listTotal);
     $channelMonthly = (int) ($quote['channel_monthly_cents'] ?? $listMonthly);
     $customerMonthly = (int) ($quote['customer_monthly_cents'] ?? $listMonthly);
+    $hwMode = (string) ($quote['hw_payment_mode'] ?? 'upfront');
+    $hwLeaseMonths = (int) ($quote['hw_lease_months'] ?? 0);
+    $hwLeaseMonthly = (int) ($quote['hw_lease_monthly_cents'] ?? 0);
     // total/monthly esposti: verso cliente se canale, altrimenti listino
-    $displayTotal = !empty($quote['has_partner']) ? $customerTotal : $listTotal;
-    $displayMonthly = !empty($quote['has_partner']) ? $customerMonthly : $listMonthly;
+    $displayTotal = !empty($quote['has_partner']) ? $customerTotal : (
+        $hwMode === 'lease' ? 0 : $listTotal
+    );
+    if (empty($quote['has_partner']) && $hwMode === 'lease') {
+        $displayMonthly = $listMonthly + $hwLeaseMonthly;
+    } else {
+        $displayMonthly = !empty($quote['has_partner']) ? $customerMonthly : $listMonthly;
+    }
+    // Pagamento Core-One: sempre HW listino (100% canale o vendita diretta)
     $payAmount = !empty($quote['has_partner']) ? $channelTotal : $listTotal;
 
     $pdo->prepare(
@@ -575,8 +684,9 @@ function hqBillingPlaceOrder(
             users_amount_cents, antennas_amount_cents, badges_amount_cents,
             total_cents, list_total_cents, channel_total_cents, customer_total_cents,
             monthly_cents, list_monthly_cents, channel_monthly_cents, customer_monthly_cents,
+            hw_payment_mode, hw_lease_months, hw_lease_monthly_cents,
             period_label, status, note, source, paid_at
-         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
     )->execute([
         $companyId,
         (int) $plan['id'],
@@ -599,6 +709,9 @@ function hqBillingPlaceOrder(
         $listMonthly,
         $channelMonthly,
         $customerMonthly,
+        $hwMode,
+        $hwLeaseMonths,
+        $hwLeaseMonthly,
         $period,
         $status,
         mb_substr(trim($note), 0, 255),
@@ -701,7 +814,8 @@ function hqBillingUpdateOrder(
     if (empty($quote['ok'])) {
         return ['ok' => false, 'error' => (string) ($quote['error'] ?? 'Preventivo non valido.')];
     }
-    $quote = hqBillingEnrichQuoteWithChannel($pdo, $companyId, $quote);
+    $hwOpts = hqBillingHwPaymentOpts(array_merge($in, ['kind' => $kind]), $order);
+    $quote = hqBillingEnrichQuoteWithChannel($pdo, $companyId, $quote, $hwOpts);
 
     if (!in_array($status, ['draft', 'pending', 'paid'], true)) {
         $status = $fromStatus === 'pending' ? 'pending' : 'draft';
@@ -716,8 +830,17 @@ function hqBillingUpdateOrder(
     $customerTotal = (int) ($quote['customer_total_cents'] ?? $listTotal);
     $channelMonthly = (int) ($quote['channel_monthly_cents'] ?? $listMonthly);
     $customerMonthly = (int) ($quote['customer_monthly_cents'] ?? $listMonthly);
-    $displayTotal = !empty($quote['has_partner']) ? $customerTotal : $listTotal;
-    $displayMonthly = !empty($quote['has_partner']) ? $customerMonthly : $listMonthly;
+    $hwMode = (string) ($quote['hw_payment_mode'] ?? 'upfront');
+    $hwLeaseMonths = (int) ($quote['hw_lease_months'] ?? 0);
+    $hwLeaseMonthly = (int) ($quote['hw_lease_monthly_cents'] ?? 0);
+    $displayTotal = !empty($quote['has_partner']) ? $customerTotal : (
+        $hwMode === 'lease' ? 0 : $listTotal
+    );
+    if (empty($quote['has_partner']) && $hwMode === 'lease') {
+        $displayMonthly = $listMonthly + $hwLeaseMonthly;
+    } else {
+        $displayMonthly = !empty($quote['has_partner']) ? $customerMonthly : $listMonthly;
+    }
     $payAmount = !empty($quote['has_partner']) ? $channelTotal : $listTotal;
 
     $pdo->prepare(
@@ -727,6 +850,7 @@ function hqBillingUpdateOrder(
             users_amount_cents = ?, antennas_amount_cents = ?, badges_amount_cents = ?,
             total_cents = ?, list_total_cents = ?, channel_total_cents = ?, customer_total_cents = ?,
             monthly_cents = ?, list_monthly_cents = ?, channel_monthly_cents = ?, customer_monthly_cents = ?,
+            hw_payment_mode = ?, hw_lease_months = ?, hw_lease_monthly_cents = ?,
             period_label = ?, status = ?, note = ?, paid_at = ?
          WHERE id = ?'
     )->execute([
@@ -750,6 +874,9 @@ function hqBillingUpdateOrder(
         $listMonthly,
         $channelMonthly,
         $customerMonthly,
+        $hwMode,
+        $hwLeaseMonths,
+        $hwLeaseMonthly,
         $period,
         $status,
         mb_substr(trim($note), 0, 255),
@@ -991,7 +1118,7 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
     $listCents = (int) ($order['list_total_cents'] ?? 0);
     $channelCents = (int) ($order['channel_total_cents'] ?? 0);
     $customerCents = (int) ($order['customer_total_cents'] ?? 0);
-    if ($customerCents <= 0) {
+    if ($customerCents <= 0 && (string) ($order['hw_payment_mode'] ?? '') !== 'lease') {
         $customerCents = (int) ($order['total_cents'] ?? 0);
     }
     if ($listCents <= 0) {
@@ -1000,6 +1127,10 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
     if ($channelCents <= 0) {
         $channelCents = $listCents;
     }
+    $hwMode = (string) ($order['hw_payment_mode'] ?? 'upfront');
+    $hwLeaseMonths = (int) ($order['hw_lease_months'] ?? 0);
+    $hwLeaseMonthly = (int) ($order['hw_lease_monthly_cents'] ?? 0);
+    $custMonthly = (int) ($order['customer_monthly_cents'] ?? $order['monthly_cents'] ?? 0);
     $fmt = static function (int $cents): string {
         return function_exists('hqBillingFormatEur')
             ? hqBillingFormatEur($cents)
@@ -1008,6 +1139,18 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
     $totalCustomer = $fmt($customerCents);
     $totalChannel = $fmt($channelCents);
     $totalList = $fmt($listCents);
+    $leaseLine = '';
+    $leaseLineHtml = '';
+    if ($hwMode === 'lease' && $hwLeaseMonths > 0 && $hwLeaseMonthly > 0) {
+        $leaseLine = "Noleggio operativo HW: {$hwLeaseMonths} rate da " . $fmt($hwLeaseMonthly)
+            . " (canone totale mese cliente: " . $fmt($custMonthly) . ")\n";
+        $leaseLineHtml = '<p>Noleggio operativo HW: <strong>' . e((string) $hwLeaseMonths)
+            . ' rate da ' . e($fmt($hwLeaseMonthly)) . '</strong>'
+            . ' · canone mese cliente <strong>' . e($fmt($custMonthly)) . '</strong></p>';
+        if ($customerCents <= 0) {
+            $totalCustomer = 'noleggio ' . $hwLeaseMonths . '× ' . $fmt($hwLeaseMonthly);
+        }
+    }
     $note = trim((string) ($order['note'] ?? ''));
     $product = function_exists('accProductName') ? accProductName() : 'HostIQ';
     $when = function_exists('accNow') ? accNow() : date('Y-m-d H:i:s');
@@ -1017,20 +1160,23 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
 
     $subject = $product . ' · ' . $statusLabel . ' — ' . $cname;
     $channelLine = $hasPartner
-        ? 'Canale: vendita indiretta (Core-One + partner).'
+        ? 'Canale: vendita indiretta (Core-One + partner). HW a listino pieno; margine solo sul canone SaaS.'
         : 'Canale: vendita diretta Core-One.';
     $statusLine = $fromLabel !== ''
         ? "Stato: {$fromLabel} → {$statusLabel}."
         : "Stato: {$statusLabel}.";
 
     $opsAmounts = $hasPartner
-        ? "Listino: {$totalList}\nOfferta cliente: {$totalCustomer}\nFattura Core-One→partner: {$totalChannel}\n"
-        : "Importo: {$totalCustomer}\n";
+        ? "Listino HW: {$totalList}\nOfferta cliente (one-shot): {$totalCustomer}\n"
+            . "Fattura Core-One→partner (HW 100%): {$totalChannel}\n"
+            . $leaseLine
+        : "Importo: {$totalCustomer}\n" . $leaseLine;
     $opsAmountsHtml = $hasPartner
-        ? '<p>Listino: <strong>' . e($totalList) . '</strong><br>'
-            . 'Offerta cliente: <strong>' . e($totalCustomer) . '</strong><br>'
-            . 'Fattura Core-One→partner: <strong>' . e($totalChannel) . '</strong></p>'
-        : '<p>Importo: <strong>' . e($totalCustomer) . '</strong></p>';
+        ? '<p>Listino HW: <strong>' . e($totalList) . '</strong><br>'
+            . 'Offerta cliente (one-shot): <strong>' . e($totalCustomer) . '</strong><br>'
+            . 'Fattura Core-One→partner (HW 100%): <strong>' . e($totalChannel) . '</strong></p>'
+            . $leaseLineHtml
+        : '<p>Importo: <strong>' . e($totalCustomer) . '</strong></p>' . $leaseLineHtml;
 
     $opsText = "{$statusLine}\n{$channelLine}\n\n"
         . "Cliente: {$cname}\n"
@@ -1070,7 +1216,8 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
         . "Azienda: {$cname}\n"
         . "{$statusLine}\n"
         . "Dettaglio: {$detail}\n"
-        . "Importo: {$totalCustomer}\n"
+        . "Importo one-shot: {$totalCustomer}\n"
+        . $leaseLine
         . ($note !== '' ? "Nota: {$note}\n" : '')
         . "Quando: {$when}\n"
         . ($quotesUrl !== '' ? "Preventivi: {$quotesUrl}\n" : '');
@@ -1078,7 +1225,8 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
     $custHtmlInner = '<p>' . e($customerLead) . '</p>'
         . '<p>Azienda: <strong>' . e($cname) . '</strong></p>'
         . '<p>' . e($statusLine) . '</p>'
-        . '<p>Dettaglio: <strong>' . e($detail) . '</strong> · importo ' . e($totalCustomer) . '</p>'
+        . '<p>Dettaglio: <strong>' . e($detail) . '</strong> · one-shot ' . e($totalCustomer) . '</p>'
+        . $leaseLineHtml
         . ($note !== '' ? '<p>Nota: ' . e($note) . '</p>' : '')
         . '<p class="muted">Aggiornato il ' . e($when) . '.</p>'
         . ($quotesUrl !== ''
@@ -1261,17 +1409,30 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
         ? mb_substr(trim((string) $in['note']), 0, 255)
         : (string) ($order['note'] ?? '');
 
+    $hwOpts = hqBillingHwPaymentOpts(array_merge($in, [
+        'kind' => (string) ($order['kind'] ?? 'addon'),
+    ]), $order);
     $ch = hqBillingEnrichQuoteWithChannel($pdo, $companyId, [
         'ok' => true,
+        'kind' => (string) ($order['kind'] ?? 'addon'),
         'total_cents' => $listTotal,
         'monthly_cents' => $listMonthly,
-    ]);
+    ], $hwOpts);
     $channelTotal = (int) ($ch['channel_total_cents'] ?? $listTotal);
     $customerTotal = (int) ($ch['customer_total_cents'] ?? $listTotal);
     $channelMonthly = (int) ($ch['channel_monthly_cents'] ?? $listMonthly);
     $customerMonthly = (int) ($ch['customer_monthly_cents'] ?? $listMonthly);
-    $displayTotal = !empty($ch['has_partner']) ? $customerTotal : $listTotal;
-    $displayMonthly = !empty($ch['has_partner']) ? $customerMonthly : $listMonthly;
+    $hwMode = (string) ($ch['hw_payment_mode'] ?? 'upfront');
+    $hwLeaseMonths = (int) ($ch['hw_lease_months'] ?? 0);
+    $hwLeaseMonthly = (int) ($ch['hw_lease_monthly_cents'] ?? 0);
+    $displayTotal = !empty($ch['has_partner']) ? $customerTotal : (
+        $hwMode === 'lease' ? 0 : $listTotal
+    );
+    if (empty($ch['has_partner']) && $hwMode === 'lease') {
+        $displayMonthly = $listMonthly + $hwLeaseMonthly;
+    } else {
+        $displayMonthly = !empty($ch['has_partner']) ? $customerMonthly : $listMonthly;
+    }
     $payAmount = !empty($ch['has_partner']) ? $channelTotal : $listTotal;
 
     $pdo->prepare(
@@ -1281,6 +1442,7 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
             antennas_amount_cents = ?, badges_amount_cents = ?, users_amount_cents = 0,
             total_cents = ?, list_total_cents = ?, channel_total_cents = ?, customer_total_cents = ?,
             monthly_cents = ?, list_monthly_cents = ?, channel_monthly_cents = ?, customer_monthly_cents = ?,
+            hw_payment_mode = ?, hw_lease_months = ?, hw_lease_monthly_cents = ?,
             status = \'quoted\', note = ?
          WHERE id = ?'
     )->execute([
@@ -1299,6 +1461,9 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
         $listMonthly,
         $channelMonthly,
         $customerMonthly,
+        $hwMode,
+        $hwLeaseMonths,
+        $hwLeaseMonthly,
         $note,
         $orderId,
     ]);
@@ -1347,6 +1512,10 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
             'channel_total_cents' => $channelTotal,
             'customer_total_cents' => $customerTotal,
             'monthly_delta_cents' => $displayMonthly,
+            'customer_monthly_cents' => $customerMonthly,
+            'hw_payment_mode' => $hwMode,
+            'hw_lease_months' => $hwLeaseMonths,
+            'hw_lease_monthly_cents' => $hwLeaseMonthly,
             'antenna_unit_cents' => $antennaUnit,
             'badge_unit_cents' => $badgeUnit,
             'has_partner' => !empty($ch['has_partner']),
@@ -1423,18 +1592,22 @@ function hqBillingPartnerUpdateOffer(
     }
     $kind = (string) ($in['kind'] ?? $order['kind'] ?? 'addon');
     // Per quoted/requested usiamo issueQuote; per draft/pending updateOrder poi eventualmente quote
+    $leaseIn = [
+        'plan_id' => (int) ($in['plan_id'] ?? $order['plan_id'] ?? 0),
+        'employees_declared' => (int) ($in['employees_declared'] ?? $order['employees_declared'] ?? 0),
+        'users_qty' => (int) ($in['users_qty'] ?? $order['users_qty'] ?? 0),
+        'antennas_qty' => (int) ($in['antennas_qty'] ?? $order['antennas_qty'] ?? 0),
+        'badges_qty' => (int) ($in['badges_qty'] ?? $order['badges_qty'] ?? 0),
+        'hw_payment_mode' => (string) ($in['hw_payment_mode'] ?? $order['hw_payment_mode'] ?? 'upfront'),
+        'hw_lease_months' => (int) ($in['hw_lease_months'] ?? $order['hw_lease_months'] ?? 0),
+        'kind' => $kind,
+    ];
     if (in_array($fromStatus, ['draft', 'pending'], true) && $status !== 'quoted') {
         $result = hqBillingUpdateOrder(
             $pdo,
             $orderId,
             $kind,
-            [
-                'plan_id' => (int) ($in['plan_id'] ?? $order['plan_id'] ?? 0),
-                'employees_declared' => (int) ($in['employees_declared'] ?? $order['employees_declared'] ?? 0),
-                'users_qty' => (int) ($in['users_qty'] ?? $order['users_qty'] ?? 0),
-                'antennas_qty' => (int) ($in['antennas_qty'] ?? $order['antennas_qty'] ?? 0),
-                'badges_qty' => (int) ($in['badges_qty'] ?? $order['badges_qty'] ?? 0),
-            ],
+            $leaseIn,
             $status,
             (string) ($order['period_label'] ?? date('Y-m')),
             trim((string) ($in['note'] ?? $order['note'] ?? ''))
@@ -1442,9 +1615,11 @@ function hqBillingPartnerUpdateOffer(
         return $result;
     }
     $result = hqBillingIssueQuote($pdo, $orderId, [
-        'users_qty' => (int) ($in['users_qty'] ?? $order['users_qty'] ?? 0),
-        'antennas_qty' => (int) ($in['antennas_qty'] ?? $order['antennas_qty'] ?? 0),
-        'badges_qty' => (int) ($in['badges_qty'] ?? $order['badges_qty'] ?? 0),
+        'users_qty' => (int) ($leaseIn['users_qty'] ?? 0),
+        'antennas_qty' => (int) ($leaseIn['antennas_qty'] ?? 0),
+        'badges_qty' => (int) ($leaseIn['badges_qty'] ?? 0),
+        'hw_payment_mode' => (string) $leaseIn['hw_payment_mode'],
+        'hw_lease_months' => (int) $leaseIn['hw_lease_months'],
         'note' => trim((string) ($in['note'] ?? $order['note'] ?? '')),
     ]);
     if (!empty($result['ok'])) {
