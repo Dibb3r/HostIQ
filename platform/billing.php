@@ -20,14 +20,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
     $action = (string) ($_POST['action'] ?? '');
     try {
         $cid = (int) ($_POST['company_id'] ?? 0);
-        if ($action === 'issue_quote' || $action === 'mark_paid' || $action === 'cancel_order') {
+        if ($action === 'issue_quote' || $action === 'mark_paid' || $action === 'cancel_order' || $action === 'delete_order') {
             $oid = (int) ($_POST['order_id'] ?? 0);
             $order = hqBillingOrderById($pdo, $oid);
             if (!$order) {
                 throw new InvalidArgumentException('Richiesta/ordine non trovato.');
             }
             $cid = (int) $order['company_id'];
-            if ($action === 'issue_quote') {
+            if ($action === 'delete_order') {
+                $result = hqBillingDeleteOrder($pdo, $oid);
+                if (empty($result['ok'])) {
+                    throw new InvalidArgumentException((string) ($result['error'] ?? 'Eliminazione non riuscita.'));
+                }
+                $n = $result['notify'] ?? [];
+                $flash = 'Movimento eliminato.'
+                    . hqBillingNotifyFlashSuffix($n);
+                accFlash($flash);
+            } elseif ($action === 'issue_quote') {
                 $antennaCents = array_key_exists('antenna_unit_eur', $_POST)
                     ? hqBillingParseEurToCents((string) $_POST['antenna_unit_eur'])
                     : (int) ($_POST['antenna_unit_cents'] ?? $order['antenna_unit_cents']);
@@ -126,7 +135,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
     $redirCid = (int) ($_POST['company_id'] ?? $cid ?? $companyId);
     $redirTab = (string) ($_POST['return_tab'] ?? '');
     if (!in_array($redirTab, ['requests', 'orders', 'payments'], true)) {
-        $redirTab = in_array($action, ['issue_quote', 'mark_paid', 'cancel_order'], true) ? 'requests' : 'orders';
+        $redirTab = in_array($action, ['issue_quote', 'mark_paid', 'cancel_order', 'delete_order'], true) ? 'requests' : 'orders';
     }
     accRedirect('platform/billing.php?company_id=' . $redirCid . '&tab=' . $redirTab);
 }
@@ -245,6 +254,8 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                     <input type="hidden" name="return_tab" value="orders">
                     <button class="btn btn-primary" type="submit" name="action" value="issue_quote">Invia offerta</button>
                     <button class="btn" type="submit" name="action" value="mark_paid">Segna pagato</button>
+                    <button class="btn" type="submit" name="action" value="delete_order"
+                            onclick="return confirm('Eliminare definitivamente questa bozza?');">Elimina</button>
                 </form>
             </p>
         <?php elseif (!$hasInitialOffer && !$hasInitialPaid): ?>
@@ -369,10 +380,17 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                         <tbody>
                         <?php foreach ($orders as $o):
                             $oStatus = (string) ($o['status'] ?? '');
+                            $oKind = (string) ($o['kind'] ?? '');
                             $oActionable = in_array($oStatus, ['draft', 'pending', 'quoted', 'requested'], true);
+                            $oDeletable = $oActionable
+                                || $oStatus === 'canceled'
+                                || ($oStatus === 'paid' && $oKind === 'initial');
+                            $delConfirm = ($oStatus === 'paid' && $oKind === 'initial')
+                                ? 'Eliminare l’acquisto iniziale pagato? Verranno azzerati utenti/antenne/badge fatturati sul tenant.'
+                                : 'Eliminare definitivamente questo movimento?';
                             ?>
                             <tr>
-                                <td><?php echo e(hqBillingOrderLabel((string) $o['kind'])); ?></td>
+                                <td><?php echo e(hqBillingOrderLabel($oKind)); ?></td>
                                 <td class="hq-muted"><?php echo e($hqBillingQtyBits($o)); ?></td>
                                 <td><?php echo e(hqBillingFormatEur((int) $o['total_cents'])); ?></td>
                                 <td><?php echo e(hqBillingFormatEur((int) $o['monthly_cents'])); ?></td>
@@ -380,7 +398,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                                 <td><?php echo e((string) ($o['source'] ?? 'platform') === 'company' ? 'Cliente' : 'Platform'); ?></td>
                                 <td><?php echo e(accFormatWhen((string) ($o['paid_at'] ?: $o['created_at']))); ?></td>
                                 <td class="btn-row">
-                                    <?php if ($oActionable): ?>
+                                    <?php if ($oActionable || $oDeletable): ?>
                                         <form method="post" class="btn-row">
                                             <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                             <input type="hidden" name="order_id" value="<?php echo (int) $o['id']; ?>">
@@ -393,8 +411,10 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                                             <?php if (in_array($oStatus, ['draft', 'pending', 'quoted'], true)): ?>
                                                 <button class="btn" type="submit" name="action" value="mark_paid">Segna pagato</button>
                                             <?php endif; ?>
-                                            <button class="btn" type="submit" name="action" value="cancel_order"
-                                                    onclick="return confirm('Annullare questo movimento?');">Annulla</button>
+                                            <?php if ($oDeletable): ?>
+                                                <button class="btn" type="submit" name="action" value="delete_order"
+                                                        onclick="return confirm(<?php echo json_encode($delConfirm, JSON_UNESCAPED_UNICODE); ?>);">Elimina</button>
+                                            <?php endif; ?>
                                         </form>
                                     <?php else: ?>
                                         <span class="hq-muted">—</span>

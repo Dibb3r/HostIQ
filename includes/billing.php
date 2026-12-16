@@ -1049,6 +1049,72 @@ function hqBillingCancelOrder(PDO $pdo, int $orderId, ?int $companyId = null): a
     return ['ok' => true, 'notify' => $notify];
 }
 
+/**
+ * Platform: elimina un movimento (hard delete).
+ * - Non pagato: rimuove ordine + pagamenti collegati.
+ * - Pagato: solo «acquisto iniziale», e solo se non ci sono altri ordini pagati;
+ *   riporta a zero utenti/antenne/badge fatturati sul tenant.
+ *
+ * @return array{ok:bool,error?:string,notify?:array}
+ */
+function hqBillingDeleteOrder(PDO $pdo, int $orderId): array
+{
+    hqBillingEnsureSchema($pdo);
+    $order = hqBillingOrderById($pdo, $orderId);
+    if (!$order) {
+        return ['ok' => false, 'error' => 'Ordine non trovato.'];
+    }
+
+    $status = (string) ($order['status'] ?? '');
+    $kind = (string) ($order['kind'] ?? '');
+    $companyId = (int) $order['company_id'];
+    $notify = ['ok' => true, 'skipped' => true];
+
+    if ($status === 'paid') {
+        if ($kind !== 'initial') {
+            return [
+                'ok' => false,
+                'error' => 'Un add-on/rinnovo pagato non si elimina da qui. Solo l’acquisto iniziale.',
+            ];
+        }
+        $stOther = $pdo->prepare(
+            "SELECT COUNT(*) FROM company_orders
+             WHERE company_id = ? AND id <> ? AND status = 'paid'"
+        );
+        $stOther->execute([$companyId, $orderId]);
+        if ((int) $stOther->fetchColumn() > 0) {
+            return [
+                'ok' => false,
+                'error' => 'Ci sono altri ordini pagati su questo tenant: eliminali/stornali prima dell’iniziale.',
+            ];
+        }
+        $pdo->prepare(
+            "UPDATE companies SET
+                billed_users = 0,
+                antennas_qty = 0,
+                badges_qty = 0,
+                employees_declared = 0,
+                max_users = GREATEST(1, max_users),
+                billing_status = 'ok'
+             WHERE id = ?"
+        )->execute([$companyId]);
+        $notify = hqBillingNotifyOrderStatusChange($pdo, $orderId, 'canceled', 'paid');
+    } elseif (!in_array($status, ['draft', 'pending', 'quoted', 'requested', 'canceled'], true)) {
+        return ['ok' => false, 'error' => 'Stato ordine non eliminabile.'];
+    } elseif (!in_array($status, ['draft', 'canceled'], true)) {
+        $notify = hqBillingNotifyOrderStatusChange($pdo, $orderId, 'canceled', $status);
+    }
+
+    try {
+        $pdo->prepare('DELETE FROM company_payments WHERE order_id = ?')->execute([$orderId]);
+    } catch (Throwable $e) {
+        // soft-fail
+    }
+    $pdo->prepare('DELETE FROM company_orders WHERE id = ?')->execute([$orderId]);
+
+    return ['ok' => true, 'notify' => $notify];
+}
+
 /** @return list<array<string,mixed>> */
 function hqBillingOpenRequests(PDO $pdo, int $companyId = 0): array
 {

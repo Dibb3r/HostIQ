@@ -80,7 +80,7 @@ Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 | `addon` | Incrementi utenti / antenne / badge |
 | `renewal` | Canone mensile (solo utenti) |
 | Richiesta cliente | Da Preventivi hardware → `requested` (stima listino) → tu **Conferma preventivo** (`quoted`, prezzi in EUR) → **Segna pagato** |
-| Movimento Platform | **Nuovo movimento** → se salvi in **Bozza** non è ancora un’offerta: in Ordini usa **Invia offerta** (→ `quoted` + email) o **Segna pagato**. Non crearne un secondo. |
+| Movimento Platform | **Nuovo movimento** → se salvi in **Bozza** non è ancora un’offerta: in Ordini usa **Invia offerta** (→ `quoted` + email) o **Segna pagato**. Non crearne un secondo. **Elimina** rimuove la riga (bozza/pending/quoted); su iniziale **pagato** azzera anche stock tenant, solo se non ci sono altri ordini pagati. |
 
 Ad ogni cambio stato (`requested` / `quoted` / `paid` / `canceled`) parte una mail:
 - **cliente** → `billing_email` del tenant + utenti `company_admin` / `admin`
