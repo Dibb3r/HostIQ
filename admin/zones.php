@@ -28,9 +28,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             accFlash($e->getMessage() !== '' ? $e->getMessage() : 'Nome zona obbligatorio.', 'err');
         }
     } elseif (($_POST['action'] ?? '') === 'off') {
-        $pdo->prepare('UPDATE zones SET active = 0 WHERE id = ?')
-            ->execute([(int) ($_POST['id'] ?? 0)]);
-        accFlash('Zona disattivata.');
+        $res = accDeactivateZone($pdo, (int) ($_POST['id'] ?? 0));
+        if (empty($res['ok'])) {
+            accFlash((string) ($res['error'] ?? 'Zona non disattivata.'), 'err');
+        } else {
+            accFlash('Zona disattivata.');
+        }
     }
     $redir = 'admin/zones.php';
     $fk = (string) ($_POST['filter_kind'] ?? '');

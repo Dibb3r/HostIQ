@@ -253,8 +253,11 @@ function accDeleteGate(PDO $pdo, int $id): void
 }
 
 /**
+ * Zone del tenant corrente (via branches.company_id).
+ * Mai elenco cross-azienda: con allBranches=true restano solo le sedi del working company.
+ *
  * @param 'warehouse'|'office'|'cantiere'|'' $kind
- * @param bool $allBranches Solo admin: elenca tutte le zone senza filtrare la sede.
+ * @param bool $allBranches Admin: tutte le sedi del tenant (non di altri clienti).
  * @return list<array<string,mixed>>
  */
 function accZones(
@@ -264,28 +267,45 @@ function accZones(
     bool $allBranches = false,
     string $kind = 'warehouse'
 ): array {
-    $sql = 'SELECT * FROM zones WHERE 1=1';
-    $args = [];
-    if (in_array($kind, ['warehouse', 'office', 'cantiere'], true)) {
-        $sql .= ' AND kind = ?';
-        $args[] = $kind;
+    $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    if ($allBranches && $cid <= 0) {
+        // Senza tenant attivo non si espongono zone di tutti i clienti.
+        return [];
     }
-    if ($activeOnly) {
-        $sql .= ' AND active = 1';
-    }
-    if ($allBranches) {
-        // elenco completo
-    } elseif ($branchId > 0) {
-        $sql .= ' AND sd_branch_id = ?';
-        $args[] = $branchId;
-    } else {
+    if (!$allBranches && $branchId <= 0) {
         // Senza sede non si mescolano le zone di tutte le filiali.
         return [];
     }
-    $sql .= ' ORDER BY sort_order, name';
-    $st = $pdo->prepare($sql);
-    $st->execute($args);
-    return $st->fetchAll() ?: [];
+
+    $sql = 'SELECT z.* FROM zones z
+            INNER JOIN branches b ON b.id = z.sd_branch_id';
+    $args = [];
+    if ($cid > 0) {
+        $sql .= ' AND b.company_id = ?';
+        $args[] = $cid;
+    }
+    $sql .= ' WHERE 1=1';
+    if (in_array($kind, ['warehouse', 'office', 'cantiere'], true)) {
+        $sql .= ' AND z.kind = ?';
+        $args[] = $kind;
+    }
+    if ($activeOnly) {
+        $sql .= ' AND z.active = 1';
+    }
+    if (!$allBranches) {
+        $sql .= ' AND z.sd_branch_id = ?';
+        $args[] = $branchId;
+        // Kiosk senza sessione company: la sede è già dello scope del gate.
+        // Con company: il JOIN company_id esclude sedi altrui.
+    }
+    $sql .= ' ORDER BY z.sort_order, z.name';
+    try {
+        $st = $pdo->prepare($sql);
+        $st->execute($args);
+        return $st->fetchAll() ?: [];
+    } catch (Throwable $e) {
+        return [];
+    }
 }
 
 /** @return list<array<string,mixed>> */
@@ -296,16 +316,32 @@ function accOffices(PDO $pdo, int $branchId = 0, bool $activeOnly = true, bool $
 
 function accZone(PDO $pdo, int $id, ?string $kind = null): ?array
 {
-    $sql = 'SELECT * FROM zones WHERE id = ? AND active = 1';
-    $args = [$id];
+    if ($id <= 0) {
+        return null;
+    }
+    $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    $sql = 'SELECT z.* FROM zones z
+            INNER JOIN branches b ON b.id = z.sd_branch_id';
+    $args = [];
+    if ($cid > 0) {
+        $sql .= ' AND b.company_id = ?';
+        $args[] = $cid;
+    }
+    $sql .= ' WHERE z.id = ? AND z.active = 1';
+    $args[] = $id;
     if (in_array((string) $kind, ['warehouse', 'office', 'cantiere'], true)) {
-        $sql .= ' AND kind = ?';
+        $sql .= ' AND z.kind = ?';
         $args[] = $kind;
     }
-    $st = $pdo->prepare($sql);
-    $st->execute($args);
-    $row = $st->fetch();
-    return $row ?: null;
+    $sql .= ' LIMIT 1';
+    try {
+        $st = $pdo->prepare($sql);
+        $st->execute($args);
+        $row = $st->fetch();
+        return $row ?: null;
+    } catch (Throwable $e) {
+        return null;
+    }
 }
 
 function accSaveZone(PDO $pdo, string $name, int $branchId, string $kind = 'warehouse'): void
@@ -322,6 +358,46 @@ function accSaveZone(PDO $pdo, string $name, int $branchId, string $kind = 'ware
     }
     $pdo->prepare('INSERT INTO zones (name, sd_branch_id, kind) VALUES (?, ?, ?)')
         ->execute([$name, $branchId, $kind]);
+}
+
+/**
+ * Disattiva una zona solo se appartiene al tenant corrente.
+ *
+ * @return array{ok:bool,error?:string}
+ */
+function accDeactivateZone(PDO $pdo, int $id): array
+{
+    if ($id <= 0) {
+        return ['ok' => false, 'error' => 'Zona non valida.'];
+    }
+    $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    if ($cid <= 0) {
+        return ['ok' => false, 'error' => 'Azienda non selezionata.'];
+    }
+    try {
+        $st = $pdo->prepare(
+            'UPDATE zones z
+             INNER JOIN branches b ON b.id = z.sd_branch_id AND b.company_id = ?
+             SET z.active = 0
+             WHERE z.id = ?'
+        );
+        $st->execute([$cid, $id]);
+        if ($st->rowCount() < 1) {
+            // MySQL può riportare 0 anche se già inactive: verifica ownership
+            $chk = $pdo->prepare(
+                'SELECT z.id FROM zones z
+                 INNER JOIN branches b ON b.id = z.sd_branch_id AND b.company_id = ?
+                 WHERE z.id = ? LIMIT 1'
+            );
+            $chk->execute([$cid, $id]);
+            if (!$chk->fetch()) {
+                return ['ok' => false, 'error' => 'Zona non trovata per questa azienda.'];
+            }
+        }
+        return ['ok' => true];
+    } catch (Throwable $e) {
+        return ['ok' => false, 'error' => 'Impossibile disattivare la zona.'];
+    }
 }
 
 /** Valore select "dove si trova" in area uffici: o:ID oppure r:NomeSala */
