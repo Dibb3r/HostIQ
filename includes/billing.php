@@ -409,7 +409,7 @@ function hqBillingResolveOrderAmounts(PDO $pdo, array $order): array
     return $computed;
 }
 
-/** Etichetta totale verso il cliente finale (markup incluso; noleggio se presente). */
+/** Etichetta totale verso il cliente finale (markup incluso; noleggio / canone se presenti). */
 function hqBillingOrderCustomerFacingTotalLabel(PDO $pdo, array $order): string
 {
     $a = hqBillingResolveOrderAmounts($pdo, $order);
@@ -417,10 +417,50 @@ function hqBillingOrderCustomerFacingTotalLabel(PDO $pdo, array $order): string
         && (int) ($a['hw_lease_months'] ?? 0) > 0
         && (int) ($a['hw_lease_monthly_cents'] ?? 0) > 0
     ) {
-        return 'Noleggio ' . (int) $a['hw_lease_months'] . '× '
-            . hqBillingFormatEur((int) $a['hw_lease_monthly_cents']);
+        $parts = [
+            'Noleggio ' . (int) $a['hw_lease_months'] . '× '
+            . hqBillingFormatEur((int) $a['hw_lease_monthly_cents']),
+        ];
+        $saas = max(
+            0,
+            (int) ($a['customer_monthly_cents'] ?? 0) - (int) ($a['hw_lease_monthly_cents'] ?? 0)
+        );
+        if ($saas > 0) {
+            $parts[] = hqBillingFormatEur($saas) . ' / mese';
+        }
+        return implode(' + ', $parts);
     }
-    return hqBillingFormatEur((int) ($a['customer_total_cents'] ?? 0));
+    $hw = (int) ($a['customer_total_cents'] ?? 0);
+    $monthly = (int) ($a['customer_monthly_cents'] ?? 0);
+    if ($hw > 0 && $monthly > 0) {
+        return hqBillingFormatEur($hw) . ' + ' . hqBillingFormatEur($monthly) . ' / mese';
+    }
+    if ($monthly > 0) {
+        return hqBillingFormatEur($monthly) . ' / mese';
+    }
+    return hqBillingFormatEur($hw);
+}
+
+/**
+ * Stima listino dopo richiesta cliente (HW one-shot + eventuale canone utenti).
+ *
+ * @param array<string,mixed> $quote
+ */
+function hqBillingQuoteListEstimateLabel(array $quote): string
+{
+    $hw = (int) ($quote['list_total_cents'] ?? $quote['total_cents'] ?? 0);
+    $monthly = (int) (
+        $quote['list_monthly_cents']
+        ?? $quote['monthly_delta_cents']
+        ?? 0
+    );
+    if ($hw > 0 && $monthly > 0) {
+        return hqBillingFormatEur($hw) . ' + ' . hqBillingFormatEur($monthly) . ' / mese';
+    }
+    if ($monthly > 0) {
+        return hqBillingFormatEur($monthly) . ' / mese';
+    }
+    return hqBillingFormatEur($hw);
 }
 
 /**

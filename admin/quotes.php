@@ -45,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             $notify = $result['notify'] ?? [];
             $channel = (string) ($notify['channel'] ?? 'direct');
             $flash = 'Richiesta inviata. Stima listino '
-                . hqBillingFormatEur((int) ($q['list_total_cents'] ?? $q['total_cents'] ?? 0)) . '.';
+                . hqBillingQuoteListEstimateLabel($q) . '.';
             if ($channel === 'partner') {
                 $flash .= ' Notifica al partner commerciale: l’offerta ufficiale la emette lui.';
             } else {
