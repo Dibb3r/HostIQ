@@ -37,8 +37,9 @@ Non far sparire Core-One: va citata come sub-responsabile.
 
 | Azione | Come |
 |--------|------|
-| Elenco clienti | Home partner |
-| **Nuovo cliente** | Form «Nuovo cliente» → apre onboarding |
+| **Dashboard canale** | Home partner: KPI clienti, preventivi in attesa, margini HW/canone, grafici billing/vendite/pipeline, clienti a rischio |
+| Elenco clienti | Sezione «I miei clienti» sotto la dashboard |
+| **Nuovo cliente** | Form «Nuovo» → apre onboarding |
 | **Apri ambiente** | Entri nel tenant: **barra sticky cyan** in alto («Ambiente cliente (partner) · … · canale …») |
 | **Offerte canale** | `partner/quotes.php` — preventivi ai tuoi prezzi (listino + markup) |
 | Anteprima legale | Link Legale / `legal/?company_id=…` |
@@ -85,7 +86,7 @@ Tutti **bozze** fino a revisione avvocato.
 
 | Voce | Formula |
 |------|---------|
-| Listino Core-One | Prezzi piano (antenne, badge, utente/mese) |
+| Listino Core-One | Prezzi piano (antenna outdoor kit, badge, utente/mese; catalogo Start/Base/Plus/Scale) |
 | Fattura **Core-One → te (HW)** | `100% listino` (recupero materiale RFID) |
 | Fattura **Core-One → te (canone SaaS)** | `listino_canone × margine_Core-One%` (es. 50%) |
 | Offerta **tu → cliente** | `listino × (1 + tuo_markup%)` (markup entro il tetto Platform) |

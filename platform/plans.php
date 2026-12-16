@@ -31,9 +31,9 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
         <div>
             <h2>Listino</h2>
             <p>
-                Canone mensile = <strong>solo utenti</strong> × prezzo/utente.
-                Acquisto iniziale / add-on = <strong>antenne RFID</strong> (punti di raccolta) + <strong>badge</strong>
-                (minimo = dipendenti + extra).
+                Canone mensile = <strong>solo utenti</strong> × prezzo/utente (in offerta: display mensile, fattura annuale).
+                HW = <strong>antenne outdoor IP65</strong> (punto di raccolta) + <strong>badge UHF</strong>.
+                I piani catalogo <code>start</code>/<code>base</code>/<code>plus</code>/<code>scale</code> sono allineati dal codice a ogni avvio schema.
             </p>
         </div>
         <div class="btn-row">
@@ -96,26 +96,26 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
                     </label>
                     <label>Nome<?php echo hqFieldHelp('Nome visualizzato nel listino e nelle schermate commerciali.'); ?>
                         <input name="name" required maxlength="120"
-                               value="<?php echo e((string) ($edit['name'] ?? ($edit ? '' : 'Piano base'))); ?>">
+                               value="<?php echo e((string) ($edit['name'] ?? ($edit ? '' : 'Base'))); ?>">
                     </label>
                     <label>Utenti inclusi (base)<?php echo hqFieldHelp('Numero di utenti fatturabili inclusi nel canone base del piano.'); ?>
                         <input name="included_users" type="number" min="1" max="100000"
-                               value="<?php echo e((string) ($edit['included_users'] ?? 100)); ?>">
+                               value="<?php echo e((string) ($edit['included_users'] ?? 50)); ?>">
                     </label>
-                    <label>Prezzo utente / mese (EUR)<?php echo hqFieldHelp('Canone mensile per ogni utente fatturabile (in euro).'); ?>
+                    <label>Prezzo utente / mese (EUR)<?php echo hqFieldHelp('Canone mensile per ogni utente fatturabile (in euro). Display mensile; fattura annuale in offerta.'); ?>
                         <input name="user_month_eur" required inputmode="decimal"
-                               value="<?php echo e(number_format(((int) ($edit['user_month_cents'] ?? 50)) / 100, 2, ',', '')); ?>"
-                               placeholder="0,50">
+                               value="<?php echo e(number_format(((int) ($edit['user_month_cents'] ?? 39)) / 100, 2, ',', '')); ?>"
+                               placeholder="0,39">
                     </label>
-                    <label>Costo antenna RFID (EUR)<?php echo hqFieldHelp('Costo unitario di un’antenna RFID in fase di avvio / fornitura.'); ?>
+                    <label>Costo antenna RFID (EUR)<?php echo hqFieldHelp('Kit antenna outdoor IP65 (reader + PoE + staffa) per punto di raccolta.'); ?>
                         <input name="antenna_eur" required inputmode="decimal"
-                               value="<?php echo e(number_format(((int) ($edit['antenna_cents'] ?? 0)) / 100, 2, ',', '')); ?>"
-                               placeholder="0,00">
+                               value="<?php echo e(number_format(((int) ($edit['antenna_cents'] ?? 54900)) / 100, 2, ',', '')); ?>"
+                               placeholder="549,00">
                     </label>
-                    <label>Costo badge (EUR)<?php echo hqFieldHelp('Costo unitario di un badge RFID.'); ?>
+                    <label>Costo badge (EUR)<?php echo hqFieldHelp('Badge UHF programmato (encoding + kit).'); ?>
                         <input name="badge_eur" required inputmode="decimal"
-                               value="<?php echo e(number_format(((int) ($edit['badge_cents'] ?? 0)) / 100, 2, ',', '')); ?>"
-                               placeholder="0,00">
+                               value="<?php echo e(number_format(((int) ($edit['badge_cents'] ?? 120)) / 100, 2, ',', '')); ?>"
+                               placeholder="1,20">
                     </label>
                     <label>Extra badge oltre dipendenti<?php echo hqFieldHelp('Badge minimi = dipendenti + questo valore. Utile per scorte e visitatori.'); ?>
                         <input name="badge_extra_min" type="number" min="0" max="10000"

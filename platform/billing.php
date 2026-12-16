@@ -553,15 +553,15 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                     <label>Badge<?php echo hqFieldHelp('Quantità badge da confermare nel preventivo.'); ?>
                         <input name="badges_qty" type="number" min="0" value="<?php echo (int) $req['badges_qty']; ?>">
                     </label>
-                    <label>Prezzo antenna (EUR)<?php echo hqFieldHelp('Prezzo unitario antenna in euro, es. 350,00.'); ?>
+                    <label>Prezzo antenna (EUR)<?php echo hqFieldHelp('Kit antenna outdoor IP65 (reader+PoE+staffa), es. 549,00.'); ?>
                         <input name="antenna_unit_eur" inputmode="decimal"
                                value="<?php echo e(hqBillingEurInputValue((int) $req['antenna_unit_cents'])); ?>"
-                               placeholder="350,00">
+                               placeholder="549,00">
                     </label>
-                    <label>Prezzo badge (EUR)<?php echo hqFieldHelp('Prezzo unitario badge in euro, es. 0,70.'); ?>
+                    <label>Prezzo badge (EUR)<?php echo hqFieldHelp('Badge UHF programmato, es. 1,20.'); ?>
                         <input name="badge_unit_eur" inputmode="decimal"
                                value="<?php echo e(hqBillingEurInputValue((int) $req['badge_unit_cents'])); ?>"
-                               placeholder="0,70">
+                               placeholder="1,20">
                     </label>
                 </div>
                 <label>Nota preventivo<?php echo hqFieldHelp('Nota commerciale sul preventivo ufficiale.'); ?>

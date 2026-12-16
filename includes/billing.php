@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 /**
- * Listino HostIQ: piani, quote iniziale (antenne RFID + badge), rinnovo mensile solo utenti.
+ * Listino HostIQ: piani catalogo (Start/Base/Plus/Scale), quote iniziale
+ * (antenne outdoor IP65 + badge), rinnovo mensile solo utenti.
  */
 
 function hqBillingEnsureSchema(PDO $pdo): void
@@ -95,15 +96,7 @@ function hqBillingEnsureSchema(PDO $pdo): void
         // ignore
     }
 
-    $n = (int) $pdo->query('SELECT COUNT(*) FROM billing_plans')->fetchColumn();
-    if ($n === 0) {
-        $pdo->prepare(
-            "INSERT INTO billing_plans
-             (code, name, included_users, user_month_cents, antenna_cents, badge_cents, badge_extra_min, active, sort_order, notes)
-             VALUES ('base', 'Piano base', 100, 50, 0, 0, 20, 1, 10,
-                     'Canone mensile = utenti × 0,50 EUR. Costo iniziale = antenne RFID + badge.')"
-        )->execute();
-    }
+    hqBillingEnsureCatalogPlans($pdo);
 
     // Preventivi: stati requested/quoted + provenienza company|platform|partner
     try {
@@ -208,8 +201,123 @@ function hqBillingPlanByCode(PDO $pdo, string $code): ?array
 
 function hqBillingDefaultPlan(PDO $pdo): ?array
 {
+    $base = hqBillingPlanByCode($pdo, 'base');
+    if ($base && !empty($base['active'])) {
+        return $base;
+    }
     $plans = hqBillingPlans($pdo, true);
     return $plans[0] ?? null;
+}
+
+/**
+ * Listino ufficiale HostIQ (outdoor muster + SaaS aggressivo).
+ * Antenna = kit reader IP65 PoE al punto raccolta; badge programmato.
+ *
+ * @return list<array{
+ *   code:string,name:string,included_users:int,user_month_cents:int,
+ *   antenna_cents:int,badge_cents:int,badge_extra_min:int,sort_order:int,notes:string
+ * }>
+ */
+function hqBillingCatalogPlans(): array
+{
+    $hwNote = 'Antenna outdoor IP65 (kit PoE+staffa). Badge UHF programmato. Canone: display mensile, fattura annuale.';
+    return [
+        [
+            'code' => 'start',
+            'name' => 'Start',
+            'included_users' => 25,
+            'user_month_cents' => 49,
+            'antenna_cents' => 54900,
+            'badge_cents' => 120,
+            'badge_extra_min' => 20,
+            'sort_order' => 10,
+            'notes' => 'Entry. Pavimento commerciale consigliato 29 EUR/mese. ' . $hwNote,
+        ],
+        [
+            'code' => 'base',
+            'name' => 'Base',
+            'included_users' => 50,
+            'user_month_cents' => 39,
+            'antenna_cents' => 54900,
+            'badge_cents' => 120,
+            'badge_extra_min' => 20,
+            'sort_order' => 20,
+            'notes' => 'Default. Pavimento commerciale consigliato 39 EUR/mese. ' . $hwNote,
+        ],
+        [
+            'code' => 'plus',
+            'name' => 'Plus',
+            'included_users' => 100,
+            'user_month_cents' => 35,
+            'antenna_cents' => 54900,
+            'badge_cents' => 120,
+            'badge_extra_min' => 20,
+            'sort_order' => 30,
+            'notes' => 'Pavimento commerciale consigliato 49 EUR/mese. ' . $hwNote,
+        ],
+        [
+            'code' => 'scale',
+            'name' => 'Scale',
+            'included_users' => 250,
+            'user_month_cents' => 29,
+            'antenna_cents' => 54900,
+            'badge_cents' => 100,
+            'badge_extra_min' => 40,
+            'sort_order' => 40,
+            'notes' => 'Volume. ' . $hwNote,
+        ],
+    ];
+}
+
+/** Upsert piani catalogo (idempotente; non cancella piani custom fuori catalogo). */
+function hqBillingEnsureCatalogPlans(PDO $pdo): void
+{
+    static $synced = false;
+    if ($synced) {
+        return;
+    }
+    $synced = true;
+
+    $sel = $pdo->prepare('SELECT id FROM billing_plans WHERE code = ? LIMIT 1');
+    $upd = $pdo->prepare(
+        'UPDATE billing_plans SET name=?, included_users=?, user_month_cents=?, antenna_cents=?,
+            badge_cents=?, badge_extra_min=?, active=1, sort_order=?, notes=? WHERE id=?'
+    );
+    $ins = $pdo->prepare(
+        'INSERT INTO billing_plans
+         (code, name, included_users, user_month_cents, antenna_cents, badge_cents, badge_extra_min, active, sort_order, notes)
+         VALUES (?,?,?,?,?,?,?,1,?,?)'
+    );
+
+    foreach (hqBillingCatalogPlans() as $p) {
+        $sel->execute([(string) $p['code']]);
+        $id = (int) ($sel->fetchColumn() ?: 0);
+        if ($id > 0) {
+            $upd->execute([
+                (string) $p['name'],
+                (int) $p['included_users'],
+                (int) $p['user_month_cents'],
+                (int) $p['antenna_cents'],
+                (int) $p['badge_cents'],
+                (int) $p['badge_extra_min'],
+                (int) $p['sort_order'],
+                (string) $p['notes'],
+                $id,
+            ]);
+        } else {
+            $ins->execute([
+                (string) $p['code'],
+                (string) $p['name'],
+                (int) $p['included_users'],
+                (int) $p['user_month_cents'],
+                (int) $p['antenna_cents'],
+                (int) $p['badge_cents'],
+                (int) $p['badge_extra_min'],
+                (int) $p['sort_order'],
+                (string) $p['notes'],
+            ]);
+        }
+    }
 }
 
 /**

@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 16/12/2026 — E2E locale + fix login/onboarding/flash mail/docs; deploy prod
+> **Ultimo aggiornamento:** 16/12/2026 — Listino piani Start/Base/Plus/Scale (antenna outdoor €549, SaaS aggressivo)
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio e cantiere**  
 **Licenziante:** Core-One  
@@ -222,12 +222,15 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 **v0.6.3** — Anagrafiche (ruoli H&S + accesso app), Zone unificate (+ cantiere), billing UI/mail cliente.  
 **v0.6.4** — Badge RFID (stock `badges_qty`, form Nuovo, unicità per azienda, QR HTML+TCPDF); Identità **aziendale**; Zone/cantiere; manuali.  
 **v0.6.5** — Canale partner collaudato: prezzi HW 100% + canone×commission, noleggio, add-on utenti (canone in flash/mail), Invia offerta partner; brand per tenant; ACL reception (auth/sedi solo admin); barre sticky Apri ambiente (teal/cyan) vs Simula (arancio/indigo); docs allineati.  
-**v0.6.6** — Login sempre HostIQ; onboarding auto-sblocco se sede+ingresso+identità ok; flash billing senza SMTP grezzo; payments ENUM `canceled`; manuali (no Accetta in-app; badge stock vs assegnati); tool E2E locale.
+**v0.6.6** — Login sempre HostIQ; onboarding auto-sblocco se sede+ingresso+identità ok; flash billing senza SMTP grezzo; payments ENUM `canceled`; manuali (no Accetta in-app; badge stock vs assegnati); tool E2E locale.  
+**v0.6.7** — Dashboard hub Platform + Partner (KPI, andamenti Chart.js, problematiche, margini, preventivi aperti); `includes/stats.php`.  
+**v0.6.8** — Listino ufficiale: Start/Base/Plus/Scale; antenna outdoor IP65 kit €549; badge €1,20; €/ut. aggressivo; architettura antenna→HTTPS cloud (no VPN default).
 
 ### Completato
 
 | Area | Dettaglio |
 |------|-----------|
+| Dashboard Platform/Partner | Hub stile RepairTracker: KPI cliccabili, grafici billing/incassi/pipeline, code preventivi; Chart.js 4.4 |
 | Mirror / Docker / Cloud | Accoglienza→HostIQ; locale `:8090`; prod Hetzner + NPM SSL |
 | Git | `main` → github.com/Dibb3r/HostIQ · policy §1b |
 | Ruoli | platform / partner / company_admin / reception |
@@ -249,6 +252,7 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 | On-prem / Manuali / Security | ONPREM + tre manuali + SECURITY.md |
 | Privilegi | `accCan`: meetings≠auth/sedi; emergency→nav Emergenza; anagrafica≠login |
 | UI contesto | Barre sticky Simula / Apri ambiente; tema HostIQ su Platform/partner home |
+| Stats hub | `includes/stats.php` + `js/hq-charts.js`; home Platform/Partner arricchite |
 
 ### Deploy
 
@@ -256,6 +260,8 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 
 ### In corso / prossimo
 
+- Edge agent antenna muster → HTTPS `api/emergency.php` (token per-device)  
+- Collaudo dashboard Platform/Partner in locale (KPI + Chart.js)  
 - Collaudo sale / calendario / QR (già baseline)  
 - Collaudo mail emergenza **in cloud**  
 - Collaudo WhatsApp allerta (template Meta + numeri reali)  
@@ -281,6 +287,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | TODO-WA-TEMPLATE | Collaudo template Meta + numeri reali (locale/cloud) |
 | TODO-PARTNER-REVIEW | Revisione canale partner (console, tenant, billing indiretto, MANUALE_PARTNER) — **16/12** |
 | TODO-SMS | Canale SMS opzionale dopo WhatsApp |
+| ~~TODO-STATS-HUB~~ | Fatto (Platform + Partner) |
 | ~~TODO-O365-CAL~~ | Fatto |
 | ~~TODO-ONPREM-DOC~~ | Fatto |
 | ~~TODO-PRIV-ENFORCE~~ | Fatto |
@@ -304,7 +311,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | **P3** | Cantiere v2 se richiesto RSPP |
 | Opz. | Multi-tenant DB; listino partner self-service |
 
-**Sessione 16/12:** **canale partner** → poi **privilegi utenti** (ruoli `platform`/`partner`/`company_admin`/`reception`, `accCan`, anagrafiche). Poi collaudi emergenza mail/WA.
+**Sessione 16/12:** dashboard Platform/Partner fatta (locale); poi collaudi emergenza mail/WA + security.
 
 ---
 
@@ -314,7 +321,9 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 
 | Chat | Cosa | Stato |
 |------|------|--------|
-| **Evolutive** | Roadmap / MASTER / badge / zone / partner next | **attiva** (v0.6.4 in codice) |
+| **Evolutive** | Roadmap / MASTER / badge / zone / partner next | **attiva** (v0.6.8 listino) |
+| **Piani tariffari** | Listino HW outdoor + SaaS + antenna IP→cloud | **fatto** (deploy 16/12) |
+| **Dashboard statistiche** | Hub Platform + Partner KPI/Chart.js | **fatto** (locale) |
 | HQ-Preventivi | Preventivi HW | fatto |
 | HQ-Mail-Emergenza | notify_managers | codice ok; collaudo cloud aperto |
 | HQ-Privilegi | accCan admin | fatto |
@@ -336,6 +345,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | Docker | `Dockerfile`, `docker-compose*.yml`, `.env.example` |
 | Bootstrap | `db_connect.php`, `includes/security/`, `includes/config_load.php` |
 | Partner | `includes/partners.php`, `platform/partners.php`, `partner/index.php`, `docs/MANUALE_PARTNER.md` |
+| Stats hub | `includes/stats.php`, `js/hq-charts.js`, `platform/index.php`, `partner/index.php` |
 | Badge RFID | `admin/rfid_badges.php`, `includes/rfid_badges.php`, `api/people_search.php`, `badge.php`, `includes/lib/tcpdf/` |
 | Auth posta / WA | `admin/auth_mail.php`, `mail_providers.php`, `whatsapp.php`, `muster.php` |
 | Posta / log platform | `platform/mail.php`, `includes/platform_mail.php`, `includes/mail_log.php`, `platform/email_logs.php`, `platform/system_logs.php` |
@@ -382,6 +392,8 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 16/12/2026 | Listino v0.6.8: Start/Base/Plus/Scale (ant. €549, badge €1,20, SaaS 0,29–0,49); upsert catalogo; deploy prod |
+| 16/12/2026 | Dashboard statistiche Platform + Partner (hub KPI/Chart.js, stats.php); locale — deploy da OK |
 | 16/12/2026 | E2E locale + fix login/onboarding/flash mail/cancel pay; manuali; deploy prod |
 | 16/12/2026 | Partner: Elimina/Anonimizza; chiarito Collega (diretto→canale) |
 | 16/12/2026 | Partner: anagrafica self-service, collega/scollega clienti, vista canoni/ordini; UX Nuovo/Preventivi |

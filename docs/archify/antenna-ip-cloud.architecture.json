@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "HostIQ — antenna muster → cloud",
+    "quality_profile": "showcase",
+    "output": "antenna-ip-cloud.html",
+    "views": [
+      {
+        "id": "path-standard",
+        "label": "Percorso standard",
+        "focus": ["badge", "antenna", "edge", "inet", "api", "db"],
+        "note": "Badge → reader IP → Edge → HTTPS outbound → HostIQ cloud. Niente VPN."
+      },
+      {
+        "id": "site-vs-cloud",
+        "label": "Sede vs cloud",
+        "focus": ["poe", "antenna", "edge", "fw", "inet", "api"],
+        "note": "Cliente fornisce PoE/LAN/firewall outbound; Core-One fornisce kit + API."
+      },
+      {
+        "id": "vpn-eccezione",
+        "label": "VPN solo eccezione",
+        "focus": ["edge", "vpn", "api"],
+        "note": "VPN/WireGuard solo se policy cliente vieta IoT verso Internet."
+      }
+    ]
+  },
+  "components": [
+    { "id": "badge", "type": "external", "label": "Badge UHF", "sublabel": "Persona al punto raccolta", "pos": [40, 280], "size": [130, 64] },
+    { "id": "antenna", "type": "frontend", "label": "Reader IP65", "sublabel": "UHF + Ethernet/PoE", "pos": [230, 280], "size": [140, 64], "tag": "LAN sede" },
+    { "id": "poe", "type": "cloud", "label": "PoE / switch", "sublabel": "230 V locale tecnico", "pos": [230, 140], "size": [140, 60] },
+    { "id": "edge", "type": "backend", "label": "HostIQ Edge", "sublabel": "Agent → HTTPS POST", "pos": [430, 280], "size": [150, 64], "tag": "kit" },
+    { "id": "fw", "type": "security", "label": "Firewall sede", "sublabel": "solo outbound :443", "pos": [430, 140], "size": [150, 60] },
+    { "id": "inet", "type": "external", "label": "Internet", "sublabel": "HTTPS", "pos": [640, 280], "size": [120, 60] },
+    { "id": "api", "type": "backend", "label": "api/emergency", "sublabel": "rfid_read", "pos": [820, 280], "size": [150, 64], "tag": "HostIQ cloud" },
+    { "id": "db", "type": "database", "label": "MariaDB", "sublabel": "emergency_people", "pos": [1020, 280], "size": [130, 60] },
+    { "id": "vpn", "type": "security", "label": "VPN opzionale", "sublabel": "WireGuard / site", "pos": [640, 420], "size": [140, 60], "tag": "eccezione" },
+    { "id": "board", "type": "frontend", "label": "Board emergenza", "sublabel": "UI presenti", "pos": [820, 140], "size": [150, 60] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Sede cliente (cantiere / ufficio)", "wraps": ["badge", "antenna", "poe", "edge", "fw"] },
+    { "kind": "security-group", "label": "hostiq.core-one.eu", "wraps": ["api", "db", "board"] }
+  ],
+  "connections": [
+    { "id": "badge-to-antenna", "from": "badge", "to": "antenna", "label": "UHF vicino", "variant": "emphasis" },
+    { "id": "poe-to-antenna", "from": "poe", "to": "antenna", "label": "PoE", "fromSide": "bottom", "toSide": "top", "labelDy": 24 },
+    { "id": "antenna-to-edge", "from": "antenna", "to": "edge", "label": "IP LAN", "variant": "emphasis" },
+    { "id": "edge-to-fw", "from": "edge", "to": "fw", "label": "outbound", "fromSide": "top", "toSide": "bottom" },
+    { "id": "fw-to-inet", "from": "fw", "to": "inet", "label": ":443", "variant": "security", "fromSide": "right", "toSide": "top" },
+    { "id": "inet-to-api", "from": "inet", "to": "api", "label": "POST rfid_read", "variant": "emphasis", "labelDy": 54 },
+    { "id": "api-to-db", "from": "api", "to": "db", "label": "mark", "labelDy": 52 },
+    { "id": "api-to-board", "from": "api", "to": "board", "label": "state", "fromSide": "top", "toSide": "bottom" },
+    { "id": "edge-vpn", "from": "edge", "to": "vpn", "label": "solo se policy", "variant": "dashed", "fromSide": "bottom", "toSide": "left" },
+    { "id": "vpn-api", "from": "vpn", "to": "api", "label": "tunnel", "variant": "dashed", "fromSide": "right", "toSide": "bottom" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Default: niente VPN",
+      "items": [
+        "Edge fa solo HTTPS uscente verso HostIQ",
+        "Nessuna porta inbound da aprire in sede",
+        "API già in repo: action rfid_read"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Ruolo Edge",
+      "items": [
+        "Traduce eventi reader → JSON autenticato",
+        "Token per sede / punto raccolta",
+        "Buffer locale se Internet cade"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "VPN = eccezione",
+      "items": [
+        "Solo se il cliente vieta IoT su Internet",
+        "WireGuard/Tailscale leggeri, non site-to-site pesante",
+        "Add-on commerciale, non listino base"
+      ]
+    }
+  ]
+}
