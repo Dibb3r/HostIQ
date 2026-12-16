@@ -155,6 +155,8 @@ function hqBillingEnsureSchema(PDO $pdo): void
             // ignore
         }
     }
+
+    hqBillingBackfillChannelTotals($pdo);
 }
 
 /** @return list<array<string,mixed>> */
@@ -324,6 +326,155 @@ function hqBillingHwPaymentOpts(array $in, ?array $fallback = null): array
         'hw_lease_months' => $months,
         'kind' => $kind,
     ];
+}
+
+/** Listino HW one-shot (o importo rinnovo) ricostruito se le colonne canale sono a zero. */
+function hqBillingOrderListHwCents(array $order): int
+{
+    $list = (int) ($order['list_total_cents'] ?? 0);
+    if ($list > 0) {
+        return $list;
+    }
+    $kind = (string) ($order['kind'] ?? '');
+    if ($kind === 'renewal') {
+        $usersAmt = (int) ($order['users_amount_cents'] ?? 0);
+        if ($usersAmt > 0) {
+            return $usersAmt;
+        }
+        return max(0, (int) ($order['users_qty'] ?? 0) * (int) ($order['user_unit_cents'] ?? 0));
+    }
+    $fromQty = max(
+        0,
+        (int) ($order['antennas_qty'] ?? 0) * (int) ($order['antenna_unit_cents'] ?? 0)
+        + (int) ($order['badges_qty'] ?? 0) * (int) ($order['badge_unit_cents'] ?? 0)
+    );
+    if ($fromQty > 0) {
+        return $fromQty;
+    }
+    return max(0, (int) ($order['total_cents'] ?? 0));
+}
+
+function hqBillingOrderListMonthlyCents(array $order): int
+{
+    $list = (int) ($order['list_monthly_cents'] ?? 0);
+    if ($list > 0) {
+        return $list;
+    }
+    $fromUsers = max(0, (int) ($order['users_qty'] ?? 0) * (int) ($order['user_unit_cents'] ?? 0));
+    if ($fromUsers > 0) {
+        return $fromUsers;
+    }
+    return max(0, (int) ($order['monthly_cents'] ?? 0));
+}
+
+/**
+ * Totali listino / canale / cliente (ricalcola se ordine legacy senza colonne canale).
+ *
+ * @param array<string,mixed> $order
+ * @return array<string,mixed>
+ */
+function hqBillingResolveOrderAmounts(PDO $pdo, array $order): array
+{
+    $listHw = hqBillingOrderListHwCents($order);
+    $listMonthly = hqBillingOrderListMonthlyCents($order);
+    $companyId = (int) ($order['company_id'] ?? 0);
+    $company = $companyId > 0 && function_exists('hqCompanyById') ? hqCompanyById($pdo, $companyId) : null;
+    $partner = $company && function_exists('hqPartnerForCompany') ? hqPartnerForCompany($pdo, $company) : null;
+    $opts = hqBillingHwPaymentOpts($order);
+    $opts['kind'] = (string) ($order['kind'] ?? ($opts['kind'] ?? ''));
+    $computed = hqBillingChannelPrices($listHw, $listMonthly, $partner, $opts);
+
+    $storedList = (int) ($order['list_total_cents'] ?? 0);
+    if ($storedList > 0) {
+        $mode = (string) ($order['hw_payment_mode'] ?? 'upfront');
+        $custStored = (int) ($order['customer_total_cents'] ?? 0);
+        $chanStored = (int) ($order['channel_total_cents'] ?? 0);
+        return [
+            'list_total_cents' => $storedList,
+            'channel_total_cents' => $chanStored > 0 ? $chanStored : (int) $computed['channel_total_cents'],
+            'customer_total_cents' => ($mode === 'lease' || $custStored > 0)
+                ? $custStored
+                : (int) $computed['customer_total_cents'],
+            'list_monthly_cents' => (int) ($order['list_monthly_cents'] ?? $computed['list_monthly_cents']),
+            'channel_monthly_cents' => (int) (($order['channel_monthly_cents'] ?? 0) ?: $computed['channel_monthly_cents']),
+            'customer_monthly_cents' => (int) (($order['customer_monthly_cents'] ?? 0) ?: $computed['customer_monthly_cents']),
+            'hw_payment_mode' => $mode !== 'lease' ? 'upfront' : 'lease',
+            'hw_lease_months' => (int) ($order['hw_lease_months'] ?? 0),
+            'hw_lease_monthly_cents' => (int) ($order['hw_lease_monthly_cents'] ?? 0),
+            'customer_hw_cents' => (int) ($computed['customer_hw_cents'] ?? 0),
+            'has_partner' => !empty($computed['has_partner']),
+        ];
+    }
+
+    return $computed;
+}
+
+/** Etichetta totale verso il cliente finale (markup incluso; noleggio se presente). */
+function hqBillingOrderCustomerFacingTotalLabel(PDO $pdo, array $order): string
+{
+    $a = hqBillingResolveOrderAmounts($pdo, $order);
+    if (($a['hw_payment_mode'] ?? '') === 'lease'
+        && (int) ($a['hw_lease_months'] ?? 0) > 0
+        && (int) ($a['hw_lease_monthly_cents'] ?? 0) > 0
+    ) {
+        return 'Noleggio ' . (int) $a['hw_lease_months'] . '× '
+            . hqBillingFormatEur((int) $a['hw_lease_monthly_cents']);
+    }
+    return hqBillingFormatEur((int) ($a['customer_total_cents'] ?? 0));
+}
+
+/**
+ * Backfill colonne canale su ordini legacy (list/channel/customer a 0) per tenant con partner.
+ */
+function hqBillingBackfillChannelTotals(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        $rows = $pdo->query(
+            "SELECT o.* FROM company_orders o
+             INNER JOIN companies c ON c.id = o.company_id
+             WHERE c.partner_id IS NOT NULL AND c.partner_id > 0
+               AND (o.list_total_cents IS NULL OR o.list_total_cents = 0)
+               AND o.total_cents > 0
+             LIMIT 200"
+        )->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    } catch (Throwable $e) {
+        return;
+    }
+    foreach ($rows as $order) {
+        $a = hqBillingResolveOrderAmounts($pdo, $order);
+        $displayTotal = (int) ($a['customer_total_cents'] ?? 0);
+        $displayMonthly = (int) ($a['customer_monthly_cents'] ?? 0);
+        try {
+            $pdo->prepare(
+                'UPDATE company_orders SET
+                    list_total_cents = ?, channel_total_cents = ?, customer_total_cents = ?,
+                    list_monthly_cents = ?, channel_monthly_cents = ?, customer_monthly_cents = ?,
+                    total_cents = ?, monthly_cents = ?,
+                    hw_payment_mode = ?, hw_lease_months = ?, hw_lease_monthly_cents = ?
+                 WHERE id = ?'
+            )->execute([
+                (int) $a['list_total_cents'],
+                (int) $a['channel_total_cents'],
+                (int) $a['customer_total_cents'],
+                (int) $a['list_monthly_cents'],
+                (int) $a['channel_monthly_cents'],
+                (int) $a['customer_monthly_cents'],
+                $displayTotal,
+                $displayMonthly,
+                (string) ($a['hw_payment_mode'] ?? 'upfront'),
+                (int) ($a['hw_lease_months'] ?? 0),
+                (int) ($a['hw_lease_monthly_cents'] ?? 0),
+                (int) $order['id'],
+            ]);
+        } catch (Throwable $e) {
+            // ignore single row
+        }
+    }
 }
 
 /**

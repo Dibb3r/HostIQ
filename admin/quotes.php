@@ -232,7 +232,7 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
                             echo e($bits ? implode(' · ', $bits) : '—');
                             ?>
                         </td>
-                        <td><?php echo e(hqBillingFormatEur((int) $o['total_cents'])); ?></td>
+                        <td><?php echo e(hqBillingOrderCustomerFacingTotalLabel($pdo, $o)); ?></td>
                         <td><?php echo e(hqBillingStatusLabel((string) $o['status'])); ?></td>
                         <td class="hq-muted"><?php echo e((string) ($o['note'] ?: '—')); ?></td>
                         <td><?php echo e(accFormatWhen((string) $o['created_at'])); ?></td>
@@ -285,9 +285,16 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
                             echo e($bits ? implode(' · ', $bits) : '—');
                             ?>
                         </td>
-                        <td><?php echo e(hqBillingFormatEur((int) $o['total_cents'])); ?></td>
+                        <td><?php echo e(hqBillingOrderCustomerFacingTotalLabel($pdo, $o)); ?></td>
                         <td><?php echo e(hqBillingStatusLabel((string) $o['status'])); ?></td>
-                        <td><?php echo e((string) ($o['source'] ?? 'platform') === 'company' ? 'Cliente' : 'Platform'); ?></td>
+                        <td><?php
+                            $src = (string) ($o['source'] ?? 'platform');
+                            echo e(match ($src) {
+                                'company' => 'Cliente',
+                                'partner' => 'Partner',
+                                default => 'Platform',
+                            });
+                        ?></td>
                         <td><?php echo e(accFormatWhen((string) ($o['paid_at'] ?: $o['created_at']))); ?></td>
                     </tr>
                 <?php endforeach; ?>
