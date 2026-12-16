@@ -7,7 +7,25 @@ hqRequirePlatform();
 hqBillingEnsureSchema($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
+    $action = (string) ($_POST['action'] ?? 'save');
     $id = (int) ($_POST['id'] ?? 0);
+
+    if ($action === 'delete') {
+        $result = hqBillingPlanDelete($pdo, $id);
+        if (!empty($result['ok'])) {
+            if (function_exists('accAudit')) {
+                accAudit($pdo, 'billing.plan_delete', 'billing_plan', $id, [
+                    'code' => (string) ($_POST['code'] ?? ''),
+                    'name' => (string) ($_POST['name'] ?? ''),
+                ]);
+            }
+            accFlash('Voce di listino eliminata.');
+        } else {
+            accFlash((string) ($result['error'] ?? 'Eliminazione non riuscita.'), 'err');
+        }
+        accRedirect('platform/plans.php');
+    }
+
     $in = $_POST;
     $in['active'] = isset($_POST['active']) ? 1 : 0;
     $result = hqBillingPlanSave($pdo, $in, $id);
@@ -33,7 +51,7 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
             <p>
                 Canone mensile = <strong>solo utenti</strong> × prezzo/utente (in offerta: display mensile, fattura annuale).
                 HW = <strong>antenne outdoor IP65</strong> (punto di raccolta) + <strong>badge UHF</strong>.
-                I piani catalogo <code>start</code>/<code>base</code>/<code>plus</code>/<code>scale</code> sono allineati dal codice a ogni avvio schema.
+                I piani catalogo <code>start</code>/<code>base</code>/<code>plus</code>/<code>scale</code> vengono creati se mancanti; le modifiche e le cancellazioni da questa pagina restano stabili.
             </p>
         </div>
         <div class="btn-row">
@@ -68,7 +86,19 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
                     <td><?php echo e(hqBillingFormatEur((int) $p['badge_cents'])); ?></td>
                     <td>+<?php echo (int) $p['badge_extra_min']; ?></td>
                     <td><?php echo !empty($p['active']) ? 'attivo' : 'off'; ?></td>
-                    <td><a class="btn" href="<?php echo e(accAppUrl('platform/plans.php?edit=' . (int) $p['id'])); ?>">Modifica</a></td>
+                    <td>
+                        <div class="btn-row" style="flex-wrap:wrap;gap:6px;justify-content:flex-end">
+                            <a class="btn" href="<?php echo e(accAppUrl('platform/plans.php?edit=' . (int) $p['id'])); ?>">Modifica</a>
+                            <form method="post" style="display:inline;margin:0" onsubmit="return confirm('Eliminare definitivamente il piano «<?php echo e((string) $p['name']); ?>» (<?php echo e((string) $p['code']); ?>)? Se è usato da tenant o ordini l’operazione verrà rifiutata.');">
+                                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                <input type="hidden" name="action" value="delete">
+                                <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
+                                <input type="hidden" name="code" value="<?php echo e((string) $p['code']); ?>">
+                                <input type="hidden" name="name" value="<?php echo e((string) $p['name']); ?>">
+                                <button class="btn btn-danger" type="submit">Elimina</button>
+                            </form>
+                        </div>
+                    </td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
@@ -87,6 +117,7 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
         <div class="hq-glass-body">
             <form class="stack" method="post">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo (int) ($edit['id'] ?? 0); ?>">
                 <div class="hq-form-grid">
                     <label>Codice<?php echo hqFieldHelp('Identificativo tecnico univoco del piano (es. base, pro). Non usare spazi.'); ?>
@@ -142,6 +173,16 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
                     <?php endif; ?>
                 </div>
             </form>
+            <?php if ($edit): ?>
+                <form method="post" style="margin-top:12px" onsubmit="return confirm('Eliminare definitivamente il piano «<?php echo e((string) $edit['name']); ?>»?');">
+                    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                    <input type="hidden" name="action" value="delete">
+                    <input type="hidden" name="id" value="<?php echo (int) $edit['id']; ?>">
+                    <input type="hidden" name="code" value="<?php echo e((string) $edit['code']); ?>">
+                    <input type="hidden" name="name" value="<?php echo e((string) $edit['name']); ?>">
+                    <button class="btn btn-danger" type="submit">Elimina piano</button>
+                </form>
+            <?php endif; ?>
         </div>
     </div>
 </div>

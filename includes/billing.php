@@ -269,7 +269,10 @@ function hqBillingCatalogPlans(): array
     ];
 }
 
-/** Upsert piani catalogo (idempotente; non cancella piani custom fuori catalogo). */
+/**
+ * Seed piani catalogo mancanti (idempotente).
+ * Non sovrascrive piani già presenti: modifiche/cancellazioni da Platform restano stabili.
+ */
 function hqBillingEnsureCatalogPlans(PDO $pdo): void
 {
     static $synced = false;
@@ -279,10 +282,6 @@ function hqBillingEnsureCatalogPlans(PDO $pdo): void
     $synced = true;
 
     $sel = $pdo->prepare('SELECT id FROM billing_plans WHERE code = ? LIMIT 1');
-    $upd = $pdo->prepare(
-        'UPDATE billing_plans SET name=?, included_users=?, user_month_cents=?, antenna_cents=?,
-            badge_cents=?, badge_extra_min=?, active=1, sort_order=?, notes=? WHERE id=?'
-    );
     $ins = $pdo->prepare(
         'INSERT INTO billing_plans
          (code, name, included_users, user_month_cents, antenna_cents, badge_cents, badge_extra_min, active, sort_order, notes)
@@ -293,36 +292,79 @@ function hqBillingEnsureCatalogPlans(PDO $pdo): void
         $sel->execute([(string) $p['code']]);
         $id = (int) ($sel->fetchColumn() ?: 0);
         if ($id > 0) {
-            $upd->execute([
-                (string) $p['name'],
-                (int) $p['included_users'],
-                (int) $p['user_month_cents'],
-                (int) $p['antenna_cents'],
-                (int) $p['badge_cents'],
-                (int) $p['badge_extra_min'],
-                (int) $p['sort_order'],
-                (string) $p['notes'],
-                $id,
-            ]);
-        } else {
-            $ins->execute([
-                (string) $p['code'],
-                (string) $p['name'],
-                (int) $p['included_users'],
-                (int) $p['user_month_cents'],
-                (int) $p['antenna_cents'],
-                (int) $p['badge_cents'],
-                (int) $p['badge_extra_min'],
-                (int) $p['sort_order'],
-                (string) $p['notes'],
-            ]);
+            continue;
         }
+        $ins->execute([
+            (string) $p['code'],
+            (string) $p['name'],
+            (int) $p['included_users'],
+            (int) $p['user_month_cents'],
+            (int) $p['antenna_cents'],
+            (int) $p['badge_cents'],
+            (int) $p['badge_extra_min'],
+            (int) $p['sort_order'],
+            (string) $p['notes'],
+        ]);
     }
 
     // Vecchi listini demo/prod non più in catalogo ufficiale.
     foreach (['standard', 'pro', 'piano-base'] as $legacyCode) {
         $pdo->prepare('UPDATE billing_plans SET active = 0 WHERE code = ?')->execute([$legacyCode]);
     }
+}
+
+/**
+ * Elimina una voce di listino se non è collegata a tenant o ordini.
+ *
+ * @return array{ok:bool,error?:string}
+ */
+function hqBillingPlanDelete(PDO $pdo, int $id): array
+{
+    hqBillingEnsureSchema($pdo);
+    if ($id <= 0) {
+        return ['ok' => false, 'error' => 'Piano non valido.'];
+    }
+    $plan = hqBillingPlanById($pdo, $id);
+    if (!$plan) {
+        return ['ok' => false, 'error' => 'Piano non trovato.'];
+    }
+
+    $companies = 0;
+    try {
+        $st = $pdo->prepare('SELECT COUNT(*) FROM companies WHERE plan_id = ?');
+        $st->execute([$id]);
+        $companies = (int) $st->fetchColumn();
+    } catch (Throwable $e) {
+        $companies = 0;
+    }
+    if ($companies > 0) {
+        return [
+            'ok' => false,
+            'error' => 'Impossibile eliminare: ' . $companies . ' aziend'
+                . ($companies === 1 ? 'a usa' : 'e usano')
+                . ' questo piano. Assegna un altro piano ai tenant, oppure disattivalo.',
+        ];
+    }
+
+    $orders = 0;
+    try {
+        $st = $pdo->prepare('SELECT COUNT(*) FROM company_orders WHERE plan_id = ?');
+        $st->execute([$id]);
+        $orders = (int) $st->fetchColumn();
+    } catch (Throwable $e) {
+        $orders = 0;
+    }
+    if ($orders > 0) {
+        return [
+            'ok' => false,
+            'error' => 'Impossibile eliminare: ci sono ' . $orders . ' ordin'
+                . ($orders === 1 ? 'e' : 'i')
+                . ' collegati. Disattiva il piano invece di cancellarlo.',
+        ];
+    }
+
+    $pdo->prepare('DELETE FROM billing_plans WHERE id = ?')->execute([$id]);
+    return ['ok' => true];
 }
 
 /**
