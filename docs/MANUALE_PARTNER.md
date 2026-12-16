@@ -101,7 +101,7 @@ Core-One può **collegare/scollegare** clienti al tuo canale da Platform → Ven
 
 - Non puoi vedere tenant di altri partner.  
 - Non puoi modificare piani listino globali.  
-- Per cambiare i tuoi dati legali / IBAN: chiedi a Core-One (Platform → Vendite indirette).  
+- Anagrafica legale / IBAN: dalla console (Anagrafica); codice e margine solo Core-One.  
 - Bug prodotto / down infrastruttura: ticket a Core-One.  
 - Problemi «processo cliente» (formazione reception, layout sede): a tuo carico.
 
