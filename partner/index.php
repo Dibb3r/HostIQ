@@ -70,11 +70,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 $companies = hqPartnerCompanies($pdo, $partnerId);
 $plans = hqBillingPlans($pdo, true);
 $wantNew = isset($_GET['new']);
-$payments = hqPartnerPayments($pdo, $partnerId, 50);
-$orders = hqPartnerOrders($pdo, $partnerId, 50);
+$dash = hqStatsPartnerDashboard($pdo, $partnerId, $partner);
+$kpi = $dash['kpi'];
+$sec = $dash['secondary'];
+$charts = $dash['charts'];
+$problems = $dash['problems'];
+$payments = $dash['recent_payments'] ?: hqPartnerPayments($pdo, $partnerId, 50);
+$orders = $dash['recent_orders'] ?: hqPartnerOrders($pdo, $partnerId, 50);
 $formatEur = static function (int $cents): string {
     return number_format($cents / 100, 2, ',', '.') . ' €';
 };
+$eur = static fn (int $c): string => hqStatsFormatEur($c);
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Console partner', 'partner/index.php');
@@ -84,19 +90,195 @@ accLayoutStart('Console partner', 'partner/index.php');
         <p class="hq-kicker">Vendite indirette · HostIQ</p>
         <h2 class="hq-title"><?php echo e((string) $partner['firm_name']); ?></h2>
         <p class="hq-lead">
-            Gestisci i tuoi clienti finali. Core-One fattura te; tu fatturi loro.
-            Nelle informative legali e kiosk compare la tua ragione sociale, con Core-One come sub-responsabile infrastruttura.
+            Dashboard canale: clienti, vendite, margini e preventivi in attesa.
+            Core-One fattura te; tu fatturi il cliente finale.
         </p>
     </div>
     <div class="hq-stat-grid">
-        <article class="hq-stat"><span>Clienti</span><strong><?php echo (int) count($companies); ?></strong></article>
+        <article class="hq-stat"><span>Clienti</span><strong><?php echo (int) $kpi['clients']; ?></strong></article>
         <article class="hq-stat"><span>Codice</span><strong><?php echo e((string) $partner['referral_code']); ?></strong></article>
-        <article class="hq-stat"><span>Margine Core-One</span><strong><?php echo e(number_format((float) $partner['commission_rate'], 1, ',', '.')); ?>%</strong></article>
-        <article class="hq-stat"><span>Tuo markup</span><strong><?php echo e(number_format((float) ($partner['reseller_markup_rate'] ?? 0), 1, ',', '.')); ?>%</strong></article>
+        <article class="hq-stat"><span>Margine Core-One</span><strong><?php echo e(number_format((float) $kpi['commission_rate'], 1, ',', '.')); ?>%</strong></article>
+        <article class="hq-stat"><span>Tuo markup</span><strong><?php echo e(number_format((float) $kpi['markup_rate'], 1, ',', '.')); ?>%</strong></article>
     </div>
 </section>
 
-<section class="hq-panel">
+<div class="hq-dash-grid">
+    <a class="hq-dash-card" href="#clienti">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Clienti</span>
+                <div class="hq-dash-stat-value"><?php echo (int) $kpi['clients']; ?></div>
+            </div>
+            <div class="hq-dash-icon is-green" aria-hidden="true">C</div>
+        </div>
+    </a>
+    <a class="hq-dash-card" href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Preventivi in attesa</span>
+                <div class="hq-dash-stat-value is-warn"><?php echo (int) $kpi['open_quotes']; ?></div>
+            </div>
+            <div class="hq-dash-icon is-amber" aria-hidden="true">€</div>
+        </div>
+    </a>
+    <a class="hq-dash-card" href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Offerte emesse</span>
+                <div class="hq-dash-stat-value is-info"><?php echo (int) $kpi['offers_emitted']; ?></div>
+            </div>
+            <div class="hq-dash-icon is-sky" aria-hidden="true">↗</div>
+        </div>
+    </a>
+    <a class="hq-dash-card" href="#clienti">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Past due</span>
+                <div class="hq-dash-stat-value is-danger"><?php echo (int) $kpi['past_due']; ?></div>
+            </div>
+            <div class="hq-dash-icon is-red" aria-hidden="true">!</div>
+        </div>
+    </a>
+    <div class="hq-dash-card">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Margine HW (pipeline)</span>
+                <div class="hq-dash-stat-value is-teal"><?php echo e($eur((int) $kpi['margin_hw_cents'])); ?></div>
+            </div>
+            <div class="hq-dash-icon is-teal" aria-hidden="true">+</div>
+        </div>
+    </div>
+    <div class="hq-dash-card">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Margine canone / mese</span>
+                <div class="hq-dash-stat-value is-ok"><?php echo e($eur((int) $kpi['margin_monthly_cents'])); ?></div>
+            </div>
+            <div class="hq-dash-icon is-green" aria-hidden="true">≈</div>
+        </div>
+    </div>
+</div>
+
+<div class="hq-dash-secondary">
+    <div class="hq-dash-card hq-dash-tint-green">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Pagamenti 30 gg (Core-One→te)</span>
+                <div class="hq-dash-stat-value"><?php echo e($eur((int) $sec['paid_30d_cents'])); ?></div>
+            </div>
+            <div class="hq-dash-icon is-green" aria-hidden="true">€</div>
+        </div>
+    </div>
+    <div class="hq-dash-card hq-dash-tint-teal">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Markup listino</span>
+                <div class="hq-dash-stat-value"><?php echo e(number_format((float) $kpi['markup_rate'], 1, ',', '.')); ?>%</div>
+            </div>
+            <div class="hq-dash-icon is-teal" aria-hidden="true">%</div>
+        </div>
+    </div>
+    <div class="hq-dash-card hq-dash-tint-sky">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Clienti attivi</span>
+                <div class="hq-dash-stat-value"><?php echo (int) $kpi['active']; ?></div>
+            </div>
+            <div class="hq-dash-icon is-sky" aria-hidden="true">✓</div>
+        </div>
+    </div>
+</div>
+
+<div class="hq-dash-charts">
+    <div class="hq-dash-chart-card">
+        <div class="hq-dash-chart-head">
+            <div>
+                <h3>Clienti per billing</h3>
+                <p>Stato commerciale</p>
+            </div>
+            <div class="hq-dash-icon is-green" aria-hidden="true">◎</div>
+        </div>
+        <div class="hq-dash-chart"><canvas id="hqPartnerChartBilling"></canvas></div>
+    </div>
+    <div class="hq-dash-chart-card">
+        <div class="hq-dash-chart-head">
+            <div>
+                <h3>Vendite / canoni</h3>
+                <p>Pagamenti paid (12 mesi)</p>
+            </div>
+            <div class="hq-dash-icon is-sky" aria-hidden="true">↗</div>
+        </div>
+        <div class="hq-dash-chart"><canvas id="hqPartnerChartRevenue"></canvas></div>
+    </div>
+    <div class="hq-dash-chart-card">
+        <div class="hq-dash-chart-head">
+            <div>
+                <h3>Pipeline ordini</h3>
+                <p>Per stato sul canale</p>
+            </div>
+            <div class="hq-dash-icon is-amber" aria-hidden="true">≡</div>
+        </div>
+        <div class="hq-dash-chart"><canvas id="hqPartnerChartOrders"></canvas></div>
+    </div>
+</div>
+
+<div class="hq-dash-split hq-dash-problems">
+    <section class="hq-panel">
+        <header class="hq-panel-head">
+            <div>
+                <h2>Clienti a rischio</h2>
+                <p>Past due o sospesi.</p>
+            </div>
+        </header>
+        <?php if (!$problems['at_risk']): ?>
+            <p class="note">Nessun cliente a rischio.</p>
+        <?php else: ?>
+            <div class="hq-table-wrap">
+                <table class="hq-table">
+                    <thead><tr><th>Cliente</th><th>Stato</th><th>Billing</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($problems['at_risk'] as $c): ?>
+                        <tr>
+                            <td><strong><?php echo e((string) ($c['name'] ?? '')); ?></strong></td>
+                            <td><?php echo e((string) ($c['status'] ?? '')); ?></td>
+                            <td><span class="hq-chip-danger"><?php echo e((string) ($c['billing_status'] ?? '')); ?></span></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+    <section class="hq-panel">
+        <header class="hq-panel-head hq-toolbar">
+            <div>
+                <h2>Preventivi aperti</h2>
+                <p>In attesa di risposta.</p>
+            </div>
+            <a class="btn btn-primary" href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">Offerte</a>
+        </header>
+        <?php if (!$problems['open_quotes']): ?>
+            <p class="note">Nessun preventivo aperto.</p>
+        <?php else: ?>
+            <div class="hq-table-wrap">
+                <table class="hq-table">
+                    <thead><tr><th>Cliente</th><th>Stato</th><th>Quando</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($problems['open_quotes'] as $ord): ?>
+                        <tr>
+                            <td><?php echo e((string) ($ord['company_name'] ?? '')); ?></td>
+                            <td><?php echo e(hqBillingStatusLabel((string) ($ord['status'] ?? ''))); ?></td>
+                            <td><?php echo e(accFormatWhen((string) ($ord['created_at'] ?? ''))); ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </section>
+</div>
+
+<section class="hq-panel" id="clienti">
     <header class="hq-panel-head hq-toolbar">
         <div><h2>I miei clienti</h2></div>
         <div class="btn-row">
@@ -302,4 +484,18 @@ accLayoutStart('Console partner', 'partner/index.php');
         </div>
     </div>
 </section>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="<?php echo e(accAppUrl('js/hq-charts.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/hq-charts.js')); ?>"></script>
+<script>
+(function () {
+    if (!window.hqCharts) return;
+    var billing = <?php echo json_encode($charts['billing'], JSON_UNESCAPED_UNICODE); ?>;
+    var revenue = <?php echo json_encode($charts['revenue'], JSON_UNESCAPED_UNICODE); ?>;
+    var orders = <?php echo json_encode($charts['orders'], JSON_UNESCAPED_UNICODE); ?>;
+    hqCharts.render('hqPartnerChartBilling', 'doughnut', billing);
+    hqCharts.render('hqPartnerChartRevenue', 'line', revenue, { money: true, legend: false });
+    hqCharts.render('hqPartnerChartOrders', 'bar', orders, { legend: false, stepSize: 1 });
+})();
+</script>
 <?php accLayoutEnd(); ?>
