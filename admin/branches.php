@@ -36,23 +36,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 }
             }
             accFlash($id ? 'Sede aggiornata.' : 'Sede creata.');
-            accRedirect('admin/branches.php?edit=' . $savedId);
+            // Chiudi il dialog: non reindirizzare a ?edit=
+            accRedirect('admin/branches.php');
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
+        $failId = (int) ($_POST['id'] ?? 0);
+        if ($failId > 0) {
+            accRedirect('admin/branches.php?edit=' . $failId);
+        }
+        accRedirect('admin/branches.php?new=1');
     }
     accRedirect('admin/branches.php');
 }
 
 $branches = hqLocalBranches($pdo, false);
+$wantNew = isset($_GET['new']);
 $editId = (int) ($_GET['edit'] ?? 0);
 $edit = null;
-foreach ($branches as $b) {
-    if ((int) $b['id'] === $editId) {
-        $edit = $b;
-        break;
+if ($editId > 0) {
+    $row = hqBranchById($pdo, $editId);
+    $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    if ($row && ($cid <= 0 || (int) ($row['company_id'] ?? 0) === $cid)) {
+        $edit = $row;
     }
 }
+$openBranchForm = $edit !== null || $wantNew;
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Sedi', 'admin/branches.php');
@@ -101,7 +110,7 @@ accLayoutStart('Sedi', 'admin/branches.php');
     <?php endif; ?>
 </section>
 
-<div class="hq-glass-overlay" id="branch-form" hidden data-hq-dialog<?php echo $edit ? ' data-hq-dialog-open-on-load' : ''; ?>>
+<div class="hq-glass-overlay" id="branch-form" hidden data-hq-dialog<?php echo $openBranchForm ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="branch-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
