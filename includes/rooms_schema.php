@@ -18,7 +18,7 @@ function migrateHostIqRoomsSchema(PDO $pdo): void
           name VARCHAR(160) NOT NULL,
           is_hq TINYINT(1) NOT NULL DEFAULT 0,
           status ENUM('active','inactive') NOT NULL DEFAULT 'active',
-          site_kind ENUM('office','cantiere') NOT NULL DEFAULT 'office',
+          site_kind ENUM('office','warehouse','cantiere') NOT NULL DEFAULT 'office',
           address VARCHAR(255) NOT NULL DEFAULT '',
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -32,8 +32,16 @@ function migrateHostIqRoomsSchema(PDO $pdo): void
         if (!$siteKindCol) {
             $pdo->exec(
                 "ALTER TABLE branches
-                 ADD COLUMN site_kind ENUM('office','cantiere') NOT NULL DEFAULT 'office' AFTER status"
+                 ADD COLUMN site_kind ENUM('office','warehouse','cantiere') NOT NULL DEFAULT 'office' AFTER status"
             );
+        } else {
+            $type = strtolower((string) ($siteKindCol['Type'] ?? ''));
+            if (!str_contains($type, 'warehouse')) {
+                $pdo->exec(
+                    "ALTER TABLE branches
+                     MODIFY COLUMN site_kind ENUM('office','warehouse','cantiere') NOT NULL DEFAULT 'office'"
+                );
+            }
         }
     } catch (Throwable $e) {
         // ignore

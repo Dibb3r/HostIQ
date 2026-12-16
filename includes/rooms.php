@@ -64,7 +64,12 @@ function hqLocalBranches(PDO $pdo, bool $activeOnly = true, ?int $companyId = nu
 
 function hqNormalizeSiteKind(string $kind): string
 {
-    return $kind === 'cantiere' ? 'cantiere' : 'office';
+    $kind = strtolower(trim($kind));
+    return match ($kind) {
+        'cantiere' => 'cantiere',
+        'warehouse', 'magazzino' => 'warehouse',
+        default => 'office',
+    };
 }
 
 /**
@@ -82,7 +87,7 @@ function hqBranchSiteKind(array|string|null $branchOrKind): string
 }
 
 /**
- * Lessico contestuale ufficio/cantiere.
+ * Lessico contestuale ufficio / magazzino / cantiere.
  *
  * @return array{
  *   kind:string,place:string,place_cap:string,in_place:string,people_title:string,
@@ -92,7 +97,8 @@ function hqBranchSiteKind(array|string|null $branchOrKind): string
  */
 function hqSiteLexicon(string $kind): array
 {
-    if (hqNormalizeSiteKind($kind) === 'cantiere') {
+    $normalized = hqNormalizeSiteKind($kind);
+    if ($normalized === 'cantiere') {
         return [
             'kind' => 'cantiere',
             'place' => 'cantiere',
@@ -105,6 +111,21 @@ function hqSiteLexicon(string $kind): array
             'not_in' => 'non risulti in cantiere',
             'emergency_aria' => 'Emergenza — persone in cantiere',
             'branch_label' => 'Cantiere',
+        ];
+    }
+    if ($normalized === 'warehouse') {
+        return [
+            'kind' => 'warehouse',
+            'place' => 'magazzino',
+            'place_cap' => 'Magazzino',
+            'in_place' => 'in magazzino',
+            'people_title' => 'Persone in magazzino',
+            'guest_mail_title' => 'Ospite in magazzino',
+            'entry_mail_title' => 'Ingresso in magazzino',
+            'already_in' => 'già in magazzino',
+            'not_in' => 'non risulti in magazzino',
+            'emergency_aria' => 'Emergenza — persone in magazzino',
+            'branch_label' => 'Magazzino',
         ];
     }
     return [

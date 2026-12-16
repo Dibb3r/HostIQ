@@ -281,8 +281,11 @@ function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = f
     $siteLex = function_exists('hqSiteLexiconForGate') ? hqSiteLexiconForGate($pdo, $gate) : hqSiteLexicon('office');
     $GLOBALS['hq_kiosk_site_lex'] = $siteLex;
     $bodyClass = 'kiosk';
-    if (($siteLex['kind'] ?? '') === 'cantiere') {
+    $siteKind = (string) ($siteLex['kind'] ?? 'office');
+    if ($siteKind === 'cantiere') {
         $bodyClass .= ' is-site-cantiere';
+    } elseif ($siteKind === 'warehouse') {
+        $bodyClass .= ' is-site-warehouse';
     } else {
         $bodyClass .= ' is-site-office';
     }
@@ -320,7 +323,13 @@ function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = f
         <?php echo accBrandMarkHtml($pdo); ?>
         <span>
             <strong><?php echo e($company); ?></strong>
-            <small><?php echo e((string) $gate['name']); ?><?php echo ($siteLex['kind'] ?? '') === 'cantiere' ? ' · Cantiere' : ''; ?></small>
+            <small><?php echo e((string) $gate['name']); ?><?php
+                if (($siteLex['kind'] ?? '') === 'cantiere') {
+                    echo ' · Cantiere';
+                } elseif (($siteLex['kind'] ?? '') === 'warehouse') {
+                    echo ' · Magazzino';
+                }
+            ?></small>
         </span>
     </button>
     <time datetime="<?php echo e(date('c')); ?>"><?php echo e(date('H:i')); ?></time>

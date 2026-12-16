@@ -270,9 +270,10 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
                 <label>Codice<?php echo hqFieldHelp('Sigla breve opzionale (es. MI).'); ?>
                     <input name="code" maxlength="32" placeholder="Opzionale">
                 </label>
-                <label>Tipo sede<?php echo hqFieldHelp('Ufficio o cantiere: stessi flussi, testi e grafica totem diversi.'); ?>
+                <label>Tipo sede<?php echo hqFieldHelp('Ufficio, magazzino o cantiere: stessi flussi, testi e grafica totem diversi.'); ?>
                     <select name="site_kind">
                         <option value="office">Ufficio</option>
+                        <option value="warehouse">Magazzino</option>
                         <option value="cantiere">Cantiere</option>
                     </select>
                 </label>

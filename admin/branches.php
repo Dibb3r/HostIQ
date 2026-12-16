@@ -61,7 +61,7 @@ accLayoutStart('Sedi', 'admin/branches.php');
     <header class="hq-panel-head hq-toolbar">
         <div>
             <h2>Sedi configurate</h2>
-            <p>Ufficio o cantiere: stesso motore (RFID, riunioni, notify, emergenza), lessico e grafica kiosk diversi. <?php echo count($branches); ?> sede/i</p>
+            <p>Ufficio, magazzino o cantiere: stesso motore (RFID, riunioni, notify, emergenza), lessico e grafica kiosk diversi. <?php echo count($branches); ?> sede/i</p>
         </div>
         <div class="btn-row">
             <a class="btn" href="<?php echo e(accAppUrl('admin/auth_mail.php')); ?>">Autenticazione</a>
@@ -124,10 +124,11 @@ accLayoutStart('Sedi', 'admin/branches.php');
                     <label>Indirizzo<?php echo hqFieldHelp('Indirizzo completo della sede (opzionale).'); ?>
                         <input name="address" maxlength="255" value="<?php echo e((string) ($edit['address'] ?? '')); ?>" placeholder="Opzionale">
                     </label>
-                    <label>Tipo sede<?php echo hqFieldHelp('Ufficio = reception classica. Cantiere = stessi flussi con lessico e grafica totem dedicati.'); ?>
+                    <label>Tipo sede<?php echo hqFieldHelp('Ufficio = reception. Magazzino = logistica. Cantiere = cantiere RSPP. Stessi flussi, lessico e grafica totem diversi.'); ?>
                         <select name="site_kind">
-                            <?php $sk = (string) ($edit['site_kind'] ?? 'office'); ?>
+                            <?php $sk = hqNormalizeSiteKind((string) ($edit['site_kind'] ?? 'office')); ?>
                             <option value="office" <?php echo $sk === 'office' ? 'selected' : ''; ?>>Ufficio</option>
+                            <option value="warehouse" <?php echo $sk === 'warehouse' ? 'selected' : ''; ?>>Magazzino</option>
                             <option value="cantiere" <?php echo $sk === 'cantiere' ? 'selected' : ''; ?>>Cantiere</option>
                         </select>
                     </label>

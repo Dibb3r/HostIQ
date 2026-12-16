@@ -53,7 +53,7 @@ Le liste lunghe (utenti, tenant, partner, log) hanno **filtri live** in cima (co
 2. **Subito dopo: Pagamenti e rinnovi** → registra l’**acquisto iniziale** (offerta che il cliente riceve via email e deve accettare). HostIQ ti porta lì automaticamente alla creazione.  
 3. **Partner di canale** = «Vendita diretta Core-One» (vuoto) oppure collega un partner.  
 4. Crea o assegna un `company_admin` (Platform → Utenti oppure dopo Aver aperto l’ambiente → Console).  
-5. **Apri ambiente cliente** → completa onboarding (brand, sede Ufficio/Cantiere, ingresso, posta).  
+5. **Apri ambiente cliente** → completa onboarding (brand, sede Ufficio/Magazzino/Cantiere, ingresso, posta).  
 6. Collauda kiosk e, se serve, email emergenza + allerta WhatsApp (template Meta + foto/messaggio per sede).
 
 ---

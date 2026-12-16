@@ -128,7 +128,7 @@ Pannello admin: utenti, ruolo `company_admin|reception`, privilegi CSV:
 | WhatsApp | `includes/whatsapp.php` — Meta Cloud API, template emergenza |
 | Sedi / Sale / Agenda | `admin/branches.php`, `admin/rooms.php`, `rooms/*` |
 | Allerta per sede | `branches.assembly_point`, `alert_message`, foto (`muster.php`), `alert_mode` button\|auto |
-| Tipo sede | `branches.site_kind` = `office` \| `cantiere` — lessico + tema kiosk; stessi flussi RFID/notify/emergenza |
+| Tipo sede | `branches.site_kind` = `office` \| `warehouse` \| `cantiere` — lessico + tema kiosk; stessi flussi RFID/notify/emergenza |
 
 ### 4.4 Ruoli (UI separate)
 
@@ -192,7 +192,7 @@ Creazione tenant: **utenti fatturati / max utenti** da `included_users` del pian
 
 | Pezzo | Dettaglio |
 |-------|-----------|
-| Modello | **Per sede:** `branches.site_kind` = `office` \| `cantiere` (HQ ufficio + N cantieri ok) |
+| Modello | **Per sede:** `branches.site_kind` = `office` \| `warehouse` \| `cantiere` (HQ + magazzini + N cantieri ok) |
 | Helper | `hqSiteLexicon*` in `includes/rooms.php` |
 | UI | `admin/branches.php`, onboarding step sede |
 | Runtime | Mail host «Ospite in cantiere»; kiosk `body.is-site-cantiere`; presenti lessico |
