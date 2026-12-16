@@ -351,6 +351,11 @@ function accEnterTenantConsole(int $companyId): void
 function accExitTenantConsole(): void
 {
     unset($_SESSION['acc_tenant_console']);
+    // Platform/partner: non tenere il tenant in sessione (brand/UI della console prodotto).
+    $user = accUser();
+    if ($user && (accIsPlatform($user) || (function_exists('accIsPartner') && accIsPartner($user)))) {
+        unset($_SESSION['acc_company_id']);
+    }
 }
 
 /** Solo configurazione operativa azienda (non la home platform/partner). */

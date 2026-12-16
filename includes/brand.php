@@ -339,7 +339,7 @@ function accMixHex(string $hex, string $with, float $amount): string
 }
 
 /**
- * Tema colore cliente (Pantone etichetta + hex applicativi).
+ * Tema colore HostIQ di prodotto (console platform / partner, login).
  *
  * @return array{
  *   primary:string,secondary:string,primary_dark:string,primary_soft:string,
@@ -347,25 +347,117 @@ function accMixHex(string $hex, string $with, float $amount): string
  *   primary_pantone:string,secondary_pantone:string
  * }
  */
-function accBrandTheme(?PDO $pdo = null): array
+function accProductBrandTheme(): array
 {
-    $pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
     $primary = '#52ae32';
     $secondary = '#545857';
-    $pPantone = 'Pantone 7488 C';
-    $sPantone = 'Pantone Cool Gray 10 C';
-    if ($pdo instanceof PDO) {
-        $primary = accNormalizeHex(accSetting($pdo, 'brand_primary_hex', $primary)) ?: $primary;
-        $secondary = accNormalizeHex(accSetting($pdo, 'brand_secondary_hex', $secondary)) ?: $secondary;
-        $pp = trim(accSetting($pdo, 'brand_primary_pantone', ''));
-        $sp = trim(accSetting($pdo, 'brand_secondary_pantone', ''));
-        if ($pp !== '') {
-            $pPantone = mb_substr($pp, 0, 80);
+    $pr = accHexToRgb($primary) ?? [82, 174, 50];
+    $sr = accHexToRgb($secondary) ?? [84, 88, 87];
+    return [
+        'primary' => $primary,
+        'secondary' => $secondary,
+        'primary_dark' => accMixHex($primary, '#000000', 0.22),
+        'primary_soft' => accMixHex($primary, '#ffffff', 0.28),
+        'primary_rgb' => $pr[0] . ', ' . $pr[1] . ', ' . $pr[2],
+        'secondary_rgb' => $sr[0] . ', ' . $sr[1] . ', ' . $sr[2],
+        'primary_pantone' => 'Pantone 7488 C',
+        'secondary_pantone' => 'Pantone Cool Gray 10 C',
+    ];
+}
+
+/**
+ * Tema colore cliente (Pantone etichetta + hex applicativi), per tenant.
+ * Platform/partner fuori da «ambiente cliente» → sempre tema prodotto HostIQ.
+ *
+ * @return array{
+ *   primary:string,secondary:string,primary_dark:string,primary_soft:string,
+ *   primary_rgb:string,secondary_rgb:string,
+ *   primary_pantone:string,secondary_pantone:string
+ * }
+ */
+function accBrandTheme(?PDO $pdo = null, ?int $companyId = null): array
+{
+    $defaults = accProductBrandTheme();
+    $pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
+    if (!$pdo instanceof PDO) {
+        return $defaults;
+    }
+
+    $cid = $companyId;
+    if ($cid === null) {
+        $user = function_exists('accUser') ? accUser() : null;
+        $inTenant = function_exists('accInTenantConsole') && accInTenantConsole();
+        $isPlatform = $user && function_exists('accIsPlatform') && accIsPlatform($user);
+        $isPartner = $user && function_exists('accIsPartner') && accIsPartner($user);
+        // Console platform / partner: non ereditare i Pantone dell’ultimo cliente.
+        if (($isPlatform || $isPartner) && !$inTenant) {
+            return $defaults;
         }
-        if ($sp !== '') {
-            $sPantone = mb_substr($sp, 0, 80);
+        $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    }
+    $cid = (int) $cid;
+    if ($cid <= 0) {
+        return $defaults;
+    }
+
+    if (function_exists('hqEnsureTenantSchema')) {
+        try {
+            hqEnsureTenantSchema($pdo);
+        } catch (Throwable $e) {
+            // ignore
         }
     }
+
+    $primary = accNormalizeHex(accCompanySetting($pdo, $cid, 'brand_primary_hex', '')) ?: '';
+    $secondary = accNormalizeHex(accCompanySetting($pdo, $cid, 'brand_secondary_hex', '')) ?: '';
+    $pp = trim(accCompanySetting($pdo, $cid, 'brand_primary_pantone', ''));
+    $sp = trim(accCompanySetting($pdo, $cid, 'brand_secondary_pantone', ''));
+
+    // Legacy: un solo settings globale (pre multi-tenant) → importa sul tenant alla prima lettura.
+    if ($primary === '' || $secondary === '') {
+        $gPrimary = accNormalizeHex(accSetting($pdo, 'brand_primary_hex', '')) ?: '';
+        $gSecondary = accNormalizeHex(accSetting($pdo, 'brand_secondary_hex', '')) ?: '';
+        if ($primary === '' && $gPrimary !== '' && strcasecmp($gPrimary, $defaults['primary']) !== 0) {
+            $primary = $gPrimary;
+            if (function_exists('accSetCompanySetting')) {
+                accSetCompanySetting($pdo, $cid, 'brand_primary_hex', $primary);
+            }
+        }
+        if ($secondary === '' && $gSecondary !== '' && strcasecmp($gSecondary, $defaults['secondary']) !== 0) {
+            $secondary = $gSecondary;
+            if (function_exists('accSetCompanySetting')) {
+                accSetCompanySetting($pdo, $cid, 'brand_secondary_hex', $secondary);
+            }
+        }
+        if ($pp === '') {
+            $gpp = trim(accSetting($pdo, 'brand_primary_pantone', ''));
+            if ($gpp !== '') {
+                $pp = $gpp;
+                if (function_exists('accSetCompanySetting')) {
+                    accSetCompanySetting($pdo, $cid, 'brand_primary_pantone', mb_substr($pp, 0, 80));
+                }
+            }
+        }
+        if ($sp === '') {
+            $gsp = trim(accSetting($pdo, 'brand_secondary_pantone', ''));
+            if ($gsp !== '') {
+                $sp = $gsp;
+                if (function_exists('accSetCompanySetting')) {
+                    accSetCompanySetting($pdo, $cid, 'brand_secondary_pantone', mb_substr($sp, 0, 80));
+                }
+            }
+        }
+    }
+
+    if ($primary === '') {
+        $primary = $defaults['primary'];
+    }
+    if ($secondary === '') {
+        $secondary = $defaults['secondary'];
+    }
+    $pPantone = $pp !== '' ? mb_substr($pp, 0, 80) : $defaults['primary_pantone'];
+    $sPantone = $sp !== '' ? mb_substr($sp, 0, 80) : $defaults['secondary_pantone'];
+
     $pr = accHexToRgb($primary) ?? [82, 174, 50];
     $sr = accHexToRgb($secondary) ?? [84, 88, 87];
     return [
@@ -380,10 +472,10 @@ function accBrandTheme(?PDO $pdo = null): array
     ];
 }
 
-/** Override CSS :root con i Pantone/hex del cliente. */
-function accBrandThemeStyleHtml(?PDO $pdo = null): string
+/** Override CSS :root con i Pantone/hex del cliente (o tema prodotto). */
+function accBrandThemeStyleHtml(?PDO $pdo = null, ?int $companyId = null): string
 {
-    $t = accBrandTheme($pdo);
+    $t = accBrandTheme($pdo, $companyId);
     return '<style id="hostiq-brand-theme">:root{'
         . '--brand-green:' . $t['primary'] . ';'
         . '--brand-gray:' . $t['secondary'] . ';'
@@ -399,21 +491,32 @@ function accBrandThemeStyleHtml(?PDO $pdo = null): string
 }
 
 /**
- * Salva etichette Pantone + hex (hex obbligatori validi).
+ * Salva etichette Pantone + hex sul tenant corrente (mai settings globale condiviso).
  *
  * @return array{ok:bool,error?:string}
  */
-function accSaveBrandColors(PDO $pdo, array $in): array
+function accSaveBrandColors(PDO $pdo, array $in, ?int $companyId = null): array
 {
     $primary = accNormalizeHex((string) ($in['brand_primary_hex'] ?? ''));
     $secondary = accNormalizeHex((string) ($in['brand_secondary_hex'] ?? ''));
     if ($primary === '' || $secondary === '') {
         return ['ok' => false, 'error' => 'Inserisci due colori hex validi (es. #52ae32).'];
     }
+    $cid = $companyId !== null ? (int) $companyId : (function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0);
+    $pp = mb_substr(trim((string) ($in['brand_primary_pantone'] ?? '')), 0, 80);
+    $sp = mb_substr(trim((string) ($in['brand_secondary_pantone'] ?? '')), 0, 80);
+    if ($cid > 0 && function_exists('accSetCompanySetting')) {
+        accSetCompanySetting($pdo, $cid, 'brand_primary_hex', $primary);
+        accSetCompanySetting($pdo, $cid, 'brand_secondary_hex', $secondary);
+        accSetCompanySetting($pdo, $cid, 'brand_primary_pantone', $pp);
+        accSetCompanySetting($pdo, $cid, 'brand_secondary_pantone', $sp);
+        return ['ok' => true];
+    }
+    // Fallback mono-tenant legacy
     accSetSetting($pdo, 'brand_primary_hex', $primary);
     accSetSetting($pdo, 'brand_secondary_hex', $secondary);
-    accSetSetting($pdo, 'brand_primary_pantone', mb_substr(trim((string) ($in['brand_primary_pantone'] ?? '')), 0, 80));
-    accSetSetting($pdo, 'brand_secondary_pantone', mb_substr(trim((string) ($in['brand_secondary_pantone'] ?? '')), 0, 80));
+    accSetSetting($pdo, 'brand_primary_pantone', $pp);
+    accSetSetting($pdo, 'brand_secondary_pantone', $sp);
     return ['ok' => true];
 }
 
