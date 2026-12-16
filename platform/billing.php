@@ -95,6 +95,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 if ($kind === 'initial') {
                     $msg .= ' Totale iniziale ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0))
                         . ' · canone mensile ' . hqBillingFormatEur((int) ($q['monthly_cents'] ?? 0)) . '.';
+                    if ($status === 'draft') {
+                        $msg .= ' È una bozza: dalla lista Ordini usa «Invia offerta» o «Segna pagato».';
+                    } elseif ($status === 'pending') {
+                        $msg .= ' In attesa: dalla lista puoi inviare l’offerta o segnare pagato.';
+                    }
                 } elseif ($kind === 'renewal') {
                     $msg .= ' Importo ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.';
                 } else {
@@ -119,7 +124,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         unset($_SESSION['hq_billing_form_draft']);
     }
     $redirCid = (int) ($_POST['company_id'] ?? $cid ?? $companyId);
-    $redirTab = in_array($action, ['issue_quote', 'mark_paid', 'cancel_order'], true) ? 'requests' : 'orders';
+    $redirTab = (string) ($_POST['return_tab'] ?? '');
+    if (!in_array($redirTab, ['requests', 'orders', 'payments'], true)) {
+        $redirTab = in_array($action, ['issue_quote', 'mark_paid', 'cancel_order'], true) ? 'requests' : 'orders';
+    }
     accRedirect('platform/billing.php?company_id=' . $redirCid . '&tab=' . $redirTab);
 }
 
@@ -157,11 +165,21 @@ if ($formKind === 'initial') {
     $minBadges = $plan ? hqBillingMinBadges($plan, $formEmployees) : $minBadges;
 }
 $hasInitialPaid = false;
+$hasInitialOffer = false; // quoted | pending | paid
+$initialDraft = null;
 if ($orders) {
     foreach ($orders as $o) {
-        if ((string) ($o['kind'] ?? '') === 'initial' && (string) ($o['status'] ?? '') === 'paid') {
+        if ((string) ($o['kind'] ?? '') !== 'initial') {
+            continue;
+        }
+        $st = (string) ($o['status'] ?? '');
+        if ($st === 'paid') {
             $hasInitialPaid = true;
-            break;
+            $hasInitialOffer = true;
+        } elseif (in_array($st, ['quoted', 'pending'], true)) {
+            $hasInitialOffer = true;
+        } elseif ($st === 'draft' && $initialDraft === null) {
+            $initialDraft = $o;
         }
     }
 }
@@ -216,13 +234,30 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
     <?php if (!$companies): ?>
         <p class="note">Crea prima un tenant.</p>
     <?php elseif ($company && $plan): ?>
-        <?php if (!$hasInitialPaid): ?>
+        <?php if ($initialDraft && !$hasInitialOffer): ?>
+            <p class="banner is-warn hq-billing-alert" role="status">
+                <strong>Hai già una bozza di acquisto iniziale.</strong>
+                Non crearne un’altra: inviala come offerta (email al cliente) oppure segna pagato.
+                <form method="post" class="hq-billing-alert-actions">
+                    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                    <input type="hidden" name="order_id" value="<?php echo (int) $initialDraft['id']; ?>">
+                    <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
+                    <input type="hidden" name="return_tab" value="orders">
+                    <button class="btn btn-primary" type="submit" name="action" value="issue_quote">Invia offerta</button>
+                    <button class="btn" type="submit" name="action" value="mark_paid">Segna pagato</button>
+                </form>
+            </p>
+        <?php elseif (!$hasInitialOffer && !$hasInitialPaid): ?>
             <p class="banner is-warn hq-billing-alert" role="status">
                 <strong>Offerta iniziale mancante.</strong>
-                Registra un «Acquisto iniziale» (email al cliente da accettare).
+                Registra un «Acquisto iniziale» (poi Invia offerta → email al cliente).
                 <?php if (!$openBillingForm): ?>
                     <a class="btn" href="<?php echo e(accAppUrl($billingBase . '&new=1')); ?>">Crea ora</a>
                 <?php endif; ?>
+            </p>
+        <?php elseif ($hasInitialOffer && !$hasInitialPaid): ?>
+            <p class="banner hq-billing-alert" role="status">
+                Offerta iniziale in corso (non ancora pagata). Dalla lista Ordini puoi aggiornare o segnare pagato.
             </p>
         <?php endif; ?>
 
@@ -328,19 +363,43 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                     <table class="hq-table hq-billing-table">
                         <thead>
                         <tr>
-                            <th>Tipo</th><th>Dettaglio</th><th>Totale</th><th>Mensile</th><th>Stato</th><th>Origine</th><th>Quando</th>
+                            <th>Tipo</th><th>Dettaglio</th><th>Totale</th><th>Mensile</th><th>Stato</th><th>Origine</th><th>Quando</th><th></th>
                         </tr>
                         </thead>
                         <tbody>
-                        <?php foreach ($orders as $o): ?>
+                        <?php foreach ($orders as $o):
+                            $oStatus = (string) ($o['status'] ?? '');
+                            $oActionable = in_array($oStatus, ['draft', 'pending', 'quoted', 'requested'], true);
+                            ?>
                             <tr>
                                 <td><?php echo e(hqBillingOrderLabel((string) $o['kind'])); ?></td>
                                 <td class="hq-muted"><?php echo e($hqBillingQtyBits($o)); ?></td>
                                 <td><?php echo e(hqBillingFormatEur((int) $o['total_cents'])); ?></td>
                                 <td><?php echo e(hqBillingFormatEur((int) $o['monthly_cents'])); ?></td>
-                                <td><?php echo e(hqBillingStatusLabel((string) $o['status'])); ?></td>
+                                <td><?php echo e(hqBillingStatusLabel($oStatus)); ?></td>
                                 <td><?php echo e((string) ($o['source'] ?? 'platform') === 'company' ? 'Cliente' : 'Platform'); ?></td>
                                 <td><?php echo e(accFormatWhen((string) ($o['paid_at'] ?: $o['created_at']))); ?></td>
+                                <td class="btn-row">
+                                    <?php if ($oActionable): ?>
+                                        <form method="post" class="btn-row">
+                                            <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                            <input type="hidden" name="order_id" value="<?php echo (int) $o['id']; ?>">
+                                            <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
+                                            <input type="hidden" name="return_tab" value="orders">
+                                            <?php if (in_array($oStatus, ['draft', 'pending', 'requested'], true)): ?>
+                                                <button class="btn btn-primary" type="submit" name="action" value="issue_quote"
+                                                        title="Emette preventivo e invia email al cliente">Invia offerta</button>
+                                            <?php endif; ?>
+                                            <?php if (in_array($oStatus, ['draft', 'pending', 'quoted'], true)): ?>
+                                                <button class="btn" type="submit" name="action" value="mark_paid">Segna pagato</button>
+                                            <?php endif; ?>
+                                            <button class="btn" type="submit" name="action" value="cancel_order"
+                                                    onclick="return confirm('Annullare questo movimento?');">Annulla</button>
+                                        </form>
+                                    <?php else: ?>
+                                        <span class="hq-muted">—</span>
+                                    <?php endif; ?>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
@@ -395,6 +454,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                 <label>Nota preventivo<?php echo hqFieldHelp('Nota commerciale sul preventivo ufficiale.'); ?>
                     <input name="note" maxlength="255" value="<?php echo e((string) ($req['note'] ?? '')); ?>">
                 </label>
+                <input type="hidden" name="return_tab" value="requests">
                 <div class="btn-row">
                     <button class="btn btn-primary" type="submit" name="action" value="issue_quote">
                         <?php echo $isQuoted ? 'Aggiorna preventivo' : 'Conferma preventivo'; ?>
@@ -460,11 +520,11 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Stato<?php echo hqFieldHelp('paid = saldato; pending = in attesa; draft = bozza.'); ?>
+                    <label>Stato<?php echo hqFieldHelp('Pagato = applica subito stock. In attesa = ordine non saldato. Bozza = solo interna (poi Invia offerta).'); ?>
                         <select name="status">
-                            <option value="paid" <?php echo $formStatus === 'paid' ? 'selected' : ''; ?>>paid</option>
-                            <option value="pending" <?php echo $formStatus === 'pending' ? 'selected' : ''; ?>>pending</option>
-                            <option value="draft" <?php echo $formStatus === 'draft' ? 'selected' : ''; ?>>draft</option>
+                            <option value="paid" <?php echo $formStatus === 'paid' ? 'selected' : ''; ?>>Pagato (applica subito)</option>
+                            <option value="pending" <?php echo $formStatus === 'pending' ? 'selected' : ''; ?>>In attesa</option>
+                            <option value="draft" <?php echo $formStatus === 'draft' ? 'selected' : ''; ?>>Bozza</option>
                         </select>
                     </label>
                     <label class="billing-field-employees">Dipendenti<?php echo hqFieldHelp('Dichiarati (base minimo badge). Non confondere con utenti fatturati.'); ?>

@@ -2501,6 +2501,13 @@ body.hq-glass-open { overflow: hidden; }
     min-width: 12rem;
     max-width: 100%;
 }
+.hq-billing-alert-actions {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: 10px;
+    vertical-align: middle;
+}
 .hq-billing-alert {
     margin: 0 0 10px;
     padding: 8px 12px;
