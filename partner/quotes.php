@@ -82,29 +82,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             $q = $result['quote'] ?? [];
             $n = $result['notify'] ?? [];
             $msg = $status === 'quoted' ? 'Offerta inviata al cliente.' : 'Bozza salvata.';
-            if ((string) ($q['hw_payment_mode'] ?? '') === 'lease'
-                && (int) ($q['hw_lease_months'] ?? 0) > 0
-            ) {
-                $msg .= ' Noleggio '
-                    . (int) $q['hw_lease_months'] . '× '
-                    . hqBillingFormatEur((int) ($q['hw_lease_monthly_cents'] ?? 0));
-                if (!empty($q['channel_total_cents'])) {
-                    $msg .= ' · canale Core-One (HW 100%) '
-                        . hqBillingFormatEur((int) $q['channel_total_cents']);
-                }
-                $msg .= '.';
-            } elseif (isset($q['customer_total_cents']) || isset($q['total_cents'])) {
-                $msg .= ' Totale cliente '
-                    . hqBillingFormatEur((int) ($q['customer_total_cents'] ?? $q['total_cents'] ?? 0));
-                if (!empty($q['channel_total_cents'])) {
-                    $msg .= ' · canale Core-One '
-                        . hqBillingFormatEur((int) $q['channel_total_cents']);
-                }
-                $msg .= '.';
+            $msg .= ' ' . hqBillingQuoteListEstimateLabel(array_merge($q, [
+                'list_total_cents' => (int) ($q['customer_total_cents'] ?? $q['list_total_cents'] ?? $q['total_cents'] ?? 0),
+                'list_monthly_cents' => (int) ($q['customer_monthly_cents'] ?? $q['list_monthly_cents'] ?? $q['monthly_cents'] ?? 0),
+            ]));
+            if (!empty($q['channel_total_cents']) || !empty($q['channel_monthly_cents'])) {
+                $msg .= ' · canale '
+                    . hqBillingQuoteListEstimateLabel([
+                        'kind' => (string) ($q['kind'] ?? 'addon'),
+                        'list_total_cents' => (int) ($q['channel_total_cents'] ?? 0),
+                        'list_monthly_cents' => (int) ($q['channel_monthly_cents'] ?? 0),
+                    ]);
             }
-            $msg .= hqBillingNotifyFlashSuffix($n);
+            $msg .= '.' . hqBillingNotifyFlashSuffix($n);
             accFlash($msg);
             accRedirect('partner/quotes.php?company_id=' . (int) ($cid ?: $companyId));
+        }
+        if ($action === 'issue_offer') {
+            $oid = (int) ($_POST['order_id'] ?? 0);
+            $order = hqBillingOrderById($pdo, $oid);
+            if (!$order || !hqPartnerOwnsCompany($pdo, $partnerId, (int) $order['company_id'])) {
+                throw new InvalidArgumentException('Ordine non trovato nel tuo canale.');
+            }
+            $fromSt = (string) ($order['status'] ?? '');
+            if (!in_array($fromSt, ['draft', 'pending', 'quoted', 'requested'], true)) {
+                throw new InvalidArgumentException('Questa richiesta non è più inviabile come offerta.');
+            }
+            $result = hqBillingPartnerUpdateOffer($pdo, $partnerId, $oid, [
+                'plan_id' => (int) ($order['plan_id'] ?? 0),
+                'employees_declared' => (int) ($order['employees_declared'] ?? 0),
+                'users_qty' => (int) ($order['users_qty'] ?? 0),
+                'antennas_qty' => (int) ($order['antennas_qty'] ?? 0),
+                'badges_qty' => (int) ($order['badges_qty'] ?? 0),
+                'hw_payment_mode' => (string) ($order['hw_payment_mode'] ?? 'upfront'),
+                'hw_lease_months' => (int) ($order['hw_lease_months'] ?? 0),
+                'kind' => (string) ($order['kind'] ?? 'addon'),
+                'note' => (string) ($order['note'] ?? ''),
+            ], 'quoted');
+            if (empty($result['ok'])) {
+                throw new InvalidArgumentException((string) ($result['error'] ?? 'Offerta non inviata.'));
+            }
+            $q = $result['quote'] ?? [];
+            $msg = 'Offerta inviata al cliente. '
+                . hqBillingQuoteListEstimateLabel(array_merge($q, [
+                    'list_total_cents' => (int) ($q['customer_total_cents'] ?? $q['list_total_cents'] ?? 0),
+                    'list_monthly_cents' => (int) ($q['customer_monthly_cents'] ?? $q['list_monthly_cents'] ?? 0),
+                ]))
+                . '.' . hqBillingNotifyFlashSuffix($result['notify'] ?? []);
+            accFlash($msg);
+            accRedirect('partner/quotes.php?company_id=' . (int) $order['company_id']);
         }
         if ($action === 'mark_paid' || $action === 'delete_order') {
             $oid = (int) ($_POST['order_id'] ?? 0);
@@ -222,21 +248,15 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                     <tbody>
                     <?php foreach ($orders as $o):
                         $st = (string) ($o['status'] ?? '');
-                        $hwMode = (string) ($o['hw_payment_mode'] ?? 'upfront');
-                        $hwLeaseMonths = (int) ($o['hw_lease_months'] ?? 0);
-                        $hwLeaseMonthly = (int) ($o['hw_lease_monthly_cents'] ?? 0);
-                        $cust = (int) ($o['customer_total_cents'] ?? 0);
-                        if ($cust <= 0 && $hwMode !== 'lease') {
-                            $cust = (int) ($o['total_cents'] ?? 0);
-                        }
-                        $chan = (int) ($o['channel_total_cents'] ?? 0);
-                        if ($chan <= 0) {
-                            $chan = (int) ($o['list_total_cents'] ?? $cust);
-                        }
-                        $custLabel = $hwMode === 'lease' && $hwLeaseMonths > 0
-                            ? ('Noleggio ' . $hwLeaseMonths . '× ' . hqBillingFormatEur($hwLeaseMonthly))
-                            : hqBillingFormatEur($cust);
+                        $amounts = hqBillingResolveOrderAmounts($pdo, $o);
+                        $custLabel = hqBillingOrderCustomerFacingTotalLabel($pdo, $o);
+                        $chanLabel = hqBillingQuoteListEstimateLabel([
+                            'kind' => (string) ($o['kind'] ?? 'addon'),
+                            'list_total_cents' => (int) ($amounts['channel_total_cents'] ?? 0),
+                            'list_monthly_cents' => (int) ($amounts['channel_monthly_cents'] ?? 0),
+                        ]);
                         $editable = in_array($st, ['draft', 'pending', 'quoted', 'requested'], true);
+                        $canIssue = in_array($st, ['draft', 'pending', 'requested'], true);
                         ?>
                         <tr>
                             <td><?php echo e(hqBillingOrderLabel((string) $o['kind'])); ?></td>
@@ -256,7 +276,7 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                                 ?>
                             </td>
                             <td><?php echo e($custLabel); ?></td>
-                            <td><?php echo e(hqBillingFormatEur($chan)); ?></td>
+                            <td><?php echo e($chanLabel); ?></td>
                             <td><?php echo e(hqBillingStatusLabel($st)); ?></td>
                             <td class="btn-row">
                                 <?php if ($editable): ?>
@@ -265,6 +285,10 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                                         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                         <input type="hidden" name="order_id" value="<?php echo (int) $o['id']; ?>">
                                         <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
+                                        <?php if ($canIssue): ?>
+                                            <button class="btn btn-primary" type="submit" name="action" value="issue_offer"
+                                                    title="Emette il preventivo e notifica il cliente">Invia offerta</button>
+                                        <?php endif; ?>
                                         <?php if (in_array($st, ['draft', 'quoted', 'pending'], true)): ?>
                                             <button class="btn" type="submit" name="action" value="mark_paid">Segna pagato</button>
                                         <?php endif; ?>
@@ -353,12 +377,13 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                 </label>
                 <div class="hq-billing-totals-strip" id="po-totals">
                     <span>Listino HW <strong id="po-sum-list">0,00 EUR</strong></span>
-                    <span>Cliente <strong id="po-sum-cust">0,00 EUR</strong></span>
-                    <span class="is-total">Canale HW 100% <strong id="po-sum-chan">0,00 EUR</strong></span>
+                    <span>Cliente one-shot <strong id="po-sum-cust">0,00 EUR</strong></span>
+                    <span>Canale HW 100% <strong id="po-sum-chan">0,00 EUR</strong></span>
+                    <span class="is-total">Canone cliente <strong id="po-sum-cust-m">0,00 EUR / mese</strong></span>
                 </div>
                 <p class="hint" id="po-summary"></p>
                 <div class="btn-row">
-                    <button class="btn btn-primary" type="submit">Salva</button>
+                    <button class="btn btn-primary" type="submit">Invia / salva offerta</button>
                     <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
                 </div>
             </form>
@@ -395,17 +420,19 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
         setVisible('.po-field-hw-pay', kind !== 'renewal');
         setVisible('.po-field-hw-lease', kind !== 'renewal' && hwMode === 'lease');
         var listTotal = 0, listMonthly = 0, msg = '';
+        var custMEl = document.getElementById('po-sum-cust-m');
         if (kind === 'renewal') {
             listTotal = users * listU;
             listMonthly = listTotal;
             msg = 'Rinnovo: canone SaaS (margine Core-One sul ricorrente).';
             var cust = Math.round(listTotal * (1 + markup / 100));
             var chan = Math.round(listTotal * (commission / 100));
-            document.getElementById('po-sum-list').textContent = euros(listTotal);
-            document.getElementById('po-sum-cust').textContent = euros(cust);
-            document.getElementById('po-sum-chan').textContent = euros(chan);
+            document.getElementById('po-sum-list').textContent = euros(0);
+            document.getElementById('po-sum-cust').textContent = euros(0);
+            document.getElementById('po-sum-chan').textContent = euros(0);
+            if (custMEl) custMEl.textContent = euros(cust) + ' / mese';
             document.getElementById('po-summary').textContent = msg
-                + ' Cliente ' + euros(cust) + ' · canale ' + euros(chan) + '.';
+                + ' Cliente ' + euros(cust) + ' / mese · canale ' + euros(chan) + ' / mese.';
             return;
         }
         if (kind === 'initial') {
@@ -434,6 +461,7 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
             ? (hwMonths + '× ' + euros(leaseM))
             : euros(custShow);
         document.getElementById('po-sum-chan').textContent = euros(chan);
+        if (custMEl) custMEl.textContent = euros(custM) + ' / mese';
         document.getElementById('po-summary').textContent = msg
             + ' Canone cliente ' + euros(custM) + ' · canone canale ' + euros(chanM) + '.';
     }
