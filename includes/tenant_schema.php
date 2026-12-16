@@ -265,32 +265,43 @@ function migrateHostIqTenantSchema(PDO $pdo): void
         // ignore
     }
 
-    // Ensure at least one company from settings.company_name
+    // Bootstrap legacy mono-tenant: crea un’azienda solo se non c’è già platform SaaS.
+    // Altrimenti un wipe lascia companies=0 e settings.company_name ricreerebbe il tenant fantasma.
     $count = (int) $pdo->query('SELECT COUNT(*) FROM companies')->fetchColumn();
     if ($count === 0) {
-        $name = 'Azienda';
+        $hasPlatform = 0;
         try {
-            $st = $pdo->prepare('SELECT svalue FROM settings WHERE skey = ?');
-            $st->execute(['company_name']);
-            $v = $st->fetchColumn();
-            if (is_string($v) && trim($v) !== '') {
-                $name = trim($v);
-            }
+            $hasPlatform = (int) $pdo->query(
+                "SELECT COUNT(*) FROM users WHERE role IN ('platform','admin')"
+            )->fetchColumn();
         } catch (Throwable $e) {
-            // ignore
+            $hasPlatform = 0;
         }
-        $slug = preg_replace('/[^a-z0-9]+/', '-', strtolower($name)) ?: 'azienda';
-        $slug = trim($slug, '-') ?: 'azienda';
-        $pdo->prepare(
-            "INSERT INTO companies (slug, name, plan, status, billing_status) VALUES (?,?, 'trial', 'active', 'trialing')"
-        )->execute([$slug, $name]);
-        $cid = (int) $pdo->lastInsertId();
-        try {
-            $pdo->exec('UPDATE users SET company_id = ' . $cid . ' WHERE company_id IS NULL AND role <> \'platform\'');
-            $pdo->exec('UPDATE branches SET company_id = ' . $cid . ' WHERE company_id IS NULL');
-            $pdo->exec('UPDATE people SET company_id = ' . $cid . ' WHERE company_id IS NULL');
-        } catch (Throwable $e) {
-            // ignore
+        if ($hasPlatform === 0) {
+            $name = 'Azienda';
+            try {
+                $st = $pdo->prepare('SELECT svalue FROM settings WHERE skey = ?');
+                $st->execute(['company_name']);
+                $v = $st->fetchColumn();
+                if (is_string($v) && trim($v) !== '') {
+                    $name = trim($v);
+                }
+            } catch (Throwable $e) {
+                // ignore
+            }
+            $slug = preg_replace('/[^a-z0-9]+/', '-', strtolower($name)) ?: 'azienda';
+            $slug = trim($slug, '-') ?: 'azienda';
+            $pdo->prepare(
+                "INSERT INTO companies (slug, name, plan, status, billing_status) VALUES (?,?, 'trial', 'active', 'trialing')"
+            )->execute([$slug, $name]);
+            $cid = (int) $pdo->lastInsertId();
+            try {
+                $pdo->exec('UPDATE users SET company_id = ' . $cid . ' WHERE company_id IS NULL AND role <> \'platform\'');
+                $pdo->exec('UPDATE branches SET company_id = ' . $cid . ' WHERE company_id IS NULL');
+                $pdo->exec('UPDATE people SET company_id = ' . $cid . ' WHERE company_id IS NULL');
+            } catch (Throwable $e) {
+                // ignore
+            }
         }
     }
 }

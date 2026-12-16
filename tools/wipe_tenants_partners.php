@@ -207,6 +207,25 @@ if (wipeTableExists($tables, 'login_attempts')) {
     $sqls[] = 'DELETE FROM login_attempts';
 }
 
+// Log email (anche con company_id NULL: i preventivi legacy non sempre scrivevano lo scope)
+if (wipeTableExists($tables, 'email_logs')) {
+    $sqls[] = 'DELETE FROM email_logs';
+}
+
+// Audit operativo (resta solo eventuale riga di wipe)
+if (wipeTableExists($tables, 'audit_log')) {
+    $sqls[] = 'DELETE FROM audit_log';
+}
+
+// Identità globale legacy (non deve ricreare un tenant fantasma / sporcare Pagamenti)
+$sqls[] = "DELETE FROM settings WHERE skey IN (
+    'company_name','company_logo',
+    'brand_primary_hex','brand_primary_pantone',
+    'brand_secondary_hex','brand_secondary_pantone'
+)";
+$sqls[] = "INSERT INTO settings (skey, svalue) VALUES ('company_name', 'Core-One')
+           ON DUPLICATE KEY UPDATE svalue = VALUES(svalue)";
+
 $sqls[] = 'SET FOREIGN_KEY_CHECKS=1';
 
 wipeExec($pdo, $sqls, $dryRun);
