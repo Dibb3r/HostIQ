@@ -47,12 +47,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             $flash = 'Richiesta inviata. Stima listino '
                 . hqBillingFormatEur((int) ($q['list_total_cents'] ?? $q['total_cents'] ?? 0)) . '.';
             if ($channel === 'partner') {
-                $flash .= ' Notifica al partner di canale (e a Core-One): l’offerta ufficiale la emette il partner.';
+                $flash .= ' Notifica al partner commerciale: l’offerta ufficiale la emette lui.';
             } else {
-                $flash .= ' Notifica a Core-One (vendita diretta).';
+                $flash .= ' Notifica inviata al fornitore.';
             }
             if (isset($notify['ok']) && empty($notify['ok'])) {
-                $flash .= ' Attenzione: mail non inviata — controlla Posta Core-One'
+                $flash .= ' Attenzione: mail non inviata — verifica la posta del fornitore'
                     . ($channel === 'partner' ? ' / email partner.' : '.');
             }
             accFlash($flash);
@@ -93,7 +93,7 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
                     (<?php echo e((string) ($channelPartner['firm_name'] ?? 'partner')); ?>):
                     è lui che emette l’offerta ai suoi prezzi. Dopo conferma e pagamento, le quantità si sommano allo stock.
                 <?php else: ?>
-                    Indica quanto aggiungere: dopo conferma e fattura Core-One, le quantità si sommano allo stock.
+                    Indica quanto aggiungere: dopo conferma e fattura del fornitore, le quantità si sommano allo stock.
                 <?php endif; ?>
             </p>
         </div>
@@ -104,7 +104,7 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
     </header>
 
     <?php if (!$plan): ?>
-        <p class="banner is-err">Nessun piano listino associato: contatta Core-One.</p>
+        <p class="banner is-err">Nessun piano listino associato: contatta il fornitore.</p>
     <?php else: ?>
         <form class="stack hq-quote-form" method="post" id="hq-quote-form"
               data-have-users="<?php echo $haveUsers; ?>"
@@ -190,11 +190,11 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
                 </div>
             </div>
             <p class="hint">
-                I prezzi sono indicativi di listino. Lo stock si aggiorna solo quando Core-One conferma e fattura.
+                I prezzi sono indicativi di listino. Lo stock si aggiorna solo quando il fornitore conferma e fattura.
                 Gli utenti aggiuntivi non hanno costo one-shot: aumentano il canone mensile.
             </p>
 
-            <label>Nota per Core-One<?php echo hqFieldHelp('Sede, quantità, urgenza o altri dettagli per il commerciale.'); ?>
+            <label>Note per il fornitore<?php echo hqFieldHelp('Sede, quantità, urgenza o altri dettagli per il commerciale.'); ?>
                 <input name="note" maxlength="255" placeholder="Es. 2 antenne sede Milano + 50 badge visitatori">
             </label>
             <button class="btn btn-primary" type="submit" id="hq-quote-submit" disabled>Invia richiesta preventivo</button>
@@ -203,7 +203,7 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
 </section>
 
 <section class="hq-panel">
-    <header class="hq-panel-head"><div><h2>Richieste aperte</h2><p>In attesa di preventivo o conferma da Core-One.</p></div></header>
+    <header class="hq-panel-head"><div><h2>Richieste aperte</h2><p>In attesa di preventivo o conferma dal fornitore.</p></div></header>
     <?php if (!$open): ?>
         <p class="note">Nessuna richiesta aperta.</p>
     <?php else: ?>
