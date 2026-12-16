@@ -12,6 +12,7 @@
 **App sorella (non mescolare commit):** `C:\xampp\htdocs\Accoglienza` — le patch si valutano caso per caso
 
 **Manuali:** `docs/MANUALE_PLATFORM.md` · `docs/MANUALE_COMPANY_ADMIN.md` · `docs/MANUALE_PARTNER.md`  
+**HW RFID / acquisti:** `docs/HARDWARE_RFID.md`  
 **On-prem:** `docs/ONPREM.md` · **Sicurezza / pentest:** `docs/SECURITY.md`
 
 ---
@@ -356,7 +357,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | Sedi / cantiere | `includes/rooms.php`, `includes/rooms_schema.php`, `admin/branches.php` |
 | Billing | `includes/billing.php`, `platform/billing.php`, `admin/quotes.php` |
 | Privacy/legal | `includes/privacy.php`, `legal/` |
-| Docs | `docs/MANUALE_*.md`, `docs/ONPREM.md`, `docs/SECURITY.md` |
+| Docs | `docs/MANUALE_*.md`, `docs/HARDWARE_RFID.md`, `docs/ONPREM.md`, `docs/SECURITY.md` |
 | Kiosk | `kiosk/*`, `api/emergency.php`, `css/app.css` (`.is-site-cantiere`) |
 
 ---
@@ -395,6 +396,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 16/12/2026 | Docs HARDWARE_RFID.md (link acquisto antenne/badge + testo offerta) |
 | 16/12/2026 | v0.6.9 Edge token per-sede + agent; stats hub Platform/Partner in prod |
 | 16/12/2026 | Listino v0.6.8: Start/Base/Plus/Scale (ant. €549, badge €1,20, SaaS 0,29–0,49); upsert catalogo; deploy prod |
 | 16/12/2026 | Dashboard statistiche Platform + Partner (hub KPI/Chart.js, stats.php); locale — deploy da OK |
