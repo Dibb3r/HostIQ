@@ -377,6 +377,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 16/12/2026 | Partner: Elimina/Anonimizza; chiarito Collega (diretto→canale) |
 | 16/12/2026 | Partner: anagrafica self-service, collega/scollega clienti, vista canoni/ordini; UX Nuovo/Preventivi |
 | 16/12/2026 | Sessione partner (console UX); a fine sessione → privilegi utenti |
 | 15/12/2026 | **Chiusura sera:** MASTER → v0.6.4; stop; **domani = partner** |

@@ -55,6 +55,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             accFlash('Cliente scollegato (ora vendita diretta Core-One).');
             accRedirect('platform/partners.php?edit=' . $pid . '#clienti');
         }
+        if ($action === 'anonymize') {
+            $pid = (int) ($_POST['partner_id'] ?? 0);
+            $result = hqPartnerAnonymize($pdo, $pid);
+            if (empty($result['ok'])) {
+                throw new InvalidArgumentException((string) ($result['error'] ?? 'Anonimizzazione non riuscita.'));
+            }
+            if (function_exists('accAudit')) {
+                accAudit($pdo, 'partner.anonymize', 'partner', $pid, [
+                    'users_disabled' => (int) ($result['users_disabled'] ?? 0),
+                ]);
+            }
+            accFlash('Partner anonimizzato e disattivato. I clienti restano collegati allo storico canale.');
+            accRedirect('platform/partners.php?edit=' . $pid);
+        }
+        if ($action === 'delete') {
+            $pid = (int) ($_POST['partner_id'] ?? 0);
+            $force = !empty($_POST['force_unassign']);
+            $result = hqPartnerDelete($pdo, $pid, $force);
+            if (empty($result['ok'])) {
+                throw new InvalidArgumentException((string) ($result['error'] ?? 'Eliminazione non riuscita.'));
+            }
+            if (function_exists('accAudit')) {
+                accAudit($pdo, 'partner.delete', 'partner', $pid, [
+                    'unassigned' => (int) ($result['unassigned'] ?? 0),
+                ]);
+            }
+            $msg = 'Partner eliminato.';
+            if ((int) ($result['unassigned'] ?? 0) > 0) {
+                $msg .= ' ' . (int) $result['unassigned'] . ' cliente/i tornati a vendita diretta.';
+            }
+            accFlash($msg);
+            accRedirect('platform/partners.php');
+        }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
     }
@@ -148,6 +181,21 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
                         <td><?php echo e((string) $p['status']); ?></td>
                         <td class="btn-row">
                             <a class="btn" href="<?php echo e(accAppUrl('platform/partners.php?edit=' . (int) $p['id'])); ?>">Modifica</a>
+                            <?php if (($p['status'] ?? '') !== 'inactive' || !str_starts_with((string) ($p['firm_name'] ?? ''), 'Anonimizzato')): ?>
+                                <form method="post" style="display:inline;margin:0" onsubmit="return confirm('Anonimizzare il partner «<?php echo e((string) $p['firm_name']); ?>»? Rimuove P.IVA/email/IBAN, disattiva il login; i clienti restano collegati.');">
+                                    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                    <input type="hidden" name="action" value="anonymize">
+                                    <input type="hidden" name="partner_id" value="<?php echo (int) $p['id']; ?>">
+                                    <button class="btn" type="submit">Anonimizza</button>
+                                </form>
+                            <?php endif; ?>
+                            <form method="post" style="display:inline;margin:0" onsubmit="return confirm('Eliminare definitivamente il partner «<?php echo e((string) $p['firm_name']); ?>»? Se ha clienti, verranno scollegati (vendita diretta).');">
+                                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                <input type="hidden" name="action" value="delete">
+                                <input type="hidden" name="partner_id" value="<?php echo (int) $p['id']; ?>">
+                                <input type="hidden" name="force_unassign" value="1">
+                                <button class="btn btn-danger" type="submit">Elimina</button>
+                            </form>
                         </td>
                     </tr>
                 <?php endforeach; ?>
@@ -311,7 +359,7 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="action" value="assign_company">
         <input type="hidden" name="partner_id" value="<?php echo (int) $edit['id']; ?>">
-        <label>Collega cliente (vendita diretta)<?php echo hqFieldHelp('Solo tenant senza partner. Per spostare da un altro partner, scollega prima da lì o cambia Partner in Aziende.'); ?>
+        <label>Collega cliente (vendita diretta)<?php echo hqFieldHelp('Elenco dei tenant Core-One diretti (senza partner). Collegandoli passano al canale di questo partner: lui li vede in console e li gestisce.'); ?>
             <select name="company_id" required <?php echo $unassignedCompanies ? '' : 'disabled'; ?>>
                 <option value="">— Seleziona —</option>
                 <?php foreach ($unassignedCompanies as $c): ?>
@@ -325,9 +373,30 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
             <button class="btn btn-primary" type="submit" <?php echo $unassignedCompanies ? '' : 'disabled'; ?>>Collega al partner</button>
         </div>
         <?php if (!$unassignedCompanies): ?>
-            <p class="hint">Nessun tenant in vendita diretta da collegare.</p>
+            <p class="hint">Nessun tenant in vendita diretta da collegare. Se il cliente è già di un altro partner, scollegalo da lì (o cambia Partner in Aziende) e poi ripeti.</p>
+        <?php else: ?>
+            <p class="hint">Sì: un cliente tuo diretto (Partner = «Vendita diretta Core-One») può essere passato a questo partner. Dopo il collegamento sparisce dalla vendita diretta e compare nella console del partner.</p>
         <?php endif; ?>
     </form>
+
+    <div class="btn-row" style="margin-top:1.5rem;flex-wrap:wrap;gap:8px">
+        <?php if (!str_starts_with((string) ($edit['firm_name'] ?? ''), 'Anonimizzato')): ?>
+            <form method="post" onsubmit="return confirm('Anonimizzare questo partner?');">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="action" value="anonymize">
+                <input type="hidden" name="partner_id" value="<?php echo (int) $edit['id']; ?>">
+                <button class="btn" type="submit">Anonimizza partner</button>
+            </form>
+        <?php endif; ?>
+        <form method="post" onsubmit="return confirm('Eliminare definitivamente questo partner? I clienti collegati torneranno a vendita diretta.');">
+            <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+            <input type="hidden" name="action" value="delete">
+            <input type="hidden" name="partner_id" value="<?php echo (int) $edit['id']; ?>">
+            <input type="hidden" name="force_unassign" value="1">
+            <button class="btn btn-danger" type="submit">Elimina partner</button>
+        </form>
+    </div>
+    <p class="hint">Anonimizza = privacy (niente P.IVA/contatti, login spento, record storico). Elimina = cancella il partner; i tenant restano e tornano diretti Core-One.</p>
 </section>
 <?php endif; ?>
 <?php accLayoutEnd(); ?>

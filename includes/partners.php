@@ -429,6 +429,89 @@ function hqCompaniesWithoutPartner(PDO $pdo): array
 }
 
 /**
+ * Soft-anonymize partner: rimuove PII, status inactive, login partner disabilitati.
+ * I tenant restano collegati (storico canale) ma il nome partner diventa «Anonimizzato #id».
+ *
+ * @return array{ok:bool,error?:string,id?:int,users_disabled?:int}
+ */
+function hqPartnerAnonymize(PDO $pdo, int $partnerId): array
+{
+    hqPartnersEnsureSchema($pdo);
+    if ($partnerId <= 0 || !hqPartnerById($pdo, $partnerId)) {
+        return ['ok' => false, 'error' => 'Partner non trovato.'];
+    }
+    $label = 'Anonimizzato #' . $partnerId;
+    $code = 'anon-' . $partnerId . '-' . substr(bin2hex(random_bytes(3)), 0, 6);
+    try {
+        $pdo->prepare(
+            "UPDATE partners SET
+                firm_name = ?, legal_name = ?, brand_label = '',
+                vat_number = '', tax_code = '',
+                legal_address = '', legal_city = '', legal_postal = '',
+                pec_email = '', invoice_email = '', privacy_email = '',
+                phone = '', iban = '', bank_name = '',
+                referral_code = ?, notes = '',
+                status = 'inactive'
+             WHERE id = ?"
+        )->execute([$label, $label, $code, $partnerId]);
+    } catch (Throwable $e) {
+        return ['ok' => false, 'error' => 'Anonimizzazione non riuscita (codice?).'];
+    }
+    $disabled = 0;
+    try {
+        $st = $pdo->prepare(
+            "UPDATE users SET status = 'inactive', email = NULL, full_name = ?
+             WHERE partner_id = ? AND role = 'partner'"
+        );
+        $st->execute([$label, $partnerId]);
+        $disabled = $st->rowCount();
+    } catch (Throwable $e) {
+        // ignore soft
+    }
+    return ['ok' => true, 'id' => $partnerId, 'users_disabled' => $disabled];
+}
+
+/**
+ * Elimina partner. Se ha clienti collegati e $forceUnassign=false → errore.
+ * Con $forceUnassign=true scollega i tenant (diventano vendita diretta) poi cancella.
+ *
+ * @return array{ok:bool,error?:string,unassigned?:int}
+ */
+function hqPartnerDelete(PDO $pdo, int $partnerId, bool $forceUnassign = false): array
+{
+    hqPartnersEnsureSchema($pdo);
+    if ($partnerId <= 0 || !hqPartnerById($pdo, $partnerId)) {
+        return ['ok' => false, 'error' => 'Partner non trovato.'];
+    }
+    $companies = hqPartnerCompanies($pdo, $partnerId);
+    $unassigned = 0;
+    if ($companies) {
+        if (!$forceUnassign) {
+            return [
+                'ok' => false,
+                'error' => 'Il partner ha ancora ' . count($companies)
+                    . ' cliente/i collegati. Scollegali prima, oppure conferma eliminazione con scollegamento automatico.',
+            ];
+        }
+        foreach ($companies as $c) {
+            hqPartnerSetCompany($pdo, (int) $c['id'], 0);
+            $unassigned++;
+        }
+    }
+    try {
+        $pdo->prepare("DELETE FROM users WHERE partner_id = ? AND role = 'partner'")->execute([$partnerId]);
+    } catch (Throwable $e) {
+        return ['ok' => false, 'error' => 'Impossibile eliminare gli utenti login del partner.'];
+    }
+    try {
+        $pdo->prepare('DELETE FROM partners WHERE id = ?')->execute([$partnerId]);
+    } catch (Throwable $e) {
+        return ['ok' => false, 'error' => 'Eliminazione partner non riuscita.'];
+    }
+    return ['ok' => true, 'unassigned' => $unassigned];
+}
+
+/**
  * Pagamenti dei clienti del partner (canoni / HW fatturati sul tenant).
  *
  * @return list<array<string,mixed>>
