@@ -82,7 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             if ($cid <= 0 || !hqCompanyById($pdo, $cid)) {
                 throw new InvalidArgumentException('Azienda non valida.');
             }
-            if ($action === 'order') {
+            if ($action === 'order' || $action === 'update_order') {
                 $kind = (string) ($_POST['kind'] ?? 'initial');
                 $status = (string) ($_POST['status'] ?? 'paid');
                 $period = trim((string) ($_POST['period_label'] ?? ''));
@@ -95,41 +95,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'badges_qty' => (int) ($_POST['badges_qty'] ?? 0),
                     'source' => 'platform',
                 ];
-                $result = hqBillingPlaceOrder($pdo, $cid, $kind, $in, $status, $period, $note);
-                if (empty($result['ok'])) {
-                    throw new InvalidArgumentException((string) ($result['error'] ?? 'Ordine non riuscito.'));
-                }
-                $q = $result['quote'] ?? [];
-                $msg = hqBillingOrderLabel($kind) . ' registrato.';
-                if ($kind === 'initial') {
-                    $msg .= ' Totale iniziale ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0))
-                        . ' · canone mensile ' . hqBillingFormatEur((int) ($q['monthly_cents'] ?? 0)) . '.';
-                    if ($status === 'draft') {
-                        $msg .= ' È una bozza: dalla lista Ordini usa «Invia offerta» o «Segna pagato».';
-                    } elseif ($status === 'pending') {
-                        $msg .= ' In attesa: dalla lista puoi inviare l’offerta o segnare pagato.';
+                if ($action === 'update_order') {
+                    $oid = (int) ($_POST['order_id'] ?? 0);
+                    $result = hqBillingUpdateOrder($pdo, $oid, $kind, $in, $status, $period, $note);
+                    if (empty($result['ok'])) {
+                        throw new InvalidArgumentException((string) ($result['error'] ?? 'Modifica non riuscita.'));
                     }
-                } elseif ($kind === 'renewal') {
-                    $msg .= ' Importo ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.';
+                    $q = $result['quote'] ?? [];
+                    $n = $result['notify'] ?? [];
+                    $msg = hqBillingOrderLabel($kind) . ' aggiornato.';
+                    if ($kind === 'initial') {
+                        $msg .= ' Totale ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0))
+                            . ' · canone ' . hqBillingFormatEur((int) ($q['monthly_cents'] ?? 0)) . '.';
+                    }
+                    $msg .= hqBillingNotifyFlashSuffix($n);
+                    accFlash($msg);
                 } else {
-                    $msg .= ' Totale add-on ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0));
-                    if (!empty($q['monthly_delta_cents'])) {
-                        $msg .= ' · canone +' . hqBillingFormatEur((int) $q['monthly_delta_cents']) . '/mese';
+                    $result = hqBillingPlaceOrder($pdo, $cid, $kind, $in, $status, $period, $note);
+                    if (empty($result['ok'])) {
+                        throw new InvalidArgumentException((string) ($result['error'] ?? 'Ordine non riuscito.'));
                     }
-                    $msg .= '.';
+                    $q = $result['quote'] ?? [];
+                    $msg = hqBillingOrderLabel($kind) . ' registrato.';
+                    if ($kind === 'initial') {
+                        $msg .= ' Totale iniziale ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0))
+                            . ' · canone mensile ' . hqBillingFormatEur((int) ($q['monthly_cents'] ?? 0)) . '.';
+                        if ($status === 'draft') {
+                            $msg .= ' È una bozza: dalla lista Ordini usa «Modifica», «Invia offerta» o «Segna pagato».';
+                        } elseif ($status === 'pending') {
+                            $msg .= ' In attesa: dalla lista puoi modificare, inviare l’offerta o segnare pagato.';
+                        }
+                    } elseif ($kind === 'renewal') {
+                        $msg .= ' Importo ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.';
+                    } else {
+                        $msg .= ' Totale add-on ' . hqBillingFormatEur((int) ($q['total_cents'] ?? 0));
+                        if (!empty($q['monthly_delta_cents'])) {
+                            $msg .= ' · canone +' . hqBillingFormatEur((int) $q['monthly_delta_cents']) . '/mese';
+                        }
+                        $msg .= '.';
+                    }
+                    accFlash($msg);
                 }
-                accFlash($msg);
             }
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
-        if ($action === 'order') {
+        if ($action === 'order' || $action === 'update_order') {
             $_SESSION['hq_billing_form_draft'] = $_POST;
             $keepCid = (int) ($_POST['company_id'] ?? $cid ?? 0);
-            accRedirect('platform/billing.php?company_id=' . $keepCid . '&new=1&tab=orders');
+            $keepOid = (int) ($_POST['order_id'] ?? 0);
+            $editQ = ($action === 'update_order' && $keepOid > 0) ? ('&edit=' . $keepOid) : '&new=1';
+            accRedirect('platform/billing.php?company_id=' . $keepCid . $editQ . '&tab=orders');
         }
     }
-    if ($action === 'order') {
+    if ($action === 'order' || $action === 'update_order') {
         unset($_SESSION['hq_billing_form_draft']);
     }
     $redirCid = (int) ($_POST['company_id'] ?? $cid ?? $companyId);
@@ -160,14 +179,47 @@ if (!empty($_SESSION['hq_billing_form_draft']) && is_array($_SESSION['hq_billing
         unset($_SESSION['hq_billing_form_draft']);
     }
 }
-$openBillingForm = (isset($_GET['new']) || $billingDraft !== []) && $company && $plan;
+$editOrderId = (int) ($billingDraft['order_id'] ?? ($_GET['edit'] ?? 0));
+$editOrder = null;
+if ($editOrderId > 0 && $billingDraft === []) {
+    $editOrder = hqBillingOrderById($pdo, $editOrderId);
+    if (
+        !$editOrder
+        || (int) ($editOrder['company_id'] ?? 0) !== $companyId
+        || !in_array((string) ($editOrder['status'] ?? ''), ['draft', 'pending'], true)
+    ) {
+        $editOrder = null;
+        $editOrderId = 0;
+    } else {
+        $billingDraft = [
+            'kind' => (string) $editOrder['kind'],
+            'employees_declared' => (int) $editOrder['employees_declared'],
+            'users_qty' => (int) $editOrder['users_qty'],
+            'antennas_qty' => (int) $editOrder['antennas_qty'],
+            'badges_qty' => (int) $editOrder['badges_qty'],
+            'period_label' => (string) $editOrder['period_label'],
+            'status' => (string) $editOrder['status'],
+            'note' => (string) ($editOrder['note'] ?? ''),
+            'plan_id' => (int) $editOrder['plan_id'],
+            'order_id' => $editOrderId,
+        ];
+    }
+} elseif ($editOrderId > 0) {
+    // POST fallito: tieni order_id dalla sessione
+    $editOrder = hqBillingOrderById($pdo, $editOrderId);
+}
+$isEditingOrder = $editOrderId > 0 && (
+    $editOrder !== null
+    || in_array((string) ($billingDraft['status'] ?? ''), ['draft', 'pending'], true)
+);
+$openBillingForm = (isset($_GET['new']) || $isEditingOrder || $billingDraft !== []) && $company && $plan;
 $formKind = (string) ($billingDraft['kind'] ?? 'initial');
 $formEmployees = (int) ($billingDraft['employees_declared'] ?? $employeesDefault);
 $formUsers = (int) ($billingDraft['users_qty'] ?? $usersDefault);
 $formAntennas = (int) ($billingDraft['antennas_qty'] ?? 1);
 $formBadges = (int) ($billingDraft['badges_qty'] ?? $minBadges);
 $formPeriod = (string) ($billingDraft['period_label'] ?? date('Y-m'));
-$formStatus = (string) ($billingDraft['status'] ?? 'paid');
+$formStatus = (string) ($billingDraft['status'] ?? ($isEditingOrder ? 'draft' : 'paid'));
 $formNote = (string) ($billingDraft['note'] ?? '');
 $formPlanId = (int) ($billingDraft['plan_id'] ?? ($plan['id'] ?? 0));
 if ($formKind === 'initial') {
@@ -246,17 +298,20 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         <?php if ($initialDraft && !$hasInitialOffer): ?>
             <p class="banner is-warn hq-billing-alert" role="status">
                 <strong>Hai già una bozza di acquisto iniziale.</strong>
-                Non crearne un’altra: inviala come offerta (email al cliente) oppure segna pagato.
-                <form method="post" class="hq-billing-alert-actions">
-                    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-                    <input type="hidden" name="order_id" value="<?php echo (int) $initialDraft['id']; ?>">
-                    <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
-                    <input type="hidden" name="return_tab" value="orders">
-                    <button class="btn btn-primary" type="submit" name="action" value="issue_quote">Invia offerta</button>
-                    <button class="btn" type="submit" name="action" value="mark_paid">Segna pagato</button>
-                    <button class="btn" type="submit" name="action" value="delete_order"
-                            onclick="return confirm('Eliminare definitivamente questa bozza?');">Elimina</button>
-                </form>
+                Non crearne un’altra: modificala, inviala come offerta oppure segna pagato.
+                <span class="hq-billing-alert-actions">
+                    <a class="btn" href="<?php echo e(accAppUrl($billingBase . '&edit=' . (int) $initialDraft['id'] . '&tab=orders')); ?>">Modifica</a>
+                    <form method="post" class="hq-billing-alert-actions">
+                        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                        <input type="hidden" name="order_id" value="<?php echo (int) $initialDraft['id']; ?>">
+                        <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
+                        <input type="hidden" name="return_tab" value="orders">
+                        <button class="btn btn-primary" type="submit" name="action" value="issue_quote">Invia offerta</button>
+                        <button class="btn" type="submit" name="action" value="mark_paid">Segna pagato</button>
+                        <button class="btn" type="submit" name="action" value="delete_order"
+                                onclick="return confirm('Eliminare definitivamente questa bozza?');">Elimina</button>
+                    </form>
+                </span>
             </p>
         <?php elseif (!$hasInitialOffer && !$hasInitialPaid): ?>
             <p class="banner is-warn hq-billing-alert" role="status">
@@ -404,6 +459,9 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                                             <input type="hidden" name="order_id" value="<?php echo (int) $o['id']; ?>">
                                             <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
                                             <input type="hidden" name="return_tab" value="orders">
+                                            <?php if (in_array($oStatus, ['draft', 'pending'], true)): ?>
+                                                <a class="btn" href="<?php echo e(accAppUrl($billingBase . '&edit=' . (int) $o['id'] . '&tab=orders')); ?>">Modifica</a>
+                                            <?php endif; ?>
                                             <?php if (in_array($oStatus, ['draft', 'pending', 'requested'], true)): ?>
                                                 <button class="btn btn-primary" type="submit" name="action" value="issue_quote"
                                                         title="Emette preventivo e invia email al cliente">Invia offerta</button>
@@ -496,9 +554,11 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
     <div class="hq-glass-dialog hq-billing-order-dialog" role="dialog" aria-modal="true" aria-labelledby="billing-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
-                <h2 id="billing-form-title">Nuovo movimento</h2>
+                <h2 id="billing-form-title"><?php echo $isEditingOrder ? 'Modifica movimento' : 'Nuovo movimento'; ?></h2>
                 <p class="hq-muted">
-                    <?php if (!$hasInitialPaid): ?>
+                    <?php if ($isEditingOrder): ?>
+                        Aggiorna quantità, piano o stato; poi salva. L’offerta parte solo con «Invia offerta».
+                    <?php elseif (!$hasInitialPaid): ?>
                         Acquisto iniziale → offerta email al cliente.
                     <?php else: ?>
                         Totale one-shot (antenne + badge); canone mensile separato.
@@ -514,8 +574,12 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                   data-badge-cents="<?php echo (int) $plan['badge_cents']; ?>"
                   data-badge-extra="<?php echo (int) $plan['badge_extra_min']; ?>">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-                <input type="hidden" name="action" value="order">
+                <input type="hidden" name="action" value="<?php echo $isEditingOrder ? 'update_order' : 'order'; ?>">
                 <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
+                <?php if ($isEditingOrder): ?>
+                    <input type="hidden" name="order_id" value="<?php echo (int) $editOrderId; ?>">
+                    <input type="hidden" name="return_tab" value="orders">
+                <?php endif; ?>
                 <p class="banner is-err" id="billing-form-error" hidden role="alert"></p>
                 <div class="hq-form-grid hq-form-grid-3">
                     <label>Tipo<?php echo hqFieldHelp('initial = avvio; addon = extras; renewal = rinnovo mensile utenti.'); ?>
@@ -578,7 +642,9 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                 </div>
                 <p class="hint hq-billing-summary" id="billing-summary"></p>
                 <div class="btn-row">
-                    <button class="btn btn-primary" type="submit">Registra ordine</button>
+                    <button class="btn btn-primary" type="submit">
+                        <?php echo $isEditingOrder ? 'Salva modifiche' : 'Registra ordine'; ?>
+                    </button>
                     <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
                 </div>
             </form>

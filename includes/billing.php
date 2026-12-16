@@ -502,6 +502,161 @@ function hqBillingPlaceOrder(
     ];
 }
 
+/**
+ * Platform: aggiorna un movimento ancora modificabile (draft / pending).
+ * Può anche promuovere a paid (applica stock) o restare in bozza/attesa.
+ *
+ * @return array{ok:bool,error?:string,order_id?:int,quote?:array}
+ */
+function hqBillingUpdateOrder(
+    PDO $pdo,
+    int $orderId,
+    string $kind,
+    array $in,
+    string $status = 'draft',
+    string $period = '',
+    string $note = ''
+): array {
+    hqBillingEnsureSchema($pdo);
+    $order = hqBillingOrderById($pdo, $orderId);
+    if (!$order) {
+        return ['ok' => false, 'error' => 'Ordine non trovato.'];
+    }
+    $fromStatus = (string) ($order['status'] ?? '');
+    if (!in_array($fromStatus, ['draft', 'pending'], true)) {
+        return [
+            'ok' => false,
+            'error' => 'Si possono modificare solo bozze o movimenti in attesa. Per un preventivo emesso usa «Invia/aggiorna offerta».',
+        ];
+    }
+
+    $companyId = (int) $order['company_id'];
+    $company = hqCompanyById($pdo, $companyId);
+    if (!$company) {
+        return ['ok' => false, 'error' => 'Azienda non valida.'];
+    }
+
+    $planId = (int) ($in['plan_id'] ?? ($order['plan_id'] ?? ($company['plan_id'] ?? 0)));
+    $plan = $planId > 0 ? hqBillingPlanById($pdo, $planId) : null;
+    if (!$plan) {
+        $plan = hqBillingDefaultPlan($pdo);
+    }
+    if (!$plan) {
+        return ['ok' => false, 'error' => 'Nessun piano listino configurato.'];
+    }
+
+    if (!in_array($kind, ['initial', 'addon', 'renewal'], true)) {
+        $kind = (string) ($order['kind'] ?? 'initial');
+    }
+    if ($kind === 'addon') {
+        $in['employees_declared'] = (int) ($company['employees_declared'] ?? 0);
+    }
+    if ($kind === 'renewal') {
+        if (empty($in['users_qty'])) {
+            $in['users_qty'] = (int) ($company['billed_users'] ?? ($plan['included_users'] ?? 100));
+        }
+        $in['employees_declared'] = (int) ($company['employees_declared'] ?? 0);
+    }
+
+    $quote = hqBillingQuote($pdo, $plan, $kind, $in);
+    if (empty($quote['ok'])) {
+        return ['ok' => false, 'error' => (string) ($quote['error'] ?? 'Preventivo non valido.')];
+    }
+
+    if (!in_array($status, ['draft', 'pending', 'paid'], true)) {
+        $status = $fromStatus === 'pending' ? 'pending' : 'draft';
+    }
+    if ($period === '') {
+        $period = (string) ($order['period_label'] ?: date('Y-m'));
+    }
+
+    $pdo->prepare(
+        'UPDATE company_orders SET
+            plan_id = ?, kind = ?, employees_declared = ?, users_qty = ?, antennas_qty = ?, badges_qty = ?,
+            user_unit_cents = ?, antenna_unit_cents = ?, badge_unit_cents = ?,
+            users_amount_cents = ?, antennas_amount_cents = ?, badges_amount_cents = ?,
+            total_cents = ?, monthly_cents = ?, period_label = ?, status = ?, note = ?,
+            paid_at = ?
+         WHERE id = ?'
+    )->execute([
+        (int) $plan['id'],
+        $kind,
+        (int) $quote['employees'],
+        (int) $quote['users'],
+        (int) $quote['antennas'],
+        (int) $quote['badges'],
+        (int) $quote['user_unit_cents'],
+        (int) $quote['antenna_unit_cents'],
+        (int) $quote['badge_unit_cents'],
+        (int) $quote['users_amount_cents'],
+        (int) $quote['antennas_amount_cents'],
+        (int) $quote['badges_amount_cents'],
+        (int) $quote['total_cents'],
+        (int) ($quote['monthly_cents'] ?? ($quote['monthly_delta_cents'] ?? 0)),
+        $period,
+        $status,
+        mb_substr(trim($note), 0, 255),
+        $status === 'paid' ? date('Y-m-d H:i:s') : null,
+        $orderId,
+    ]);
+
+    if ($status === 'paid') {
+        hqBillingApplyOrderToCompany($pdo, $companyId, $kind, $quote, (int) $plan['id']);
+    }
+
+    // Allinea pagamento collegato (crea/aggiorna se pending/paid con totale > 0; cancella se bozza)
+    try {
+        $stPay = $pdo->prepare('SELECT id FROM company_payments WHERE order_id = ? ORDER BY id DESC LIMIT 1');
+        $stPay->execute([$orderId]);
+        $payId = (int) ($stPay->fetchColumn() ?: 0);
+        $total = (int) $quote['total_cents'];
+        if ($status === 'draft' || $total <= 0) {
+            if ($payId > 0) {
+                $pdo->prepare('DELETE FROM company_payments WHERE id = ?')->execute([$payId]);
+            }
+        } elseif (in_array($status, ['pending', 'paid'], true)) {
+            $payStatus = $status === 'paid' ? 'paid' : 'pending';
+            $payNote = $note !== '' ? $note : hqBillingOrderLabel($kind);
+            if ($payId > 0) {
+                $pdo->prepare(
+                    'UPDATE company_payments SET amount_cents = ?, status = ?, note = ?, paid_at = ? WHERE id = ?'
+                )->execute([
+                    $total,
+                    $payStatus,
+                    $payNote,
+                    $status === 'paid' ? date('Y-m-d H:i:s') : null,
+                    $payId,
+                ]);
+            } else {
+                hqAddPayment(
+                    $pdo,
+                    $companyId,
+                    $total,
+                    $payStatus,
+                    $period,
+                    $payNote,
+                    $orderId,
+                    $kind
+                );
+            }
+        }
+    } catch (Throwable $e) {
+        // soft-fail pagamento
+    }
+
+    $notify = ['ok' => true, 'skipped' => true];
+    if ($status === 'paid' && $fromStatus !== 'paid') {
+        $notify = hqBillingNotifyOrderStatusChange($pdo, $orderId, 'paid', $fromStatus);
+    }
+
+    return [
+        'ok' => true,
+        'order_id' => $orderId,
+        'quote' => $quote,
+        'notify' => $notify,
+    ];
+}
+
 function hqBillingOrderLabel(string $kind): string
 {
     return match ($kind) {
