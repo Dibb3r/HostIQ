@@ -27,32 +27,57 @@ Poi entri in **Console azienda**.
 
 ## 3. Console e menu
 
-| Area | Cosa fa |
-|------|---------|
-| **Presenti / Registra / Storico** | Operatività quotidiana |
-| **Sale** | Prenotazioni (se privilegio / piano) |
-| **Emergenza** | Punto di raccolta e notifiche |
-| **Console** | Utenti reception + link moduli |
-| **Anagrafiche** | Persone (dipendenti, fornitori, …) + ruoli sicurezza (RLS/RSPP/…) e accesso app |
-| **Badge** | Stock RFID / permanenti |
-| **Ingressi** | Totem, token, sede, fotocamera |
-| **Sedi / Sale riunioni** | Struttura |
-| **Zone** | Aree **ufficio / magazzino / cantiere**: dove si trova l’ospite (check-in, presenti, emergenza) |
-| **Badge** | RFID: stock da badge acquistati; ospite/dipendente/consulente/fornitore/cliente |
-| **Autenticazione aziendale** | Posta (Microsoft / Google / SMTP) + **WhatsApp** allerte emergenza |
-| **Identità aziendale** | Nome, logo, Pantone/hex + privacy retention |
-| **Preventivi hardware** | Richiesta antenne / badge a Core-One |
-| **Schermo welcome** | Media kiosk |
+| Area | Cosa fa | Chi la vede |
+|------|---------|-------------|
+| **Presenti / Registra / Storico** | Operatività quotidiana | Tutti gli utenti login del tenant |
+| **Sale** | Prenotazioni | Admin, oppure reception con privilegio `meetings` |
+| **Emergenza** | Punto di raccolta e notifiche | Admin, oppure reception con privilegio `emergency` |
+| **Console** | Utenti login + link moduli | Solo **amministratore azienda** |
+| **Anagrafiche** | Persone + ruoli H&S + (opzionale) accesso app | Solo admin |
+| **Badge** | Stock RFID / permanenti | Admin, oppure `badges` |
+| **Ingressi** | Totem, token, sede, fotocamera | Admin, oppure `gates` |
+| **Sedi** | Struttura sedi / punto raccolta | **Solo admin** |
+| **Sale riunioni** (config catalogo) | Sale per sede / mailbox | Admin, oppure `meetings` |
+| **Zone** | Ufficio / magazzino / cantiere | Solo admin |
+| **Autenticazione aziendale** | Posta + WhatsApp | **Solo admin** (non basta `meetings`) |
+| **Identità aziendale** | Nome, logo, Pantone/hex + privacy | Admin, oppure `company` |
+| **Preventivi hardware** | Richiesta utenti / antenne / badge | Solo admin |
+| **Schermo welcome** | Media kiosk | Admin, oppure `media` |
 
-I privilegi CSV (`meetings`, `badges`, `company`, `gates`, `media`, `emergency`) limitano cosa vede la **reception**.
+### 3.1 Anagrafica ≠ utente di login
 
-In **Anagrafiche** puoi anche:
-- assegnare **ruoli sicurezza** (RSPP, ASPP, RLS, preposto, addetti antincendio / primo soccorso / evacuazione);
-- creare/aggiornare l’**accesso HostIQ** collegato all’email: Amministratore azienda oppure Receptionist + moduli (prenotazione sale, badge, emergenza, …) come in Console.
+| Concetto | Dove | Cosa è |
+|----------|------|--------|
+| **Anagrafica** | Anagrafiche | Persona in sede (dipendente, fornitore, …): badge, presenti, ruoli H&S |
+| **Accesso app** | Stesso form, sezione *Permessi app* | Crea/aggiorna l’account in `users` (Receptionist o Amministratore) |
+| **Utenti** | Console → Utenti e privilegi | Solo chi ha un **login** |
+| **Simula utenti** (Platform) | `platform/impersonate.php` | Solo account login attivi |
+
+«Addetto evacuazione» (e gli altri ruoli sicurezza) **non** creano il login.  
+Senza accesso app l’elenco Anagrafiche mostra **Senza login**: quella persona non compare in Console né in Simula utenti.
+
+### 3.2 Privilegi reception (`accCan`)
+
+CSV su utente: `meetings`, `badges`, `company`, `gates`, `media`, `emergency`.
+
+| Privilegio | Sblocca |
+|------------|---------|
+| `meetings` | Nav **Sale**, config **Sale riunioni**, prenotazioni |
+| `badges` | **Badge** RFID |
+| `gates` | **Ingressi** / totem |
+| `media` | **Schermo welcome** |
+| `company` | **Identità aziendale** (logo/colori) |
+| `emergency` | Nav **Emergenza** (+ destinatari mail emergenza) |
+
+**Non** sbloccati da `meetings`: Autenticazione aziendale, Sedi, Zone, Anagrafiche, Console, Preventivi.  
+L’admin ha tutto. Brand (Pantone/hex) è **per tenant** in Identità aziendale; non “inquina” Platform/partner.
 
 ---
 
 ## 4. Autenticazione aziendale (posta + WhatsApp)
+
+Solo **amministratore azienda** (o supporto Core-One / partner in ambiente cliente).  
+Una reception con solo «Prenotazione sale» **non** vede questa voce.
 
 ### 4.1 Posta
 
@@ -142,16 +167,19 @@ Export CSV: link in pagina emergenza (raccolta attiva) e presenti dalla home.
 
 ---
 
-## 7. Preventivi antenne / badge
+## 7. Preventivi add-on (utenti / antenne / badge)
 
-**Preventivi hardware**:
+**Preventivo add-on** (`admin/quotes.php`):
 
-1. Indica quantità utenti / antenne / badge + nota.  
-2. Invia → stato *Richiesta cliente* (mail a Core-One; se sei sotto partner, anche al partner).  
-3. Core-One o il partner emette il preventivo: **acquisto one-shot** oppure **noleggio operativo** (rate sull’HW + canone SaaS). A ogni cambio stato ricevete una mail.  
-4. Lo stock aziendale si aggiorna quando l’ordine è *Pagato*.
+1. Indica incrementi **utenti fatturati** e/o antenne e/o badge + nota per il fornitore.  
+2. In pagina vedi due stime: **hardware one-shot** e **canone mensile in più** (utenti × €/utente; nessun one-shot sugli utenti).  
+3. Invia → *Richiesta cliente*. Flash e mail riportano anche il canone (es. `3,75 EUR / mese`), non solo HW a 0.  
+4. **Vendita diretta:** Core-One conferma il preventivo da Platform.  
+   **Canale partner:** l’offerta ufficiale la emette il **partner** da Offerte canale → **Invia offerta** (poi Segna pagato).  
+5. Opzioni HW in offerta: **acquisto one-shot** o **noleggio operativo** (12/24/36).  
+6. Lo stock (utenti fatturati / antenne / badge) si aggiorna a *Pagato*.
 
-I prezzi in pagina sono **indicativi di listino**.
+I prezzi mostrati al cliente sono **indicativi di listino**; con partner l’importo ufficiale include il markup del partner.
 
 ---
 
@@ -179,6 +207,8 @@ Non sono contratti firmati finché non validati legalmente.
 ## 10. Buone pratiche
 
 - Non condividere token kiosk in chiaro fuori dalla sede.  
-- Reception con privilegi minimi.  
+- Reception con privilegi minimi: spunta solo i moduli necessari; verifica con Simula utenti.  
+- Per dare un login: Anagrafiche → Permessi app ≠ «Nessun accesso» + email valida.  
 - Password: rispetta cambio obbligatorio al primo accesso.  
 - Dopo variazioni posta o ingressi, fai una prova check-in.  
+ 

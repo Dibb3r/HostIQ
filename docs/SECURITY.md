@@ -130,7 +130,9 @@ Eseguibili da Core-One **senza** tool offensivi:
 
 1. Login fallito 5+ volte → blocco temporaneo  
 2. Reception senza privilegio `badges` → 403 su `admin/rfid_badges.php`  
-3. Partner A non apre `company_id` di Partner B (Apri ambiente / URL diretti)  
+3. Reception con solo `meetings` → vede Sale, **non** Autenticazione aziendale né Sedi (solo `company_admin`)  
+4. Partner A non apre `company_id` di Partner B (Apri ambiente / URL diretti)  
+5. Brand Pantone del tenant non resta sulla console Platform/partner dopo Esci ambiente  
 4. Senza login → redirect su pagine admin; kiosk solo con token valido  
 5. Form POST senza CSRF → rifiutato  
 6. `legal/?company_id=` di un altro tenant: platform ok; partner solo se ownership  

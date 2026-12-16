@@ -220,7 +220,8 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 **v0.6.1** — **cantiere** + posta/log platform + filtri liste + UX tenant (slug live, default piano).  
 **v0.6.2** — WhatsApp allerta emergenza **per sede** (template Meta + foto muster + auto/button).  
 **v0.6.3** — Anagrafiche (ruoli H&S + accesso app), Zone unificate (+ cantiere), billing UI/mail cliente.  
-**v0.6.4** — Badge RFID (stock `badges_qty`, form Nuovo, unicità per azienda, QR HTML+TCPDF); Identità **aziendale**; Zone/cantiere; manuali.
+**v0.6.4** — Badge RFID (stock `badges_qty`, form Nuovo, unicità per azienda, QR HTML+TCPDF); Identità **aziendale**; Zone/cantiere; manuali.  
+**v0.6.5** — Canale partner collaudato: prezzi HW 100% + canone×commission, noleggio, add-on utenti (canone in flash/mail), Invia offerta partner; brand per tenant; ACL reception (auth/sedi solo admin); barre sticky Apri ambiente (teal/cyan) vs Simula (arancio/indigo); docs allineati.
 
 ### Completato
 
@@ -239,13 +240,14 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 | Identità aziendale | Nome/logo/Pantone (ex «Identità cliente»); Schermo welcome OK |
 | Privacy / audit / export | Ack, retention, anonymize, audit_log, CSV |
 | Onboarding | Wizard + tipo sede |
-| Partner | Base canale indiretto + brand legale — **revisione UX/flussi = prossima sessione** |
+| Partner | Canale indiretto + offerte + Apri ambiente + markup/noleggio (collaudo OK) |
 | Posta Platform | `platform/mail.php` + `hqPlatformNotify()` |
 | Log email / sistema | `email_logs` + UI; `system_logs` |
 | Filtri platform | Widget live utenti/tenant/partner/log |
 | Cantiere | `site_kind`, lessico, tema kiosk, docs RSPP |
 | On-prem / Manuali / Security | ONPREM + tre manuali + SECURITY.md |
-| Privilegi admin | `accCan` gates/badges/media/company |
+| Privilegi | `accCan`: meetings≠auth/sedi; emergency→nav Emergenza; anagrafica≠login |
+| UI contesto | Barre sticky Simula / Apri ambiente; tema HostIQ su Platform/partner home |
 
 ### Deploy
 
@@ -253,10 +255,12 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 
 ### In corso / prossimo
 
-- **Domani: canale partner** — revisione `partner/*`, `platform/partners.php`, onboarding indiretto, manuale partner, gap UX/billing  
+- Collaudo sale / calendario / QR (già baseline)  
 - Collaudo mail emergenza **in cloud**  
 - Collaudo WhatsApp allerta (template Meta + numeri reali)  
 - Google Calendar sale  
+- PDF offerta canale  
+
 - Validazione legale (avvocato)  
 - Hardening / **pentest** esterno  
 - CSP (SECURITY §3)  

@@ -39,12 +39,23 @@ Non far sparire Core-One: va citata come sub-responsabile.
 |--------|------|
 | Elenco clienti | Home partner |
 | **Nuovo cliente** | Form «Nuovo cliente» → apre onboarding |
-| **Apri ambiente** | Entri come supporto nel tenant (banner «partner · cliente») |
-| **Offerte canale** | `partner/quotes.php` — emetti tu il preventivo ai tuoi prezzi (listino + markup) |
+| **Apri ambiente** | Entri nel tenant: **barra sticky cyan** in alto («Ambiente cliente (partner) · … · canale …») |
+| **Offerte canale** | `partner/quotes.php` — preventivi ai tuoi prezzi (listino + markup) |
 | Anteprima legale | Link Legale / `legal/?company_id=…` |
-| Uscire dal tenant | «Torna alla console partner» |
+| Uscire dal tenant | Barra → **Esci → console partner** (o link in nav) |
 
-Dentro l’ambiente cliente usi le stesse schermate del responsabile azienda (console, sedi, ingressi, badge, posta/WhatsApp, preventivi HW, emergenza). Guida operativa: `docs/MANUALE_COMPANY_ADMIN.md`.
+**Barre di contesto (non confonderle):**
+
+| Barra | Colore | Quando |
+|-------|--------|--------|
+| Simula utente | Arancio | Platform → Simula utenti su un login tenant |
+| Simula partner | Indigo | Platform simula il tuo login partner |
+| Apri ambiente (tu) | **Cyan** | Dalla console partner entri nel cliente |
+| Apri ambiente (Core-One) | Teal | Platform apre lo stesso cliente |
+
+La console partner / Platform usano il **tema HostIQ** (verde prodotto); i colori Pantone del cliente valgono solo **dentro** l’ambiente di quel tenant.
+
+Dentro l’ambiente cliente usi le stesse schermate del responsabile azienda. Guida: `docs/MANUALE_COMPANY_ADMIN.md`.
 
 Per clienti **cantiere / RSPP**: in Sedi imposta **Tipo = Cantiere** (stessi flussi RFID/notify/emergenza, testi e tema totem diversi). Dettaglio in `MANUALE_COMPANY_ADMIN.md` §5b.  
 Allerte WhatsApp e **punto di raccolta sono per sede** (messaggio + foto + modalità Con tasto/Automatico): vedi §5c e §6 del manuale company admin.
@@ -80,12 +91,17 @@ Tutti **bozze** fino a revisione avvocato.
 | Offerta **tu → cliente** | `listino × (1 + tuo_markup%)` (markup entro il tetto Platform) |
 | **Noleggio operativo HW** | Cliente: rate 12/24/36 mesi sul HW (con markup). Tu paghi subito a Core-One il 100% listino HW. Il canone SaaS resta mensile. |
 
-1. Il cliente richiede HW/utenti da Preventivi (notifica a te e Core-One).  
-2. Tu emetti l’offerta da **Offerte canale** (bozza o «Invia offerta»): scegli **acquisto one-shot** o **noleggio operativo**.  
-3. Core-One vede totali cliente / canale; i pagamenti verso Core-One usano l’importo **canale** (HW pieno + eventuale rinnovo con margine).  
-4. Segna pagato (tu o Platform): si aggiorna lo stock del tenant.  
-5. Tu fatturi il cliente (one-shot o rate noleggio + canone); Core-One fattura te sul canale.
+1. Il cliente richiede utenti / HW da **Preventivo add-on** (notifica a te e Core-One).  
+   Gli **utenti** aumentano solo il **canone SaaS** (HW one-shot può restare 0,00).  
+2. In **Offerte canale**, sulla riga *Richiesta cliente*:  
+   - **Invia offerta** (un click) → stato *quoted*, mail al cliente; oppure  
+   - **Modifica** → aggiusta qty / noleggio / nota → stato «Invia offerta (quoted)».  
+3. Colonne **Cliente** / **Canale** mostrano one-shot **e** canone `/ mese` (non solo HW).  
+4. Opzionale in modifica: **noleggio operativo** HW (12/24/36).  
+5. **Segna pagato** (tu o Platform): aggiorna stock utenti/antenne/badge.  
+6. Tu fatturi il cliente; Core-One fattura te sul canale (HW 100% + canone × margine).
 
+Su canale l’offerta ufficiale la emetti **tu**, non Core-One (Platform può comunque intervenire in supporto).  
 L’offerta PDF da far firmare arriverà in un passo successivo.
 
 Core-One può **collegare/scollegare** clienti al tuo canale da Platform → Vendite indirette → Modifica partner (o da Aziende → Partner di canale).
@@ -118,5 +134,7 @@ Core-One può **collegare/scollegare** clienti al tuo canale da Platform → Ven
 ## 8. Sicurezza
 
 - Non condividere la password partner; usa reinvio credenziali se previsto.  
-- Esci sempre dall’ambiente cliente finito il supporto.  
+- Esci sempre dall’ambiente cliente (barra cyan) finito il supporto.  
 - Token kiosk e export CSV sono dati sensibili: trattali come il cliente titolare.  
+- Login reception del cliente: crea da Anagrafiche → Permessi app; i soli ruoli H&S non bastano.  
+ 

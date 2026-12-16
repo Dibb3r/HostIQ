@@ -10,7 +10,8 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 | Cosa fai | Cosa non fai dalla Platform |
 |----------|-----------------------------|
 | Tenant, piani, billing, partner di canale | Configurare sedi/sale/Entra “a spanne” senza aprire l’ambiente cliente |
-| Aprire l’ambiente di un cliente (banner + Torna alla Platform) | Usare l’account platform come reception quotidiana |
+| Aprire l’ambiente di un cliente (**barra teal** sticky + Esci → Platform) | Usare l’account platform come reception quotidiana |
+| **Simula utenti** (barra arancio) / simulazione partner (barra indigo) | Confondere «Apri ambiente» con «Simula utente» |
 | Listino e preventivi HW | Esporre password in ticket senza canale sicuro |
 
 ---
@@ -22,7 +23,8 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 | Dashboard | `platform/index.php` | KPI tenant / ultimi pagamenti |
 | Tenant | `platform/tenants.php` | Crea/modifica aziende (filtri live), anagrafica fiscale, partner, Apri ambiente |
 | Vendite indirette | `platform/partners.php` | Partner/rivenditori (filtri), margine, login console partner |
-| Utenti | `platform/users.php` | Account platform e responsabili; **filtri** (azienda/ruolo/stato) + elenco **raggruppato per azienda** |
+| Utenti | `platform/users.php` | Account platform / partner / tenant con **login**; filtri + raggruppo per azienda |
+| Simula utenti | `platform/impersonate.php` | Simula un login **oppure** Apri ambiente su tenant anche senza utenti |
 | Piani e listino | `platform/plans.php` | €/utente, antenna, badge, minimi |
 | Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti |
 | **Posta Core-One** | `platform/mail.php` | **Tua** email notifiche (`support@…`) + SMTP invio (Aruba). Non è la posta del cliente. |
@@ -53,8 +55,20 @@ Le liste lunghe (utenti, tenant, partner, log) hanno **filtri live** in cima (co
 2. **Subito dopo: Pagamenti e rinnovi** → registra l’**acquisto iniziale** (offerta che il cliente riceve via email e deve accettare). HostIQ ti porta lì automaticamente alla creazione.  
 3. **Partner di canale** = «Vendita diretta Core-One» (vuoto) oppure collega un partner.  
 4. Crea o assegna un `company_admin` (Platform → Utenti oppure dopo Aver aperto l’ambiente → Console).  
-5. **Apri ambiente cliente** → completa onboarding (brand, sede Ufficio/Magazzino/Cantiere, ingresso, posta).  
+5. **Apri ambiente cliente** → barra **teal** in alto (cliente + eventuale canale partner) → onboarding (brand, sede Ufficio/Magazzino/Cantiere, ingresso, posta).  
 6. Collauda kiosk e, se serve, email emergenza + allerta WhatsApp (template Meta + foto/messaggio per sede).
+
+### 3b. Contesto UI (barre sticky)
+
+| Contesto | Barra | Note |
+|----------|-------|------|
+| Simula utente login | Arancio | «Simulazione utente … · Torna a platform» |
+| Simula account partner | Indigo | «Simulazione partner …» |
+| Apri ambiente (Platform) | **Teal** | Supporto Core-One nel tenant; tema brand = del cliente |
+| Apri ambiente (partner) | Cyan | Vedi `MANUALE_PARTNER.md` |
+| Console Platform / partner (home) | — | Tema prodotto HostIQ (verde); i Pantone del cliente non restano “appiccicati” |
+
+**Simula utenti** elenca solo account con login. Un’anagrafica «Senza login» non compare: va creato l’accesso app da Anagrafiche (nell’ambiente cliente).
 
 ---
 
@@ -80,16 +94,17 @@ Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 | `initial` | Prima fornitura antenne + badge + base utenti |
 | `addon` | Incrementi utenti / antenne / badge |
 | `renewal` | Canone mensile (solo utenti) |
-| Richiesta cliente (diretta) | Preventivi → `requested` → tu **Conferma preventivo** → **Segna pagato** |
-| Richiesta cliente (canale) | Preventivi → notifica partner + Core-One; **il partner** emette l’offerta (`partner/quotes.php`) ai suoi prezzi |
-| Movimento Platform | **Nuovo movimento** / bozza → **Modifica** / **Invia offerta** / **Segna pagato** / **Elimina** (iniziale pagato azzera stock se unico) |
-| Totali canale | Listino HW, **customer_total** (one-shot cliente; 0 se noleggio), **channel_total** (HW 100% a partner), **hw_lease_*** (rate); canone con commission solo su SaaS; pagamenti Core-One = channel |
+| Richiesta cliente (diretta) | Preventivi → `requested` → tu **Conferma / Invia offerta** → **Segna pagato** |
+| Richiesta cliente (canale) | Notifica partner + Core-One; **il partner** emette con **Invia offerta** su `partner/quotes.php` (tu puoi comunque intervenire da Billing) |
+| Add-on solo utenti | HW one-shot = 0; in mail/UI compaiono **canone listino / cliente / canale** (`/ mese`) |
+| Movimento Platform | **Nuovo movimento** / bozza → **Modifica** / **Invia offerta** / **Segna pagato** / **Elimina** |
+| Totali canale | Listino HW, **customer_total** (one-shot; 0 se noleggio), **channel_total** (HW 100%), **\*_monthly_cents** (SaaS), **hw_lease_***; pagamenti Core-One = channel HW (+ rinnovi con commission) |
 
 Ad ogni cambio stato (`requested` / `quoted` / `paid` / `canceled`) parte una mail:
-- **cliente** → `billing_email` del tenant + utenti `company_admin` / `admin`
+- **cliente** → `billing_email` del tenant + utenti `company_admin` / `admin` (anche canone mensile se presente)
 - **vendita diretta** → anche Posta Core-One
 - **vendita indiretta** → Posta Core-One **e** email fatturazione/privacy del partner
-- **Logo** = solo `companies.logo_file` di quel tenant (se assente → logo HostIQ, mai quello di un altro cliente)
+- **Logo** = solo `companies.logo_file` di quel tenant (se assente → logo HostIQ)
 
 In Billing le richieste aperte mostrano anche «via Partner» se il tenant è di canale.
 (PDF offerta da firmare: previsto in un secondo step, non ancora in prodotto.)
