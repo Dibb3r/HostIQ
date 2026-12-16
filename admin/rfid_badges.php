@@ -239,7 +239,7 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
 </section>
 
 <div class="hq-glass-overlay" id="badge-form-overlay" hidden data-hq-dialog<?php echo $openDialog ? ' data-hq-dialog-open-on-load' : ''; ?>>
-    <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="badge-form-title">
+    <div class="hq-glass-dialog hq-badge-form-dialog" role="dialog" aria-modal="true" aria-labelledby="badge-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
                 <h2 id="badge-form-title"><?php echo $editing ? 'Modifica badge' : 'Nuovo badge'; ?></h2>
@@ -247,16 +247,16 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
             <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
         </header>
         <div class="hq-glass-body">
-            <form class="stack" method="post" id="badge-form">
+            <form class="stack hq-badge-form" method="post" id="badge-form">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo (int) ($editing['id'] ?? 0); ?>">
                 <script type="application/json" id="badge-people-data"><?php echo $peopleJson; ?></script>
 
-                <fieldset style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0">
-                    <legend style="padding:0 6px">Tipo</legend>
+                <fieldset class="hq-badge-kind-row">
+                    <legend>Tipo</legend>
                     <?php foreach (accRfidHolderKinds() as $kind): ?>
-                        <label style="display:inline-flex;align-items:center;gap:8px;margin:4px 16px 4px 0">
+                        <label>
                             <input type="radio" name="holder_kind" value="<?php echo e($kind); ?>"
                                 <?php echo $formKind === $kind ? 'checked' : ''; ?>
                                 data-kind-radio>
@@ -265,39 +265,39 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
                     <?php endforeach; ?>
                 </fieldset>
 
-                <div class="filters" style="align-items:end">
-                    <label>Numero badge<?php echo hqFieldHelp('Numero progressivo stampato o assegnato al badge fisico.'); ?>
+                <div class="hq-form-grid hq-form-grid-3">
+                    <label>Numero badge<?php echo hqFieldHelp('Progressivo stampato / assegnato al badge fisico.'); ?>
                         <input name="badge_number" type="number" min="1" max="999999" required
                                value="<?php echo e((string) ($editing['badge_number'] ?? '')); ?>" placeholder="Es. 12">
                     </label>
-                    <label>Codice RFID<?php echo hqFieldHelp('Codice letto dal chip RFID (univoco).'); ?>
+                    <label>Codice RFID<?php echo hqFieldHelp('Codice chip RFID (univoco).'); ?>
                         <input name="rfid_code" required maxlength="64"
                                value="<?php echo e((string) ($editing['rfid_code'] ?? '')); ?>" placeholder="Codice chip">
                     </label>
-                    <label>Note<?php echo hqFieldHelp('Annotazioni interne sul badge (opzionale).'); ?>
+                    <label>Note<?php echo hqFieldHelp('Annotazione interna (opzionale).'); ?>
                         <input name="notes" maxlength="255" value="<?php echo e((string) ($editing['notes'] ?? '')); ?>" placeholder="Opzionale">
                     </label>
                 </div>
 
                 <!-- Ospite: campi liberi titolare -->
                 <div class="js-kind-pool" <?php echo $formKind === 'pool' ? '' : 'hidden'; ?>>
-                    <div class="filters" style="align-items:end">
-                        <label>Nome e cognome titolare<?php echo hqFieldHelp('Ospite a cui è associato il badge.'); ?>
+                    <div class="hq-form-grid hq-form-grid-3">
+                        <label>Titolare<?php echo hqFieldHelp('Ospite a cui è associato il badge.'); ?>
                             <input name="holder_name" id="badge-holder-name-pool" maxlength="160"
                                    value="<?php echo e($formKind === 'pool' ? $holderLabel : ''); ?>"
                                    placeholder="Nome e cognome" autocomplete="off">
                         </label>
-                        <label>Email<?php echo hqFieldHelp('Email dell’ospite.'); ?>
+                        <label>Email
                             <input name="holder_email" id="badge-holder-email-pool" type="email" maxlength="190"
                                    value="<?php echo e($formKind === 'pool' ? (string) ($editing['holder_email'] ?? '') : ''); ?>"
                                    placeholder="Opzionale" autocomplete="off">
                         </label>
-                        <label>Telefono<?php echo hqFieldHelp('Telefono dell’ospite.'); ?>
+                        <label>Telefono
                             <input name="holder_phone" id="badge-holder-phone-pool" maxlength="60"
                                    value="<?php echo e($formKind === 'pool' ? (string) ($editing['holder_phone'] ?? '') : ''); ?>"
                                    placeholder="Opzionale" autocomplete="off">
                         </label>
-                        <label>Azienda<?php echo hqFieldHelp('Azienda dell’ospite.'); ?>
+                        <label>Azienda
                             <input name="holder_company" id="badge-holder-company-pool" maxlength="160"
                                    value="<?php echo e($formKind === 'pool' ? (string) ($editing['holder_company'] ?? '') : ''); ?>"
                                    placeholder="Opzionale" autocomplete="off">
@@ -307,21 +307,21 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
 
                 <!-- Dipendente / consulente / fornitore / cliente: menù anagrafica -->
                 <div class="js-kind-person" <?php echo $formKind === 'pool' ? 'hidden' : ''; ?>>
-                    <label>Filtra titolare
-                        <input type="search" id="badge-person-filter" maxlength="80" autocomplete="off"
-                               placeholder="Filtra per nome, email o azienda…">
-                    </label>
-                    <label>Titolare<?php echo hqFieldHelp('Seleziona la persona dall’anagrafica aziendale (elenco filtrato per tipo).'); ?>
-                        <select name="person_id" id="badge-person-select" required>
-                            <option value="">— Seleziona —</option>
-                        </select>
-                    </label>
-                    <div class="filters" style="align-items:end">
-                        <label>Email titolare
+                    <div class="hq-form-grid hq-form-grid-3">
+                        <label>Filtra titolare
+                            <input type="search" id="badge-person-filter" maxlength="80" autocomplete="off"
+                                   placeholder="Nome, email o azienda…">
+                        </label>
+                        <label class="hq-span-2">Titolare<?php echo hqFieldHelp('Persona dall’anagrafica (filtrata per tipo).'); ?>
+                            <select name="person_id" id="badge-person-select" required>
+                                <option value="">— Seleziona —</option>
+                            </select>
+                        </label>
+                        <label>Email
                             <input name="holder_email" id="badge-holder-email" type="email" maxlength="190" readonly
                                    value="<?php echo e($formKind !== 'pool' ? (string) ($editing['holder_email'] ?? '') : ''); ?>">
                         </label>
-                        <label>Telefono titolare
+                        <label>Telefono
                             <input name="holder_phone" id="badge-holder-phone" maxlength="60" readonly
                                    value="<?php echo e($formKind !== 'pool' ? (string) ($editing['holder_phone'] ?? '') : ''); ?>">
                         </label>
@@ -335,16 +335,16 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
 
                 <!-- Referente: menù solo dipendenti; obbligatorio tranne dipendente (opzionale) -->
                 <div class="js-kind-host">
-                    <label>Filtra referente
-                        <input type="search" id="badge-host-filter" maxlength="80" autocomplete="off"
-                               placeholder="Filtra referente…">
-                    </label>
-                    <label><span id="badge-host-label">Referente aziendale</span><?php echo hqFieldHelp('Solo referenti interni (dipendenti). Email e telefono dalla selezione.'); ?>
-                        <select name="host_person_id" id="badge-host-select">
-                            <option value="">— Seleziona referente —</option>
-                        </select>
-                    </label>
-                    <div class="filters" style="align-items:end">
+                    <div class="hq-form-grid hq-form-grid-3">
+                        <label>Filtra referente
+                            <input type="search" id="badge-host-filter" maxlength="80" autocomplete="off"
+                                   placeholder="Filtra referente…">
+                        </label>
+                        <label class="hq-span-2"><span id="badge-host-label">Referente aziendale</span><?php echo hqFieldHelp('Solo dipendenti interni.'); ?>
+                            <select name="host_person_id" id="badge-host-select">
+                                <option value="">— Seleziona referente —</option>
+                            </select>
+                        </label>
                         <label>Email referente
                             <input name="host_email" id="badge-host-email" type="email" maxlength="190" readonly
                                    value="<?php echo e($hostEmail); ?>">
@@ -355,7 +355,7 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
                         </label>
                     </div>
                     <input type="hidden" name="host_name" id="badge-host-name" value="<?php echo e($hostLabel); ?>">
-                    <p class="note js-host-optional" <?php echo $formKind === 'employee' ? '' : 'hidden'; ?>>Per i dipendenti il referente interno è opzionale (utile per H&amp;S / sicurezza).</p>
+                    <p class="note js-host-optional" <?php echo $formKind === 'employee' ? '' : 'hidden'; ?>>Per i dipendenti il referente è opzionale (H&amp;S / sicurezza).</p>
                 </div>
 
                 <?php if ($editing && !in_array(($editing['status'] ?? ''), ['in_use'], true)): ?>

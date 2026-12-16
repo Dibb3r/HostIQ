@@ -65,8 +65,16 @@
     setOpen(overlay, true);
     window.setTimeout(function () {
       var nodes = focusables(overlay);
-      var prefer = qs('input:not([type="hidden"]), select, textarea, button.btn-primary', panel(overlay));
-      (prefer || nodes[0] || qs('[data-hq-dialog-close]', overlay) || panel(overlay)).focus();
+      // Evita autofocus su radio/checkbox (outline ellittico sul primo "Ospite" ecc.)
+      var prefer = qs(
+        'input:not([type="hidden"]):not([type="radio"]):not([type="checkbox"]):not([type="file"]), select, textarea, button.btn-primary',
+        panel(overlay)
+      );
+      var fallback = nodes.find(function (el) {
+        var t = (el.type || '').toLowerCase();
+        return t !== 'radio' && t !== 'checkbox' && t !== 'file';
+      });
+      (prefer || fallback || qs('[data-hq-dialog-close]', overlay) || panel(overlay)).focus();
     }, 30);
   }
 

@@ -69,6 +69,12 @@ button, a, label.choice, .suggest { cursor: pointer; }
     outline: 3px solid var(--focus);
     outline-offset: 2px;
 }
+/* Radio/checkbox: outline ellittico rumoroso — box-shadow compatto */
+input[type="radio"]:focus-visible,
+input[type="checkbox"]:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 55%, transparent);
+}
 .skip {
     position: absolute;
     left: 12px;
@@ -2551,6 +2557,9 @@ body.hq-glass-open { overflow: hidden; }
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 10px 14px;
 }
+.hq-form-grid-3 > .hq-span-2 {
+    grid-column: span 2;
+}
 .hq-billing-order-form .hq-form-grid > label {
     margin: 0;
     font-size: 0.88rem;
@@ -2596,7 +2605,84 @@ body.hq-glass-open { overflow: hidden; }
 }
 @media (max-width: 560px) {
     .hq-form-grid-3 { grid-template-columns: 1fr; }
+    .hq-form-grid-3 > .hq-span-2 { grid-column: span 1; }
     .hq-billing-totals-strip .is-total { margin-left: 0; width: 100%; }
+}
+
+/* Dialog Nuovo/Modifica badge: compatto */
+.hq-badge-form-dialog {
+    width: min(860px, 100%);
+    max-height: min(92vh, 680px);
+}
+.hq-badge-form-dialog .hq-glass-head {
+    padding: 10px 14px 8px 16px;
+}
+.hq-badge-form-dialog .hq-glass-head h2 {
+    font-size: 1.05rem;
+}
+.hq-badge-form-dialog .hq-glass-body {
+    padding: 10px 16px 12px;
+}
+.hq-badge-form.stack {
+    gap: 8px;
+    max-width: none;
+}
+.hq-badge-kind-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.45);
+}
+.hq-badge-kind-row legend {
+    padding: 0 4px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--muted);
+}
+.hq-badge-kind-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    font-size: 0.88rem;
+    line-height: 1.2;
+    cursor: pointer;
+}
+.hq-badge-kind-row label:has(input:checked) {
+    border-color: rgba(var(--brand-green-rgb), 0.35);
+    background: rgba(var(--brand-green-rgb), 0.08);
+    font-weight: 600;
+}
+.hq-badge-kind-row input {
+    margin: 0;
+    min-height: 0;
+}
+.hq-badge-form .hq-form-grid > label,
+.hq-badge-form > label {
+    margin: 0;
+    font-size: 0.86rem;
+}
+.hq-badge-form .hq-form-grid > label > input,
+.hq-badge-form .hq-form-grid > label > select,
+.hq-badge-form > label > input,
+.hq-badge-form > label > select {
+    margin-top: 3px;
+    padding: 6px 10px;
+    min-height: 0;
+}
+.hq-badge-form .note {
+    margin: 0;
+    font-size: 0.8rem;
+}
+.hq-badge-form .btn-row {
+    margin-top: 2px;
 }
 
 .hq-billing { padding-top: 10px; }
