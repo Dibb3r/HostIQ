@@ -37,6 +37,7 @@ $APP_CONFIG = [
     'MAILGUN_API_KEY' => $MAILGUN_API_KEY,
     'MAILGUN_DOMAIN' => $MAILGUN_DOMAIN,
     'MAIL_FROM' => $MAIL_FROM,
+    // Deprecato: usare Antenne Edge (token per-sede). Lasciare vuoto.
     'EMERGENCY_RFID_TOKEN' => '',
     'PRESENZE_API_URL' => '',
     'PRESENZE_API_TOKEN' => '',

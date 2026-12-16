@@ -8,11 +8,18 @@ header('Content-Type: application/json; charset=UTF-8');
 
 $gate = accGateByToken($pdo, (string) ($_GET['g'] ?? $_POST['g'] ?? ''));
 $user = accUser();
-$cfgToken = trim((string) accCfg('EMERGENCY_RFID_TOKEN', ''));
-$givenToken = trim((string) ($_SERVER['HTTP_X_EMERGENCY_TOKEN'] ?? $_POST['token'] ?? $_GET['token'] ?? ''));
-$tokenOk = $cfgToken !== '' && $givenToken !== '' && hash_equals($cfgToken, $givenToken);
 
-if (!$user && !$gate && !$tokenOk) {
+$givenToken = trim((string) ($_SERVER['HTTP_X_EDGE_TOKEN']
+    ?? $_SERVER['HTTP_X_EMERGENCY_TOKEN']
+    ?? $_POST['token']
+    ?? $_GET['token']
+    ?? ''));
+
+$edgeDevice = $givenToken !== '' ? hqEdgeDeviceByToken($pdo, $givenToken) : null;
+$deviceOk = $edgeDevice !== null;
+
+// Niente token globale: solo sessione, totem (gate) o device Edge per-sede.
+if (!$user && !$gate && !$deviceOk) {
     http_response_code(403);
     echo json_encode(['ok' => false, 'error' => 'Accesso negato'], JSON_UNESCAPED_UNICODE);
     exit;
@@ -20,12 +27,6 @@ if (!$user && !$gate && !$tokenOk) {
 
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $branchId = (int) ($_GET['branch'] ?? $_POST['branch'] ?? 0);
-if ($branchId <= 0 && $gate) {
-    $branchId = (int) ($gate['sd_branch_id'] ?? 0);
-}
-if ($branchId <= 0 && $user) {
-    $branchId = accWorkingBranchId(null);
-}
 
 $input = [];
 $contentType = (string) ($_SERVER['CONTENT_TYPE'] ?? '');
@@ -41,29 +42,70 @@ if ($branchId <= 0) {
     $branchId = (int) ($in['branch'] ?? 0);
 }
 
+// Device Edge: branch e muster forzati dal record (non dal client).
+$musterOverride = '';
+if ($deviceOk && $edgeDevice) {
+    $branchId = (int) ($edgeDevice['branch_id'] ?? 0);
+    $musterOverride = trim((string) ($edgeDevice['muster_point'] ?? ''));
+    hqEdgeDeviceTouch($pdo, (int) ($edgeDevice['id'] ?? 0));
+} elseif ($branchId <= 0 && $gate) {
+    $branchId = (int) ($gate['sd_branch_id'] ?? 0);
+} elseif ($branchId <= 0 && $user) {
+    $branchId = accWorkingBranchId(null);
+}
+
 $action = (string) ($in['action'] ?? $_GET['action'] ?? 'state');
 $actor = $user
     ? (string) ($user['full_name'] ?? $user['username'] ?? 'Operatore')
-    : ($gate ? ('Totem ' . (string) ($gate['name'] ?? '')) : 'RFID');
+    : ($gate
+        ? ('Totem ' . (string) ($gate['name'] ?? ''))
+        : ($deviceOk
+            ? ('Edge ' . (string) ($edgeDevice['name'] ?? 'antenna'))
+            : 'RFID'));
 
 try {
     if ($method === 'GET' || $action === 'state') {
+        if ($branchId <= 0) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Sede mancante'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
         echo json_encode(['ok' => true, 'state' => accEmergencyState($pdo, $branchId)], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
     if ($action === 'rfid_read') {
-        if (!$tokenOk && !$user) {
+        // Solo device per-sede o utente loggato (board). Niente token globale.
+        if (!$deviceOk && !$user) {
             http_response_code(403);
-            echo json_encode(['ok' => false, 'error' => 'Token RFID richiesto'], JSON_UNESCAPED_UNICODE);
+            echo json_encode([
+                'ok' => false,
+                'error' => 'Serve token device Edge (per sede) oppure sessione operatore.',
+            ], JSON_UNESCAPED_UNICODE);
             exit;
         }
+        if ($branchId <= 0) {
+            http_response_code(400);
+            echo json_encode(['ok' => false, 'error' => 'Sede mancante'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        $muster = $musterOverride !== ''
+            ? $musterOverride
+            : (string) ($in['muster_point'] ?? '');
         $result = accEmergencyRfidRead(
             $pdo,
             $branchId,
             (string) ($in['rfid_code'] ?? ''),
-            (string) ($in['muster_point'] ?? '')
+            $muster
         );
+        if ($deviceOk) {
+            $result['device'] = [
+                'id' => (int) ($edgeDevice['id'] ?? 0),
+                'name' => (string) ($edgeDevice['name'] ?? ''),
+                'branch_id' => $branchId,
+                'muster_point' => $muster,
+            ];
+        }
         echo json_encode($result, JSON_UNESCAPED_UNICODE);
         exit;
     }
@@ -110,7 +152,6 @@ try {
                     : ('Email inviata a ' . $n . ' responsabili.');
             }
         } elseif (!empty($result['last_error']) && empty($result['error'])) {
-            // Difesa: last_error provider sempre visibile in UI board / auth_mail.
             $result['error'] = (string) $result['last_error'];
         }
         echo json_encode($result, JSON_UNESCAPED_UNICODE);

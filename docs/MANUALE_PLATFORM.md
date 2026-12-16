@@ -27,6 +27,8 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 | Simula utenti | `platform/impersonate.php` | Simula un login **oppure** Apri ambiente su tenant anche senza utenti |
 | Piani e listino | `platform/plans.php` | €/utente, antenna, badge, minimi |
 | Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti |
+| Antenne Edge | `platform/edge_devices.php` | Token per-sede per reader outdoor → HTTPS cloud (no VPN) |
+| Dashboard | `platform/index.php` | KPI / grafici hub (`includes/stats.php`) |
 | **Posta Core-One** | `platform/mail.php` | **Tua** email notifiche (`support@…`) + SMTP invio (Aruba). Non è la posta del cliente. |
 | Log email | `platform/email_logs.php` | Invii ok/errore (stile PrascoSD) |
 | Log sistema | `platform/system_logs.php` | Audit azioni (login, utenti, settings, …) |

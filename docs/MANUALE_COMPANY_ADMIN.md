@@ -36,6 +36,7 @@ Non appena identità + sede + ingresso sono ok, la **console si sblocca da sola*
 | **Anagrafiche** | Persone + ruoli H&S + (opzionale) accesso app | Solo admin |
 | **Badge** | Stock RFID / permanenti | Admin, oppure `badges` |
 | **Ingressi** | Totem, token, sede, fotocamera | Admin, oppure `gates` |
+| **Antenne Edge** | Reader outdoor punto raccolta → HostIQ cloud (token per sede) | Solo admin |
 | **Sedi** | Struttura sedi / punto raccolta | **Solo admin** |
 | **Sale riunioni** (config catalogo) | Sale per sede / mailbox | Admin, oppure `meetings` |
 | **Zone** | Ufficio / magazzino / cantiere | Solo admin |

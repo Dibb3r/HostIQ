@@ -24,6 +24,7 @@ require_once __DIR__ . '/includes/tenant_schema.php';
 require_once __DIR__ . '/includes/billing.php';
 require_once __DIR__ . '/includes/tenant.php';
 require_once __DIR__ . '/includes/partners.php';
+require_once __DIR__ . '/includes/stats.php';
 require_once __DIR__ . '/includes/platform_mail.php';
 require_once __DIR__ . '/includes/password_policy.php';
 require_once __DIR__ . '/includes/usage_alerts.php';
@@ -36,6 +37,7 @@ require_once __DIR__ . '/includes/privacy.php';
 require_once __DIR__ . '/includes/rfid_badges.php';
 require_once __DIR__ . '/includes/presenze.php';
 require_once __DIR__ . '/includes/emergency.php';
+require_once __DIR__ . '/includes/edge_devices.php';
 require_once __DIR__ . '/includes/audit.php';
 require_once __DIR__ . '/includes/impersonate.php';
 require_once __DIR__ . '/includes/kiosk_media.php';
@@ -68,6 +70,13 @@ try {
     if (function_exists('hqMailLogEnsureSchema')) {
         try {
             hqMailLogEnsureSchema($pdo);
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
+    if (function_exists('hqEdgeDevicesEnsureSchema')) {
+        try {
+            hqEdgeDevicesEnsureSchema($pdo);
         } catch (Throwable $e) {
             // ignore
         }

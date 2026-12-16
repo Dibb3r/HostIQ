@@ -1,5 +1,7 @@
 config.local.php
 Prod_files/config.local.php
+edge/config.local.php
+edge/queue.jsonl
 .env
 .env.*
 !.env.example

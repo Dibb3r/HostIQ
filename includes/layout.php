@@ -44,6 +44,7 @@ function accLayoutStart(string $title, string $active): void
             'platform/impersonate.php' => ['Simula utenti', 'users'],
             'platform/plans.php' => ['Piani e listino', 'settings'],
             'platform/billing.php' => ['Pagamenti e rinnovi', 'clock'],
+            'platform/edge_devices.php' => ['Antenne Edge', 'alert'],
             'platform/mail.php' => ['Posta Core-One', 'settings'],
             'platform/email_logs.php' => ['Log email', 'clock'],
             'platform/system_logs.php' => ['Log sistema', 'clock'],
@@ -79,6 +80,9 @@ function accLayoutStart(string $title, string $active): void
                 // Posta/WhatsApp e anagrafica sedi: solo responsabile azienda
                 $settingsNav['admin/auth_mail.php'] = ['Autenticazione aziendale', 'settings'];
                 $settingsNav['admin/branches.php'] = ['Sedi', 'building'];
+                if (accIsAdmin()) {
+                    $settingsNav['admin/edge_devices.php'] = ['Antenne Edge', 'alert'];
+                }
                 $settingsNav['admin/zones.php'] = ['Zone', 'building'];
             }
             // meetings = prenotazione + catalogo sale (non posta né sedi)
