@@ -59,10 +59,14 @@ function accLayoutStart(string $title, string $active): void
         $nav = [
             'index.php' => ['Presenti', 'users'],
             'desk.php' => ['Registra', 'plus'],
-            'rooms/index.php' => ['Sale', 'building'],
             'history.php' => ['Storico', 'clock'],
-            'emergenza.php' => ['Emergenza', 'alert'],
         ];
+        if (accIsAdmin($user) || accCan('meetings', $user)) {
+            $nav['rooms/index.php'] = ['Sale', 'building'];
+        }
+        if (accIsAdmin($user) || accCan('emergency', $user)) {
+            $nav['emergenza.php'] = ['Emergenza', 'alert'];
+        }
         $settingsLabel = 'Configurazione azienda';
         if (accIsAdmin($user) || accCan('meetings', $user) || accCan('company', $user) || accCan('gates', $user) || accCan('badges', $user) || accCan('media', $user) || accCan('emergency', $user)) {
             if (accIsAdmin($user)) {
@@ -72,17 +76,17 @@ function accLayoutStart(string $title, string $active): void
                 }
                 $settingsNav['admin/people.php'] = ['Anagrafiche', 'users'];
                 $settingsNav['admin/quotes.php'] = ['Preventivi hardware', 'clock'];
-            }
-            if (accIsAdmin($user) || accCan('meetings', $user)) {
+                // Posta/WhatsApp e anagrafica sedi: solo responsabile azienda
                 $settingsNav['admin/auth_mail.php'] = ['Autenticazione aziendale', 'settings'];
                 $settingsNav['admin/branches.php'] = ['Sedi', 'building'];
+                $settingsNav['admin/zones.php'] = ['Zone', 'building'];
+            }
+            // meetings = prenotazione + catalogo sale (non posta né sedi)
+            if (accIsAdmin($user) || accCan('meetings', $user)) {
                 $settingsNav['admin/rooms.php'] = ['Sale riunioni', 'building'];
             }
             if (accIsAdmin($user) || accCan('gates', $user)) {
                 $settingsNav['admin/gates.php'] = ['Ingressi', 'in'];
-            }
-            if (accIsAdmin($user)) {
-                $settingsNav['admin/zones.php'] = ['Zone', 'building'];
             }
             if (accIsAdmin($user) || accCan('badges', $user)) {
                 $settingsNav['admin/rfid_badges.php'] = ['Badge', 'qr'];

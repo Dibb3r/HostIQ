@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_connect.php';
-if (!accIsAdmin() && !accCan('meetings') && !accCan('company')) {
+if (!accIsAdmin()) {
     http_response_code(403);
-    exit('Permesso insufficiente.');
+    exit('Solo l’amministratore azienda può gestire le sedi.');
 }
 hqRequireTenantOps();
 

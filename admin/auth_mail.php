@@ -3,9 +3,9 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_connect.php';
-if (!accIsAdmin() && !accCan('meetings')) {
+if (!accIsAdmin()) {
     http_response_code(403);
-    exit('Permesso riunioni / admin richiesto.');
+    exit('Solo l’amministratore azienda può configurare posta e WhatsApp.');
 }
 hqRequireTenantOps();
 hqEnsureTenantSchema($pdo);
