@@ -79,29 +79,26 @@ $formatEur = static function (int $cents): string {
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Console partner', 'partner/index.php');
 ?>
-<section class="hq-hero">
+<section class="hq-hero hq-partner-hero">
     <div>
         <p class="hq-kicker">Vendite indirette · HostIQ</p>
         <h2 class="hq-title"><?php echo e((string) $partner['firm_name']); ?></h2>
-        <p class="hq-lead">
-            Gestisci i tuoi clienti finali. Core-One fattura te; tu fatturi loro.
-            Nelle informative legali e kiosk compare la tua ragione sociale, con Core-One come sub-responsabile infrastruttura.
-        </p>
+        <p class="hq-lead">Clienti finali del canale · Core-One ti fattura; tu fatturi loro.</p>
     </div>
-    <div class="hq-stat-grid">
-        <article class="hq-stat"><span>Clienti</span><strong><?php echo (int) count($companies); ?></strong></article>
-        <article class="hq-stat"><span>Codice</span><strong><?php echo e((string) $partner['referral_code']); ?></strong></article>
-        <article class="hq-stat"><span>Margine Core-One</span><strong><?php echo e(number_format((float) $partner['commission_rate'], 1, ',', '.')); ?>%</strong></article>
-        <article class="hq-stat"><span>Tuo markup</span><strong><?php echo e(number_format((float) ($partner['reseller_markup_rate'] ?? 0), 1, ',', '.')); ?>%</strong></article>
+    <div class="hq-partner-meta">
+        <span><em>Clienti</em> <strong><?php echo (int) count($companies); ?></strong></span>
+        <span><em>Codice</em> <strong><?php echo e((string) $partner['referral_code']); ?></strong></span>
+        <span><em>Core-One</em> <strong><?php echo e(number_format((float) $partner['commission_rate'], 1, ',', '.')); ?>%</strong></span>
+        <span><em>Markup</em> <strong><?php echo e(number_format((float) ($partner['reseller_markup_rate'] ?? 0), 1, ',', '.')); ?>%</strong></span>
     </div>
 </section>
 
-<section class="hq-panel">
+<section class="hq-panel hq-partner-clients">
     <header class="hq-panel-head hq-toolbar">
-        <div><h2>I tuoi clienti</h2></div>
+        <div><h2>I miei clienti</h2></div>
         <div class="btn-row">
-            <a class="btn" href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">Offerte canale</a>
-            <a class="btn" href="<?php echo e(accAppUrl('legal/index.php')); ?>">Informative (bozza)</a>
+            <a class="btn" href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">Offerte</a>
+            <a class="btn" href="<?php echo e(accAppUrl('legal/index.php')); ?>">Informative</a>
             <a class="btn btn-primary" href="<?php echo e(accAppUrl('partner/index.php?new=1')); ?>">Nuovo</a>
         </div>
     </header>
@@ -109,14 +106,16 @@ accLayoutStart('Console partner', 'partner/index.php');
         <p class="note">Nessun cliente ancora.</p>
     <?php else: ?>
         <div class="hq-table-wrap">
-            <table class="hq-table">
+            <table class="hq-table hq-partner-clients-table">
                 <thead><tr><th>Azienda</th><th>Stato</th><th>Billing</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($companies as $c): ?>
                     <tr>
                         <td>
                             <strong><?php echo e((string) $c['name']); ?></strong>
-                            <div class="hq-muted"><?php echo e((string) $c['slug']); ?></div>
+                            <?php if (trim((string) ($c['slug'] ?? '')) !== ''): ?>
+                                <span class="hq-muted hq-partner-slug"> · <?php echo e((string) $c['slug']); ?></span>
+                            <?php endif; ?>
                         </td>
                         <td><?php echo e((string) $c['status']); ?></td>
                         <td><?php echo e((string) $c['billing_status']); ?></td>
@@ -127,7 +126,7 @@ accLayoutStart('Console partner', 'partner/index.php');
                                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                 <input type="hidden" name="action" value="switch">
                                 <input type="hidden" name="company_id" value="<?php echo (int) $c['id']; ?>">
-                                <button class="btn btn-primary" type="submit">Apri ambiente</button>
+                                <button class="btn btn-primary" type="submit">Apri</button>
                             </form>
                         </td>
                     </tr>

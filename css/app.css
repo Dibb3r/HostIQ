@@ -1606,6 +1606,75 @@ body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
 .hq-panel .hq-stat span { color: var(--muted); }
 .hq-panel .hq-stat strong { color: var(--ink); }
 
+/* Console partner: hero + lista clienti più densi */
+.hq-partner-hero {
+    gap: 12px;
+    margin: 0 0 14px;
+    padding: 16px 18px;
+    border-radius: 16px;
+}
+.hq-partner-hero .hq-kicker { margin: 0 0 4px; }
+.hq-partner-hero .hq-title {
+    margin: 0 0 4px;
+    font-size: clamp(1.25rem, 2vw, 1.55rem);
+}
+.hq-partner-hero .hq-lead {
+    margin: 0;
+    font-size: 0.9rem;
+    max-width: none;
+}
+.hq-partner-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    align-items: baseline;
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 0.84rem;
+    color: rgba(244, 247, 245, 0.72);
+}
+.hq-partner-meta em {
+    font-style: normal;
+    margin-right: 4px;
+}
+.hq-partner-meta strong {
+    color: #f4f7f5;
+    font-weight: 700;
+}
+.hq-partner-clients {
+    padding: 14px 16px;
+    margin-bottom: 16px;
+}
+.hq-partner-clients .hq-panel-head {
+    margin-bottom: 10px;
+}
+.hq-partner-clients .hq-panel-head h2 {
+    margin: 0;
+    font-size: 1.05rem;
+}
+.hq-partner-clients-table th,
+.hq-partner-clients-table td {
+    padding: 7px 8px;
+    vertical-align: middle;
+    font-size: 0.9rem;
+}
+.hq-partner-clients-table th {
+    font-size: 0.72rem;
+}
+.hq-partner-slug {
+    font-size: 0.8rem;
+    font-weight: 400;
+}
+.hq-partner-clients-table .btn-row {
+    gap: 6px;
+    justify-content: flex-end;
+}
+.hq-partner-clients-table .btn {
+    padding: 5px 10px;
+    font-size: 0.8rem;
+    min-height: 0;
+}
+
 .hq-quote-matrix th:nth-child(n+2),
 .hq-quote-matrix td:nth-child(n+2) {
     text-align: center;
