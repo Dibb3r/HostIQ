@@ -121,16 +121,37 @@ function accLayoutStart(string $title, string $active): void
     <?php echo accBrandThemeStyleHtml($pdo); ?>
     <?php echo accFaviconLinksHtml(); ?>
 </head>
-<body class="<?php echo $platformHome ? 'is-platform' : ($partnerHome ? 'is-partner' : ($inTenant ? 'is-tenant-console' : '')); ?>"<?php echo (function_exists('hqIsImpersonating') && hqIsImpersonating()) ? ' data-impersonating="1"' : ''; ?>>
+<?php
+$impersonatingNow = function_exists('hqIsImpersonating') && hqIsImpersonating();
+$impersonatingPartner = $impersonatingNow && function_exists('accIsPartner') && accIsPartner($user);
+$bodyClasses = [];
+if ($platformHome) {
+    $bodyClasses[] = 'is-platform';
+} elseif ($partnerHome) {
+    $bodyClasses[] = 'is-partner';
+} elseif ($inTenant) {
+    $bodyClasses[] = 'is-tenant-console';
+}
+if ($impersonatingPartner) {
+    $bodyClasses[] = 'is-impersonating-partner';
+}
+?>
+<body class="<?php echo e(implode(' ', $bodyClasses)); ?>"<?php
+    if ($impersonatingNow) {
+        echo ' data-impersonating="1"';
+        echo $impersonatingPartner ? ' data-impersonate-role="partner"' : ' data-impersonate-role="user"';
+    }
+?>>
 <a class="skip" href="#contenuto">Vai al contenuto</a>
-<?php if (function_exists('hqIsImpersonating') && hqIsImpersonating()):
+<?php if ($impersonatingNow):
     $impBannerName = (string) (($user['full_name'] ?? '') !== '' ? $user['full_name'] : ($user['username'] ?? ''));
     $impBannerUser = (string) ($user['username'] ?? '');
     $impFrom = hqGetImpersonator();
     ?>
-    <div class="hq-impersonate-banner" role="status">
+    <div class="hq-impersonate-banner<?php echo $impersonatingPartner ? ' is-partner' : ' is-user'; ?>" role="status">
         <div class="hq-impersonate-banner-text">
-            <span>Simulazione utente <strong><?php echo e($impBannerName); ?></strong> (@<?php echo e($impBannerUser); ?>)<?php
+            <span><?php echo $impersonatingPartner ? 'Simulazione partner' : 'Simulazione utente'; ?>
+                <strong><?php echo e($impBannerName); ?></strong> (@<?php echo e($impBannerUser); ?>)<?php
             if ($impFrom && ($impFrom['username'] ?? '') !== ''):
                 ?> · da @<?php echo e((string) $impFrom['username']); ?><?php
             endif; ?></span>
@@ -208,7 +229,7 @@ function accLayoutStart(string $title, string $active): void
         </header>
         <div class="content" id="contenuto">
             <?php if ($inTenant && $workingCo): ?>
-                <p class="banner hq-tenant-banner" role="status">
+                <p class="banner hq-tenant-banner<?php echo $isPartner ? ' is-partner' : ' is-platform'; ?>" role="status">
                     <?php if ($isPartner): ?>
                         Stai configurando <strong><?php echo e((string) $workingCo['name']); ?></strong> come partner di canale.
                     <?php else: ?>

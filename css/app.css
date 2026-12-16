@@ -1868,6 +1868,12 @@ body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
     color: #9a3412;
 }
 .hq-tenant-banner a { color: #9a3412; font-weight: 700; }
+.hq-tenant-banner.is-partner {
+    background: #eef2ff;
+    border-color: #a5b4fc;
+    color: #3730a3;
+}
+.hq-tenant-banner.is-partner a { color: #312e81; font-weight: 700; }
 
 .hq-impersonate-banner {
     position: sticky;
@@ -1879,11 +1885,18 @@ body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.45rem 1rem;
+    /* Utente tenant: arancio */
     background: linear-gradient(90deg, #c2410c 0%, #ea580c 55%, #f59e0b 100%);
     color: #fff7ed;
     box-shadow: 0 2px 10px rgba(194, 65, 12, 0.35);
     font-size: 0.88rem;
     font-weight: 600;
+}
+/* Partner: blu/indigo, distinto dalla simulazione utente */
+.hq-impersonate-banner.is-partner {
+    background: linear-gradient(90deg, #312e81 0%, #4338ca 50%, #6366f1 100%);
+    color: #eef2ff;
+    box-shadow: 0 2px 10px rgba(49, 46, 129, 0.4);
 }
 .hq-impersonate-banner-text {
     min-width: 0;
@@ -1896,12 +1909,15 @@ body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
     flex-shrink: 0;
     border: 1px solid rgba(255, 247, 237, 0.55);
     background: rgba(0, 0, 0, 0.18);
-    color: #fff7ed;
+    color: inherit;
     border-radius: 999px;
     padding: 0.28rem 0.85rem;
     font-size: 0.8rem;
     font-weight: 700;
     cursor: pointer;
+}
+.hq-impersonate-banner.is-partner .hq-impersonate-exit-btn {
+    border-color: rgba(238, 242, 255, 0.55);
 }
 .hq-impersonate-exit-btn:hover { background: rgba(0, 0, 0, 0.28); }
 body[data-impersonating="1"] .side {
