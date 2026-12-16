@@ -338,6 +338,160 @@ function hqLegalInfrastructureParty(): array
 }
 
 /**
+ * Aggiornamento anagrafica legale/privacy da console partner (self-service).
+ * Non modifica: referral_code, commission_rate, status, notes.
+ *
+ * @param array<string,mixed> $in
+ * @return array{ok:bool,error?:string,id?:int}
+ */
+function hqPartnerSaveProfile(PDO $pdo, int $partnerId, array $in): array
+{
+    hqPartnersEnsureSchema($pdo);
+    $row = hqPartnerById($pdo, $partnerId);
+    if (!$row) {
+        return ['ok' => false, 'error' => 'Partner non trovato.'];
+    }
+    $firm = trim((string) ($in['firm_name'] ?? $row['firm_name'] ?? ''));
+    if ($firm === '') {
+        return ['ok' => false, 'error' => 'Nome commerciale obbligatorio.'];
+    }
+    $legal = trim((string) ($in['legal_name'] ?? ''));
+    if ($legal === '') {
+        $legal = $firm;
+    }
+    $vat = strtoupper(preg_replace('/\s+/', '', (string) ($in['vat_number'] ?? '')) ?: '');
+    $tax = strtoupper(preg_replace('/\s+/', '', (string) ($in['tax_code'] ?? '')) ?: '');
+    $addr = trim((string) ($in['legal_address'] ?? ''));
+    $city = trim((string) ($in['legal_city'] ?? ''));
+    $postal = trim((string) ($in['legal_postal'] ?? ''));
+    $country = strtoupper(substr(trim((string) ($in['legal_country'] ?? 'IT')) ?: 'IT', 0, 2));
+    $pec = strtolower(trim((string) ($in['pec_email'] ?? '')));
+    $inv = strtolower(trim((string) ($in['invoice_email'] ?? '')));
+    $priv = strtolower(trim((string) ($in['privacy_email'] ?? '')));
+    $phone = trim((string) ($in['phone'] ?? ''));
+    $iban = strtoupper(preg_replace('/\s+/', '', (string) ($in['iban'] ?? '')) ?: '');
+    $bank = trim((string) ($in['bank_name'] ?? ''));
+    $brand = trim((string) ($in['brand_label'] ?? ''));
+    foreach ([$pec, $inv, $priv] as $em) {
+        if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) {
+            return ['ok' => false, 'error' => 'Email non valida.'];
+        }
+    }
+    try {
+        $pdo->prepare(
+            'UPDATE partners SET
+                firm_name=?, legal_name=?, vat_number=?, tax_code=?, legal_address=?, legal_city=?,
+                legal_postal=?, legal_country=?, pec_email=?, invoice_email=?, privacy_email=?,
+                phone=?, iban=?, bank_name=?, brand_label=?
+             WHERE id=?'
+        )->execute([
+            $firm, $legal, $vat, $tax, $addr, $city, $postal, $country,
+            $pec, $inv, $priv, $phone, $iban, $bank, $brand, $partnerId,
+        ]);
+        return ['ok' => true, 'id' => $partnerId];
+    } catch (Throwable $e) {
+        return ['ok' => false, 'error' => 'Salvataggio anagrafica non riuscito.'];
+    }
+}
+
+/**
+ * Collega un tenant al partner (Platform). partnerId=0 → vendita diretta.
+ *
+ * @return array{ok:bool,error?:string}
+ */
+function hqPartnerSetCompany(PDO $pdo, int $companyId, int $partnerId): array
+{
+    hqPartnersEnsureSchema($pdo);
+    if ($companyId <= 0) {
+        return ['ok' => false, 'error' => 'Cliente non valido.'];
+    }
+    $co = function_exists('hqCompanyById') ? hqCompanyById($pdo, $companyId) : null;
+    if (!$co) {
+        return ['ok' => false, 'error' => 'Cliente non trovato.'];
+    }
+    if ($partnerId > 0 && !hqPartnerById($pdo, $partnerId)) {
+        return ['ok' => false, 'error' => 'Partner non trovato.'];
+    }
+    $pdo->prepare('UPDATE companies SET partner_id = ? WHERE id = ?')
+        ->execute([$partnerId > 0 ? $partnerId : null, $companyId]);
+    return ['ok' => true];
+}
+
+/** Tenant senza partner (vendita diretta) per select Platform. */
+function hqCompaniesWithoutPartner(PDO $pdo): array
+{
+    hqPartnersEnsureSchema($pdo);
+    return $pdo->query(
+        'SELECT id, name, slug, status, billing_status FROM companies
+         WHERE partner_id IS NULL OR partner_id = 0
+         ORDER BY name ASC'
+    )->fetchAll() ?: [];
+}
+
+/**
+ * Pagamenti dei clienti del partner (canoni / HW fatturati sul tenant).
+ *
+ * @return list<array<string,mixed>>
+ */
+function hqPartnerPayments(PDO $pdo, int $partnerId, int $limit = 100): array
+{
+    hqPartnersEnsureSchema($pdo);
+    if ($partnerId <= 0) {
+        return [];
+    }
+    if (function_exists('hqEnsureTenantSchema')) {
+        hqEnsureTenantSchema($pdo);
+    }
+    $limit = max(1, min(200, $limit));
+    try {
+        $st = $pdo->prepare(
+            "SELECT p.*, c.name AS company_name
+             FROM company_payments p
+             INNER JOIN companies c ON c.id = p.company_id
+             WHERE c.partner_id = ?
+             ORDER BY p.created_at DESC
+             LIMIT {$limit}"
+        );
+        $st->execute([$partnerId]);
+        return $st->fetchAll() ?: [];
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
+ * Ordini/preventivi dei clienti del partner.
+ *
+ * @return list<array<string,mixed>>
+ */
+function hqPartnerOrders(PDO $pdo, int $partnerId, int $limit = 100): array
+{
+    hqPartnersEnsureSchema($pdo);
+    if ($partnerId <= 0) {
+        return [];
+    }
+    if (function_exists('hqBillingEnsureSchema')) {
+        hqBillingEnsureSchema($pdo);
+    }
+    $limit = max(1, min(200, $limit));
+    try {
+        $st = $pdo->prepare(
+            "SELECT o.*, c.name AS company_name, pl.name AS plan_name
+             FROM company_orders o
+             INNER JOIN companies c ON c.id = o.company_id
+             LEFT JOIN billing_plans pl ON pl.id = o.plan_id
+             WHERE c.partner_id = ?
+             ORDER BY o.created_at DESC
+             LIMIT {$limit}"
+        );
+        $st->execute([$partnerId]);
+        return $st->fetchAll() ?: [];
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/**
  * Crea (o aggiorna) utente login partner.
  *
  * @return array{ok:bool,error?:string,user_id?:int}

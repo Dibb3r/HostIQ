@@ -28,6 +28,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             accEnterTenantConsole($cid);
             $name = (string) (hqCompanyById($pdo, $cid)['name'] ?? '');
             accFlash('Ambiente cliente aperto: ' . $name . '.');
+            $next = trim((string) ($_POST['next'] ?? ''));
+            $allowedNext = ['admin/console.php', 'admin/quotes.php', 'admin/onboarding.php', 'admin/settings.php'];
+            if ($next !== '' && in_array($next, $allowedNext, true)) {
+                accRedirect($next);
+            }
             accRedirect('admin/console.php');
         }
         if ($action === 'create_company' && accIsPartner()) {
@@ -48,6 +53,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             accEnterTenantConsole($cid);
             accRedirect('admin/onboarding.php');
         }
+        if ($action === 'save_profile' && (accIsPartner() || accIsPlatform())) {
+            $result = hqPartnerSaveProfile($pdo, $partnerId, $_POST);
+            if (empty($result['ok'])) {
+                throw new InvalidArgumentException((string) ($result['error'] ?? 'Salvataggio non riuscito.'));
+            }
+            accFlash('Anagrafica partner aggiornata. Compare nelle informative e nel kiosk dei tuoi clienti.');
+            accRedirect('partner/index.php#anagrafica');
+        }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
     }
@@ -56,6 +69,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 
 $companies = hqPartnerCompanies($pdo, $partnerId);
 $plans = hqBillingPlans($pdo, true);
+$wantNew = isset($_GET['new']);
+$payments = hqPartnerPayments($pdo, $partnerId, 50);
+$orders = hqPartnerOrders($pdo, $partnerId, 50);
+$formatEur = static function (int $cents): string {
+    return number_format($cents / 100, 2, ',', '.') . ' €';
+};
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Console partner', 'partner/index.php');
@@ -101,7 +120,13 @@ accLayoutStart('Console partner', 'partner/index.php');
                         <td><?php echo e((string) $c['billing_status']); ?></td>
                         <td class="btn-row">
                             <a class="btn" href="<?php echo e(accAppUrl('legal/index.php?company_id=' . (int) $c['id'])); ?>">Legale</a>
-                            <a class="btn" href="<?php echo e(accAppUrl('admin/quotes.php')); ?>" onclick="return true;">Preventivi*</a>
+                            <form method="post">
+                                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                <input type="hidden" name="action" value="switch">
+                                <input type="hidden" name="company_id" value="<?php echo (int) $c['id']; ?>">
+                                <input type="hidden" name="next" value="admin/quotes.php">
+                                <button class="btn" type="submit">Preventivi</button>
+                            </form>
                             <form method="post">
                                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                 <input type="hidden" name="action" value="switch">
@@ -114,11 +139,10 @@ accLayoutStart('Console partner', 'partner/index.php');
                 </tbody>
             </table>
         </div>
-        <p class="hint">* Preventivi hardware: apri prima l’ambiente cliente, poi «Preventivi hardware» in console.</p>
     <?php endif; ?>
 </section>
 
-<div class="hq-glass-overlay" id="cliente-form" hidden data-hq-dialog>
+<div class="hq-glass-overlay" id="cliente-form" hidden data-hq-dialog<?php echo $wantNew ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="cliente-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
@@ -156,18 +180,119 @@ accLayoutStart('Console partner', 'partner/index.php');
     </div>
 </div>
 
-<section class="hq-panel">
-    <header class="hq-panel-head"><div><h2>I tuoi dati in informative</h2></div></header>
-    <p>
-        <strong><?php echo e((string) ($partner['legal_name'] ?: $partner['firm_name'])); ?></strong>
-        <?php if ($partner['vat_number']): ?> · P.IVA <?php echo e((string) $partner['vat_number']); ?><?php endif; ?>
-        <?php if ($partner['privacy_email'] || $partner['invoice_email']): ?>
-            · privacy <?php echo e((string) ($partner['privacy_email'] ?: $partner['invoice_email'])); ?>
-        <?php endif; ?>
-    </p>
-    <p class="hint">
-        Sub-responsabile infrastruttura (fisso): Core-One Srl — prodotto HostIQ.
-        Per aggiornare anagrafica legale contatta Core-One oppure chiedi modifica da Platform.
-    </p>
+<section class="hq-panel" id="anagrafica">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Anagrafica in informative</h2>
+            <p>Dati che compaiono in ToS/DPA/kiosk dei tuoi clienti. Codice partner e margine Core-One restano gestiti da Platform.</p>
+        </div>
+    </header>
+    <form class="stack" method="post">
+        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+        <input type="hidden" name="action" value="save_profile">
+        <div class="hq-form-grid">
+            <label>Nome commerciale<?php echo hqFieldHelp('Nome con cui appari in console e canale.'); ?>
+                <input name="firm_name" required maxlength="160" value="<?php echo e((string) ($partner['firm_name'] ?? '')); ?>">
+            </label>
+            <label>Ragione sociale<?php echo hqFieldHelp('Denominazione legale. Se vuota = nome commerciale.'); ?>
+                <input name="legal_name" maxlength="190" value="<?php echo e((string) ($partner['legal_name'] ?? '')); ?>">
+            </label>
+            <label>Brand in informative<?php echo hqFieldHelp('Testo brand nelle informative privacy.'); ?>
+                <input name="brand_label" maxlength="120" value="<?php echo e((string) ($partner['brand_label'] ?? '')); ?>">
+            </label>
+            <label>P.IVA
+                <input name="vat_number" maxlength="32" value="<?php echo e((string) ($partner['vat_number'] ?? '')); ?>" spellcheck="false">
+            </label>
+            <label>Codice fiscale
+                <input name="tax_code" maxlength="32" value="<?php echo e((string) ($partner['tax_code'] ?? '')); ?>" spellcheck="false">
+            </label>
+            <label>Sede legale
+                <input name="legal_address" maxlength="255" value="<?php echo e((string) ($partner['legal_address'] ?? '')); ?>">
+            </label>
+            <label>Città
+                <input name="legal_city" maxlength="120" value="<?php echo e((string) ($partner['legal_city'] ?? '')); ?>">
+            </label>
+            <label>CAP
+                <input name="legal_postal" maxlength="16" value="<?php echo e((string) ($partner['legal_postal'] ?? '')); ?>">
+            </label>
+            <label>Paese
+                <input name="legal_country" maxlength="2" value="<?php echo e((string) ($partner['legal_country'] ?? 'IT')); ?>">
+            </label>
+            <label>Email fatturazione
+                <input name="invoice_email" type="email" maxlength="190" value="<?php echo e((string) ($partner['invoice_email'] ?? '')); ?>">
+            </label>
+            <label>Email privacy
+                <input name="privacy_email" type="email" maxlength="190" value="<?php echo e((string) ($partner['privacy_email'] ?? '')); ?>">
+            </label>
+            <label>PEC
+                <input name="pec_email" type="email" maxlength="190" value="<?php echo e((string) ($partner['pec_email'] ?? '')); ?>">
+            </label>
+            <label>Telefono
+                <input name="phone" maxlength="64" value="<?php echo e((string) ($partner['phone'] ?? '')); ?>">
+            </label>
+            <label>IBAN
+                <input name="iban" maxlength="64" value="<?php echo e((string) ($partner['iban'] ?? '')); ?>" spellcheck="false">
+            </label>
+            <label>Banca
+                <input name="bank_name" maxlength="120" value="<?php echo e((string) ($partner['bank_name'] ?? '')); ?>">
+            </label>
+        </div>
+        <p class="hint">Sub-responsabile infrastruttura (fisso): Core-One Srl — prodotto HostIQ. Codice <code><?php echo e((string) $partner['referral_code']); ?></code> · margine Core-One <?php echo e(number_format((float) $partner['commission_rate'], 1, ',', '.')); ?>%.</p>
+        <div class="btn-row">
+            <button class="btn btn-primary" type="submit">Salva anagrafica</button>
+        </div>
+    </form>
+</section>
+
+<section class="hq-panel" id="canoni">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Canoni e ordini (clienti del canale)</h2>
+            <p>Riepilogo di pagamenti e preventivi/ordini sui tuoi tenant. Core-One fattura te a listino canale; i dettagli commerciali verso il cliente finale restano fuori HostIQ.</p>
+        </div>
+    </header>
+    <h3>Pagamenti recenti</h3>
+    <?php if (!$payments): ?>
+        <p class="note">Nessun pagamento registrato sui tuoi clienti.</p>
+    <?php else: ?>
+        <div class="hq-table-wrap">
+            <table class="hq-table">
+                <thead><tr><th>Cliente</th><th>Periodo</th><th>Importo</th><th>Stato</th><th>Tipo</th></tr></thead>
+                <tbody>
+                <?php foreach ($payments as $pay): ?>
+                    <tr>
+                        <td><?php echo e((string) ($pay['company_name'] ?? '')); ?></td>
+                        <td><?php echo e((string) ($pay['period_label'] ?? '—')); ?></td>
+                        <td><?php echo e($formatEur((int) ($pay['amount_cents'] ?? 0))); ?></td>
+                        <td><?php echo e((string) ($pay['status'] ?? '')); ?></td>
+                        <td><?php echo e((string) ($pay['kind'] ?? 'manual')); ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
+    <h3 style="margin-top:1.25rem">Ordini / preventivi hardware</h3>
+    <?php if (!$orders): ?>
+        <p class="note">Nessun ordine ancora.</p>
+    <?php else: ?>
+        <div class="hq-table-wrap">
+            <table class="hq-table">
+                <thead><tr><th>Cliente</th><th>Piano</th><th>Totale</th><th>Stato</th><th>Creato</th></tr></thead>
+                <tbody>
+                <?php foreach ($orders as $ord): ?>
+                    <tr>
+                        <td><?php echo e((string) ($ord['company_name'] ?? '')); ?></td>
+                        <td><?php echo e((string) ($ord['plan_name'] ?? '—')); ?></td>
+                        <td><?php echo e($formatEur((int) ($ord['total_cents'] ?? 0))); ?></td>
+                        <td><?php echo e((string) ($ord['status'] ?? '')); ?></td>
+                        <td><?php echo e((string) ($ord['created_at'] ?? '')); ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
 </section>
 <?php accLayoutEnd(); ?>

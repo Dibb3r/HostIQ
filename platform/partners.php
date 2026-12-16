@@ -31,6 +31,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             }
             accRedirect('platform/partners.php?edit=' . $pid);
         }
+        if ($action === 'assign_company') {
+            $pid = (int) ($_POST['partner_id'] ?? 0);
+            $cid = (int) ($_POST['company_id'] ?? 0);
+            $result = hqPartnerSetCompany($pdo, $cid, $pid);
+            if (empty($result['ok'])) {
+                throw new InvalidArgumentException((string) ($result['error'] ?? 'Collegamento non riuscito.'));
+            }
+            $name = (string) (hqCompanyById($pdo, $cid)['name'] ?? '');
+            accFlash('Cliente collegato al partner: ' . $name . '.');
+            accRedirect('platform/partners.php?edit=' . $pid . '#clienti');
+        }
+        if ($action === 'unassign_company') {
+            $pid = (int) ($_POST['partner_id'] ?? 0);
+            $cid = (int) ($_POST['company_id'] ?? 0);
+            if ($pid <= 0 || !hqPartnerOwnsCompany($pdo, $pid, $cid)) {
+                throw new InvalidArgumentException('Cliente non appartenente a questo partner.');
+            }
+            $result = hqPartnerSetCompany($pdo, $cid, 0);
+            if (empty($result['ok'])) {
+                throw new InvalidArgumentException((string) ($result['error'] ?? 'Scollegamento non riuscito.'));
+            }
+            accFlash('Cliente scollegato (ora vendita diretta Core-One).');
+            accRedirect('platform/partners.php?edit=' . $pid . '#clienti');
+        }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
     }
@@ -60,12 +84,17 @@ foreach ($allPartners as $p) {
     $partners[] = $p;
 }
 $editId = (int) ($_GET['edit'] ?? 0);
+$wantNew = isset($_GET['new']);
 $edit = $editId > 0 ? hqPartnerById($pdo, $editId) : null;
 $loginUser = null;
+$editCompanies = [];
+$unassignedCompanies = [];
 if ($edit) {
     $st = $pdo->prepare("SELECT id, username, full_name, email FROM users WHERE partner_id = ? AND role = 'partner' LIMIT 1");
     $st->execute([(int) $edit['id']]);
     $loginUser = $st->fetch() ?: null;
+    $editCompanies = hqPartnerCompanies($pdo, (int) $edit['id']);
+    $unassignedCompanies = hqCompaniesWithoutPartner($pdo);
 }
 
 require dirname(__DIR__) . '/includes/layout.php';
@@ -128,7 +157,7 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
     <?php endif; ?>
 </section>
 
-<div class="hq-glass-overlay" id="partner-form" hidden data-hq-dialog<?php echo $edit ? ' data-hq-dialog-open-on-load' : ''; ?>>
+<div class="hq-glass-overlay" id="partner-form" hidden data-hq-dialog<?php echo ($edit || $wantNew) ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="partner-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
@@ -238,4 +267,67 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
         </div>
     </div>
 </div>
+
+<?php if ($edit): ?>
+<section class="hq-panel" id="clienti">
+    <header class="hq-panel-head hq-toolbar">
+        <div>
+            <h2>Clienti di <?php echo e((string) $edit['firm_name']); ?></h2>
+            <p>Collega o scollega tenant. In alternativa puoi farlo da Platform → Aziende (campo Partner di canale).</p>
+        </div>
+    </header>
+    <?php if (!$editCompanies): ?>
+        <p class="note">Nessun cliente collegato.</p>
+    <?php else: ?>
+        <div class="hq-table-wrap">
+            <table class="hq-table">
+                <thead><tr><th>Azienda</th><th>Stato</th><th>Billing</th><th></th></tr></thead>
+                <tbody>
+                <?php foreach ($editCompanies as $c): ?>
+                    <tr>
+                        <td>
+                            <strong><?php echo e((string) $c['name']); ?></strong>
+                            <div class="hq-muted"><?php echo e((string) $c['slug']); ?></div>
+                        </td>
+                        <td><?php echo e((string) $c['status']); ?></td>
+                        <td><?php echo e((string) $c['billing_status']); ?></td>
+                        <td>
+                            <form method="post" onsubmit="return confirm('Scollegare questo cliente dal partner? Diventa vendita diretta Core-One.');">
+                                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                <input type="hidden" name="action" value="unassign_company">
+                                <input type="hidden" name="partner_id" value="<?php echo (int) $edit['id']; ?>">
+                                <input type="hidden" name="company_id" value="<?php echo (int) $c['id']; ?>">
+                                <button class="btn" type="submit">Scollega</button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+
+    <form class="stack" method="post" style="margin-top:1rem">
+        <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+        <input type="hidden" name="action" value="assign_company">
+        <input type="hidden" name="partner_id" value="<?php echo (int) $edit['id']; ?>">
+        <label>Collega cliente (vendita diretta)<?php echo hqFieldHelp('Solo tenant senza partner. Per spostare da un altro partner, scollega prima da lì o cambia Partner in Aziende.'); ?>
+            <select name="company_id" required <?php echo $unassignedCompanies ? '' : 'disabled'; ?>>
+                <option value="">— Seleziona —</option>
+                <?php foreach ($unassignedCompanies as $c): ?>
+                    <option value="<?php echo (int) $c['id']; ?>">
+                        <?php echo e((string) $c['name']); ?> (<?php echo e((string) $c['slug']); ?>)
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </label>
+        <div class="btn-row">
+            <button class="btn btn-primary" type="submit" <?php echo $unassignedCompanies ? '' : 'disabled'; ?>>Collega al partner</button>
+        </div>
+        <?php if (!$unassignedCompanies): ?>
+            <p class="hint">Nessun tenant in vendita diretta da collegare.</p>
+        <?php endif; ?>
+    </form>
+</section>
+<?php endif; ?>
 <?php accLayoutEnd(); ?>

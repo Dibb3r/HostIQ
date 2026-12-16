@@ -40,6 +40,7 @@ Non far sparire Core-One: va citata come sub-responsabile.
 | Elenco clienti | Home partner |
 | **Nuovo cliente** | Form «Nuovo cliente» → apre onboarding |
 | **Apri ambiente** | Entri come supporto nel tenant (banner «partner · cliente») |
+| **Preventivi HW** | Dalla lista clienti apre l’ambiente e va ai preventivi hardware |
 | Anteprima legale | Link Legale / `legal/?company_id=…` |
 | Uscire dal tenant | «Torna alla console partner» |
 
@@ -52,13 +53,13 @@ Allerte WhatsApp e **punto di raccolta sono per sede** (messaggio + foto + modal
 
 ## 4. Anagrafica che compare nelle informative
 
-Core-One (o tu tramite richiesta) mantiene su Partner:
+Dalla **Console partner** aggiorni tu (sezione *Anagrafica in informative*):
 
 - Ragione sociale / brand in informative  
-- P.IVA, sede, email privacy / fatturazione, PEC  
-- Margine % Core-One (informativo commerciale)
+- P.IVA, sede, email privacy / fatturazione, PEC, IBAN  
 
-**Compila bene privacy email e sede**: finiscono in ToS/DPA/kiosk.
+**Compila bene privacy email e sede**: finiscono in ToS/DPA/kiosk.  
+Codice partner e **margine % Core-One** restano gestiti da Platform.
 
 Documenti utili:
 
@@ -73,10 +74,13 @@ Tutti **bozze** fino a revisione avvocato.
 
 1. Core-One ti fattura canone utenti + hardware a listino/canale.  
 2. Tu definisci il prezzo verso il cliente (fuori HostIQ o con tuoi documenti).  
-3. I **preventivi hardware** dal tenant notificano **Core-One e te** (email fatturazione/privacy partner) a ogni cambio stato: richiesta → preventivo emesso → pagato / annullato. Lo stock del cliente si aggiorna al pagamento.
+3. I **preventivi hardware** dal tenant notificano **Core-One e te** (email fatturazione/privacy partner) a ogni cambio stato: richiesta → preventivo emesso → pagato / annullato. Lo stock del cliente si aggiorna al pagamento.  
+4. In console partner vedi il **riepilogo pagamenti e ordini** dei tuoi clienti (informativo).
 
 Non esiste (ancora) un listino partner separato self-service: i prezzi li governa Core-One in Platform.
 L’offerta PDF da far firmare al cliente arriverà in un passo successivo.
+
+Core-One può **collegare/scollegare** clienti al tuo canale da Platform → Vendite indirette → Modifica partner (o da Aziende → Partner di canale).
 
 ---
 

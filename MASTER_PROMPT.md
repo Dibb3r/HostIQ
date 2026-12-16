@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 15/12/2026 sera — v0.6.4 badge RFID + identità aziendale; **prossima sessione = canale partner**
+> **Ultimo aggiornamento:** 16/12/2026 — sessione **canale partner**; a fine sessione **privilegi utenti / chi può fare cosa**
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio e cantiere**  
 **Licenziante:** Core-One  
@@ -299,7 +299,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | **P3** | Cantiere v2 se richiesto RSPP |
 | Opz. | Multi-tenant DB; listino partner self-service |
 
-**Prossima ripartenza (16/12):** **parte partner** (`partner/*`, `platform/partners.php`, `docs/MANUALE_PARTNER.md`). Poi collaudi emergenza mail/WA e smoke SECURITY.
+**Sessione 16/12:** **canale partner** → poi **privilegi utenti** (ruoli `platform`/`partner`/`company_admin`/`reception`, `accCan`, anagrafiche). Poi collaudi emergenza mail/WA.
 
 ---
 
@@ -377,6 +377,8 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 16/12/2026 | Partner: anagrafica self-service, collega/scollega clienti, vista canoni/ordini; UX Nuovo/Preventivi |
+| 16/12/2026 | Sessione partner (console UX); a fine sessione → privilegi utenti |
 | 15/12/2026 | **Chiusura sera:** MASTER → v0.6.4; stop; **domani = partner** |
 | 15/12/2026 | Identità cliente → Identità aziendale (menu/settings/onboarding/manuali) |
 | 15/12/2026 | Badge: unicità per azienda (numero/RFID/QR/persona); QR pagina HTML + TCPDF vendored |

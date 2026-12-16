@@ -62,9 +62,10 @@ Le liste lunghe (utenti, tenant, partner, log) hanno **filtri live** in cima (co
 
 1. **Vendite indirette** → crea partner (RS, P.IVA, IBAN, email fattura/privacy, margine Core-One %, brand informative).  
 2. Crea **login partner** (username + password ≥ 8; cambio obbligatorio se policy attiva).  
-3. Collega i tenant al partner (campo in Tenant) **oppure** lascia che il partner li crei dalla sua console.  
-4. Fatturi **al partner** (listino canale); il partner fattura i suoi clienti.  
-5. Anteprima legale: `legal/?company_id=<id>` — fornitore commerciale = partner, Core-One = sub-responsabile.
+3. Collega i tenant al partner: in **Modifica partner → Clienti** (Collega/Scollega) **oppure** campo Partner in Tenant **oppure** il partner li crea dalla sua console.  
+4. Il partner aggiorna da solo anagrafica legale/privacy dalla sua console; codice e margine restano Platform.  
+5. Fatturi **al partner** (listino canale); il partner fattura i suoi clienti (in console vede riepilogo pagamenti/ordini dei suoi tenant).  
+6. Anteprima legale: `legal/?company_id=<id>` — fornitore commerciale = partner, Core-One = sub-responsabile.
 
 Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 
