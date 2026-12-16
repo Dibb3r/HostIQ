@@ -179,7 +179,12 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
     <header class="hq-panel-head hq-toolbar">
         <div>
             <h2>Elenco</h2>
-            <p>Dipendenti, fornitori, clienti e ospiti dell’azienda attiva. <?php echo count($people); ?> record</p>
+            <p>
+                Dipendenti, fornitori, clienti e ospiti dell’azienda attiva.
+                <?php echo count($people); ?> record.
+                <strong>Utenti</strong> (Console) e <strong>Simula utenti</strong> mostrano solo chi ha un
+                <em>accesso app</em> (login), non le sole anagrafiche.
+            </p>
         </div>
         <div class="btn-row">
             <form class="filters" method="get">
@@ -200,7 +205,7 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
     <?php else: ?>
         <div class="hq-table-wrap">
             <table class="hq-table">
-                <thead><tr><th>Nome</th><th>Tipo</th><th>Ruoli</th><th>Stato</th><th>Ente</th><th>Contatti</th><th></th></tr></thead>
+                <thead><tr><th>Nome</th><th>Tipo</th><th>Accesso app</th><th>Ruoli sicurezza</th><th>Stato</th><th>Ente</th><th>Contatti</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($people as $p): ?>
                     <?php
@@ -218,14 +223,22 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                         <td>
                             <?php if ($appProfile !== ''): ?>
                                 <span class="hq-chip"><?php echo e($appAccessDefs[$appProfile] ?? $appProfile); ?></span>
+                                <?php foreach ($rowPrivs as $pk): ?>
+                                    <span class="hq-chip"><?php echo e($privDefs[$pk] ?? $pk); ?></span>
+                                <?php endforeach; ?>
+                                <?php if ($linkedUser && !empty($linkedUser['username'])): ?>
+                                    <div class="hq-muted"><?php echo e((string) $linkedUser['username']); ?></div>
+                                <?php endif; ?>
+                            <?php else: ?>
+                                <span class="hq-muted">Senza login</span>
                             <?php endif; ?>
-                            <?php foreach ($rowPrivs as $pk): ?>
-                                <span class="hq-chip"><?php echo e($privDefs[$pk] ?? $pk); ?></span>
-                            <?php endforeach; ?>
-                            <?php foreach ($roles as $rk): ?>
-                                <span class="hq-chip"><?php echo e($safetyDefs[$rk] ?? $rk); ?></span>
-                            <?php endforeach; ?>
-                            <?php if ($appProfile === '' && !$roles && !$rowPrivs): ?>
+                        </td>
+                        <td>
+                            <?php if ($roles): ?>
+                                <?php foreach ($roles as $rk): ?>
+                                    <span class="hq-chip"><?php echo e($safetyDefs[$rk] ?? $rk); ?></span>
+                                <?php endforeach; ?>
+                            <?php else: ?>
                                 <span class="hq-muted">—</span>
                             <?php endif; ?>
                         </td>
@@ -342,7 +355,11 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                         </label>
                     <?php endforeach; ?>
                 </fieldset>
-                <p class="hint">Con un permesso app diverso da «Nessun accesso» viene creato/aggiornato l’utente di login (password temporanea + mail se possibile). «Prenotazione sale riunioni» abilita Sale / sedi / posta aziendale.</p>
+                <p class="hint">
+                    «Nessun accesso app» = solo anagrafica (badge, presenti, emergenza H&amp;S): non compare in Console → Utenti né in Simula utenti.
+                    Con Amministratore o Receptionist viene creato/aggiornato il login (password temporanea + mail se possibile).
+                    I ruoli sicurezza (addetto evacuazione, RLS, …) non creano l’account.
+                </p>
                 <div class="btn-row">
                     <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva' : 'Aggiungi'; ?></button>
                     <?php if ($edit): ?>
