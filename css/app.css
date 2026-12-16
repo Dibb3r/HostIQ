@@ -1840,7 +1840,7 @@ body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
 .hq-fiscal > .hq-muted { margin: 0 0 12px; }
 .hq-edit-row td { background: #f7f9f8; }
 @media (max-width: 900px) {
-    .hq-stat-grid, .hq-grid, .hq-form-grid { grid-template-columns: 1fr; }
+    .hq-stat-grid, .hq-grid, .hq-form-grid:not(.hq-form-grid-3) { grid-template-columns: 1fr; }
 }
 
 .nav-section-label {
@@ -2403,6 +2403,79 @@ body.hq-glass-open { overflow: hidden; }
 }
 
 /* Billing: densità primo impatto */
+/* Dialog Nuovo movimento: compatto, tutto in vista */
+.hq-billing-order-dialog {
+    width: min(920px, 100%);
+    max-height: min(92vh, 720px);
+}
+.hq-billing-order-dialog .hq-glass-head {
+    padding: 10px 14px 8px 16px;
+}
+.hq-billing-order-dialog .hq-glass-head h2 {
+    font-size: 1.05rem;
+}
+.hq-billing-order-dialog .hq-glass-head .hq-muted {
+    margin-top: 2px;
+    font-size: 0.82rem;
+}
+.hq-billing-order-dialog .hq-glass-body {
+    padding: 12px 16px 14px;
+}
+.hq-billing-order-form.stack {
+    gap: 10px;
+}
+.hq-form-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px 14px;
+}
+.hq-billing-order-form .hq-form-grid > label {
+    margin: 0;
+    font-size: 0.88rem;
+}
+.hq-billing-order-form .hq-form-grid > label > input,
+.hq-billing-order-form .hq-form-grid > label > select {
+    margin-top: 4px;
+    padding: 7px 10px;
+    min-height: 0;
+}
+.hq-billing-order-form .hint {
+    margin: 2px 0 0;
+    font-size: 0.78rem;
+}
+.hq-billing-totals-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: baseline;
+    padding: 8px 12px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: rgba(var(--brand-green-rgb), 0.06);
+    font-size: 0.86rem;
+    color: var(--muted);
+}
+.hq-billing-totals-strip strong {
+    color: var(--ink);
+    font-weight: 700;
+    margin-left: 4px;
+}
+.hq-billing-totals-strip .is-total {
+    margin-left: auto;
+    color: var(--ink);
+    font-weight: 600;
+}
+.hq-billing-summary {
+    margin: 0;
+    min-height: 1.2em;
+}
+@media (max-width: 820px) {
+    .hq-form-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+    .hq-form-grid-3 { grid-template-columns: 1fr; }
+    .hq-billing-totals-strip .is-total { margin-left: 0; width: 100%; }
+}
+
 .hq-billing { padding-top: 10px; }
 .hq-billing-head {
     display: flex;
