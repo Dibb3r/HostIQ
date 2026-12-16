@@ -33,10 +33,17 @@ function accMailBrandedHtml(
     try {
         if (isset($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO) {
             $pdo = $GLOBALS['pdo'];
-            $company = accCompany($pdo);
             $theme = accBrandTheme($pdo);
             $green = $theme['primary'];
             $gray = $theme['secondary'];
+            if ($companyId !== null && $companyId > 0 && function_exists('hqCompanyById')) {
+                $co = hqCompanyById($pdo, $companyId);
+                $company = trim((string) ($co['name'] ?? '')) !== ''
+                    ? (string) $co['name']
+                    : $company;
+            } else {
+                $company = accCompany($pdo);
+            }
         }
     } catch (Throwable $e) {
         // ignore

@@ -86,6 +86,7 @@ Ad ogni cambio stato (`requested` / `quoted` / `paid` / `canceled`) parte una ma
 - **cliente** → `billing_email` del tenant + utenti `company_admin` / `admin`
 - **vendita diretta** → anche Posta Core-One
 - **vendita indiretta** → Posta Core-One **e** email fatturazione/privacy del partner
+- **Logo** = solo `companies.logo_file` di quel tenant (se assente → logo HostIQ, mai quello di un altro cliente)
 
 In Billing le richieste aperte mostrano anche «via Partner» se il tenant è di canale.
 (PDF offerta da firmare: previsto in un secondo step, non ancora in prodotto.)

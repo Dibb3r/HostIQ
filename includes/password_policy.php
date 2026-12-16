@@ -180,7 +180,9 @@ function hqNotifyNewAccountCredentials(
             $isReset ? 'Accesso ripristinato' : 'Credenziali di accesso',
             $intro,
             $details,
-            'Al primo accesso dovrai impostare una nuova password.'
+            'Al primo accesso dovrai impostare una nuova password.',
+            true,
+            ($companyId !== null && $companyId > 0) ? $companyId : null
         )
         : '<p>' . htmlspecialchars($text, ENT_QUOTES, 'UTF-8') . '</p>';
 

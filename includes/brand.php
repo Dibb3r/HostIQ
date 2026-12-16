@@ -43,7 +43,11 @@ function accProductMarkPath(): string
     return is_file($path) ? $path : '';
 }
 
-/** Nome file logo salvato per il tenant (companies.logo_file), con fallback settings legacy. */
+/**
+ * Nome file logo salvato per il tenant (companies.logo_file).
+ * Con company_id esplicito: solo quel tenant (mai il logo di un altro cliente).
+ * Senza contesto azienda: fallback settings.company_logo legacy (install mono-tenant).
+ */
 function accCompanyLogoStoredName(?PDO $pdo = null, ?int $companyId = null): string
 {
     $pdo = $pdo ?? ($GLOBALS['pdo'] ?? null);
@@ -57,10 +61,9 @@ function accCompanyLogoStoredName(?PDO $pdo = null, ?int $companyId = null): str
             // ignore
         }
     }
-    $cid = $companyId;
-    if ($cid === null || $cid <= 0) {
-        $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
-    }
+    $cid = ($companyId !== null && $companyId > 0)
+        ? (int) $companyId
+        : (function_exists('accWorkingCompanyId') ? (int) accWorkingCompanyId() : 0);
     if ($cid > 0) {
         try {
             $st = $pdo->prepare('SELECT logo_file FROM companies WHERE id = ? LIMIT 1');
@@ -72,7 +75,10 @@ function accCompanyLogoStoredName(?PDO $pdo = null, ?int $companyId = null): str
         } catch (Throwable $e) {
             // colonna assente / ignore
         }
+        // Tenant senza logo proprio → logo prodotto HostIQ, mai quello di un altro cliente.
+        return '';
     }
+    // Nessun tenant in contesto (es. Platform puro / legacy mono): settings globale.
     $legacy = trim(accSetting($pdo, 'company_logo', ''));
     if ($legacy !== '' && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $legacy)) {
         return $legacy;
@@ -195,13 +201,24 @@ function accUploadCompanyLogo(PDO $pdo, array $file, ?int $companyId = null): ar
             @unlink($dest);
             return ['ok' => false, 'error' => 'Salvataggio logo sul tenant non riuscito.'];
         }
+    } else {
+        // Solo install senza tenant: settings globale.
+        accSetSetting($pdo, 'company_logo', $stored);
     }
-    // Compat legacy: tieni anche settings.company_logo allineato
-    accSetSetting($pdo, 'company_logo', $stored);
     if ($prev !== '' && $prev !== $stored && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $prev)) {
-        $old = accBrandDir() . DIRECTORY_SEPARATOR . $prev;
-        if (is_file($old)) {
-            @unlink($old);
+        $stillUsed = false;
+        try {
+            $stUse = $pdo->prepare('SELECT COUNT(*) FROM companies WHERE logo_file = ?');
+            $stUse->execute([$prev]);
+            $stillUsed = (int) $stUse->fetchColumn() > 0;
+        } catch (Throwable $e) {
+            $stillUsed = false;
+        }
+        if (!$stillUsed) {
+            $old = accBrandDir() . DIRECTORY_SEPARATOR . $prev;
+            if (is_file($old)) {
+                @unlink($old);
+            }
         }
     }
     return ['ok' => true];
@@ -223,12 +240,24 @@ function accClearCompanyLogo(PDO $pdo, ?int $companyId = null): void
         } catch (Throwable $e) {
             // ignore
         }
+    } else {
+        accSetSetting($pdo, 'company_logo', '');
     }
-    accSetSetting($pdo, 'company_logo', '');
     if ($prev !== '' && preg_match('/^[a-f0-9]{32}\.(png|jpe?g|webp)$/i', $prev)) {
-        $old = accBrandDir() . DIRECTORY_SEPARATOR . $prev;
-        if (is_file($old)) {
-            @unlink($old);
+        // Non cancellare il file se un altro tenant lo condivide ancora (caso legacy raro).
+        $inUse = false;
+        try {
+            $st = $pdo->prepare('SELECT COUNT(*) FROM companies WHERE logo_file = ?');
+            $st->execute([$prev]);
+            $inUse = (int) $st->fetchColumn() > 0;
+        } catch (Throwable $e) {
+            $inUse = false;
+        }
+        if (!$inUse) {
+            $old = accBrandDir() . DIRECTORY_SEPARATOR . $prev;
+            if (is_file($old)) {
+                @unlink($old);
+            }
         }
     }
 }

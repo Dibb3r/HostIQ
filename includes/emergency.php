@@ -706,14 +706,29 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
         ['label' => 'Al sicuro', 'value' => (string) $nSafe],
     ];
 
+    $mailCompanyId = 0;
+    try {
+        $stCid = $pdo->prepare('SELECT company_id FROM branches WHERE id = ? LIMIT 1');
+        $stCid->execute([$branchId]);
+        $mailCompanyId = (int) ($stCid->fetchColumn() ?: 0);
+    } catch (Throwable $e) {
+        $mailCompanyId = 0;
+    }
+    if ($mailCompanyId <= 0 && function_exists('accWorkingCompanyId')) {
+        $mailCompanyId = (int) accWorkingCompanyId();
+    }
     $html = accMailBrandedHtml(
         'Raccolta emergenza',
         $intro,
         $details,
-        'Ricevi questa mail perché sei responsabile aziendale o hai il privilegio punto di raccolta.'
+        'Ricevi questa mail perché sei responsabile aziendale o hai il privilegio punto di raccolta.',
+        true,
+        $mailCompanyId > 0 ? $mailCompanyId : null
     );
     $inline = [];
-    $logo = function_exists('accMailLogoPath') ? accMailLogoPath() : '';
+    $logo = function_exists('accMailLogoPath')
+        ? accMailLogoPath($pdo, $mailCompanyId > 0 ? $mailCompanyId : null)
+        : '';
     if ($logo !== '' && function_exists('accMailLogoCidName')) {
         $cidName = accMailLogoCidName($logo);
         $inline[] = [

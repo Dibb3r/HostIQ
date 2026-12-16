@@ -887,8 +887,13 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
             ? '<p><a href="' . e($quotesUrl) . '">Apri Preventivi hardware</a></p>'
             : '');
 
-    $opsHtml = function_exists('accMailBrandedHtml') ? accMailBrandedHtml($statusLabel, $opsHtmlInner) : $opsHtmlInner;
-    $custHtml = function_exists('accMailBrandedHtml') ? accMailBrandedHtml($statusLabel, $custHtmlInner) : $custHtmlInner;
+    $mailCid = $companyId > 0 ? $companyId : null;
+    $opsHtml = function_exists('accMailBrandedHtml')
+        ? accMailBrandedHtml($statusLabel, $opsHtmlInner, [], '', true, $mailCid)
+        : $opsHtmlInner;
+    $custHtml = function_exists('accMailBrandedHtml')
+        ? accMailBrandedHtml($statusLabel, $custHtmlInner, [], '', true, $mailCid)
+        : $custHtmlInner;
 
     $sent = 0;
     $errors = [];

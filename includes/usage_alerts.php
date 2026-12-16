@@ -165,10 +165,17 @@ function hqUsersOverageRecipients(PDO $pdo, int $companyId): array
 /**
  * @param list<array{email:string,full_name:string,kind:string}> $recipients
  */
-function hqUsersOverageSendMail(PDO $pdo, array $recipients, string $subject, string $text, string $htmlTitle, string $htmlBody): bool
-{
+function hqUsersOverageSendMail(
+    PDO $pdo,
+    array $recipients,
+    string $subject,
+    string $text,
+    string $htmlTitle,
+    string $htmlBody,
+    ?int $companyId = null
+): bool {
     $html = function_exists('accMailBrandedHtml')
-        ? accMailBrandedHtml($htmlTitle, $htmlBody)
+        ? accMailBrandedHtml($htmlTitle, $htmlBody, [], '', true, $companyId)
         : '<html><body>' . $htmlBody . '</body></html>';
     $sentAny = false;
     foreach ($recipients as $r) {
@@ -396,7 +403,8 @@ function hqNotifyUsersOverageIfNeeded(PDO $pdo, int $companyId): array
             $subject,
             $text,
             'Superamento utenti piano',
-            $htmlBody
+            $htmlBody,
+            $companyId
         );
         if (function_exists('hqPlatformNotify')) {
             hqPlatformNotify(
@@ -473,7 +481,8 @@ function hqNotifyUsersOverageIfNeeded(PDO $pdo, int $companyId): array
             $subject,
             $text,
             'Utenze bloccate per piano',
-            $htmlBody
+            $htmlBody,
+            $companyId
         );
         try {
             $pdo->prepare(
