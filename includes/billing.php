@@ -448,12 +448,33 @@ function hqBillingOrderCustomerFacingTotalLabel(PDO $pdo, array $order): string
  */
 function hqBillingQuoteListEstimateLabel(array $quote): string
 {
-    $hw = (int) ($quote['list_total_cents'] ?? $quote['total_cents'] ?? 0);
-    $monthly = (int) (
-        $quote['list_monthly_cents']
-        ?? $quote['monthly_delta_cents']
-        ?? 0
-    );
+    $hw = (int) ($quote['list_total_cents'] ?? 0);
+    if ($hw <= 0 && (string) ($quote['kind'] ?? '') !== 'addon') {
+        $hw = (int) ($quote['total_cents'] ?? 0);
+    }
+    if ($hw <= 0) {
+        $hw = max(
+            0,
+            (int) ($quote['antennas'] ?? $quote['antennas_qty'] ?? 0)
+            * (int) ($quote['antenna_unit_cents'] ?? 0)
+            + (int) ($quote['badges'] ?? $quote['badges_qty'] ?? 0)
+            * (int) ($quote['badge_unit_cents'] ?? 0)
+        );
+    }
+    $monthly = (int) ($quote['list_monthly_cents'] ?? 0);
+    if ($monthly <= 0) {
+        $monthly = (int) ($quote['monthly_delta_cents'] ?? 0);
+    }
+    if ($monthly <= 0) {
+        $monthly = (int) ($quote['monthly_cents'] ?? 0);
+    }
+    if ($monthly <= 0) {
+        $monthly = max(
+            0,
+            (int) ($quote['users'] ?? $quote['users_qty'] ?? 0)
+            * (int) ($quote['user_unit_cents'] ?? 0)
+        );
+    }
     if ($hw > 0 && $monthly > 0) {
         return hqBillingFormatEur($hw) . ' + ' . hqBillingFormatEur($monthly) . ' / mese';
     }
@@ -657,7 +678,17 @@ function hqBillingChannelPrices(int $listHwCents, int $listMonthlyCents, ?array 
 function hqBillingEnrichQuoteWithChannel(PDO $pdo, int $companyId, array $quote, array $opts = []): array
 {
     $listTotal = (int) ($quote['total_cents'] ?? 0);
-    $listMonthly = (int) ($quote['monthly_cents'] ?? ($quote['monthly_delta_cents'] ?? 0));
+    $listMonthly = (int) ($quote['monthly_cents'] ?? 0);
+    if ($listMonthly <= 0) {
+        $listMonthly = (int) ($quote['monthly_delta_cents'] ?? 0);
+    }
+    if ($listMonthly <= 0) {
+        $listMonthly = max(
+            0,
+            (int) ($quote['users'] ?? $quote['users_qty'] ?? 0)
+            * (int) ($quote['user_unit_cents'] ?? 0)
+        );
+    }
     $company = $companyId > 0 && function_exists('hqCompanyById') ? hqCompanyById($pdo, $companyId) : null;
     $partner = $company && function_exists('hqPartnerForCompany') ? hqPartnerForCompany($pdo, $company) : null;
     if ($opts === []) {
@@ -768,7 +799,9 @@ function hqBillingQuote(PDO $pdo, array $plan, string $kind, array $in): array
     }
     $antAmt = $antennas * $antennaUnit;
     $badAmt = $badges * $badgeUnit;
-    // Nuovi utenti: nessun one-shot, aggiornano solo il canone mensile futuro
+    // Nuovi utenti: nessun one-shot, aggiornano solo il canone mensile futuro.
+    // monthly_cents = delta (non 0): altrimenti ?? su enrich/placeOrder ignora monthly_delta_cents.
+    $monthlyDelta = $users * $userUnit;
     return [
         'ok' => true,
         'plan' => $plan,
@@ -785,8 +818,8 @@ function hqBillingQuote(PDO $pdo, array $plan, string $kind, array $in): array
         'badges_amount_cents' => $badAmt,
         'users_amount_cents' => 0,
         'total_cents' => $antAmt + $badAmt,
-        'monthly_delta_cents' => $users * $userUnit,
-        'monthly_cents' => 0,
+        'monthly_delta_cents' => $monthlyDelta,
+        'monthly_cents' => $monthlyDelta,
     ];
 }
 
@@ -848,11 +881,23 @@ function hqBillingPlaceOrder(
     }
 
     $listTotal = (int) ($quote['list_total_cents'] ?? $quote['total_cents']);
-    $listMonthly = (int) ($quote['list_monthly_cents'] ?? ($quote['monthly_cents'] ?? ($quote['monthly_delta_cents'] ?? 0)));
+    $listMonthly = (int) ($quote['list_monthly_cents'] ?? 0);
+    if ($listMonthly <= 0) {
+        $listMonthly = (int) ($quote['monthly_cents'] ?? 0);
+    }
+    if ($listMonthly <= 0) {
+        $listMonthly = (int) ($quote['monthly_delta_cents'] ?? 0);
+    }
     $channelTotal = (int) ($quote['channel_total_cents'] ?? $listTotal);
     $customerTotal = (int) ($quote['customer_total_cents'] ?? $listTotal);
-    $channelMonthly = (int) ($quote['channel_monthly_cents'] ?? $listMonthly);
-    $customerMonthly = (int) ($quote['customer_monthly_cents'] ?? $listMonthly);
+    $channelMonthly = (int) ($quote['channel_monthly_cents'] ?? 0);
+    if ($channelMonthly <= 0) {
+        $channelMonthly = $listMonthly;
+    }
+    $customerMonthly = (int) ($quote['customer_monthly_cents'] ?? 0);
+    if ($customerMonthly <= 0) {
+        $customerMonthly = $listMonthly;
+    }
     $hwMode = (string) ($quote['hw_payment_mode'] ?? 'upfront');
     $hwLeaseMonths = (int) ($quote['hw_lease_months'] ?? 0);
     $hwLeaseMonthly = (int) ($quote['hw_lease_monthly_cents'] ?? 0);
@@ -1016,11 +1061,23 @@ function hqBillingUpdateOrder(
     }
 
     $listTotal = (int) ($quote['list_total_cents'] ?? $quote['total_cents']);
-    $listMonthly = (int) ($quote['list_monthly_cents'] ?? ($quote['monthly_cents'] ?? ($quote['monthly_delta_cents'] ?? 0)));
+    $listMonthly = (int) ($quote['list_monthly_cents'] ?? 0);
+    if ($listMonthly <= 0) {
+        $listMonthly = (int) ($quote['monthly_cents'] ?? 0);
+    }
+    if ($listMonthly <= 0) {
+        $listMonthly = (int) ($quote['monthly_delta_cents'] ?? 0);
+    }
     $channelTotal = (int) ($quote['channel_total_cents'] ?? $listTotal);
     $customerTotal = (int) ($quote['customer_total_cents'] ?? $listTotal);
-    $channelMonthly = (int) ($quote['channel_monthly_cents'] ?? $listMonthly);
-    $customerMonthly = (int) ($quote['customer_monthly_cents'] ?? $listMonthly);
+    $channelMonthly = (int) ($quote['channel_monthly_cents'] ?? 0);
+    if ($channelMonthly <= 0) {
+        $channelMonthly = $listMonthly;
+    }
+    $customerMonthly = (int) ($quote['customer_monthly_cents'] ?? 0);
+    if ($customerMonthly <= 0) {
+        $customerMonthly = $listMonthly;
+    }
     $hwMode = (string) ($quote['hw_payment_mode'] ?? 'upfront');
     $hwLeaseMonths = (int) ($quote['hw_lease_months'] ?? 0);
     $hwLeaseMonthly = (int) ($quote['hw_lease_monthly_cents'] ?? 0);
@@ -1306,22 +1363,16 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
         $bits[] = (int) $order['badges_qty'] . ' badge';
     }
     $detail = $bits ? implode(', ', $bits) : hqBillingOrderLabel((string) ($order['kind'] ?? 'addon'));
-    $listCents = (int) ($order['list_total_cents'] ?? 0);
-    $channelCents = (int) ($order['channel_total_cents'] ?? 0);
-    $customerCents = (int) ($order['customer_total_cents'] ?? 0);
-    if ($customerCents <= 0 && (string) ($order['hw_payment_mode'] ?? '') !== 'lease') {
-        $customerCents = (int) ($order['total_cents'] ?? 0);
-    }
-    if ($listCents <= 0) {
-        $listCents = $customerCents;
-    }
-    if ($channelCents <= 0) {
-        $channelCents = $listCents;
-    }
-    $hwMode = (string) ($order['hw_payment_mode'] ?? 'upfront');
-    $hwLeaseMonths = (int) ($order['hw_lease_months'] ?? 0);
-    $hwLeaseMonthly = (int) ($order['hw_lease_monthly_cents'] ?? 0);
-    $custMonthly = (int) ($order['customer_monthly_cents'] ?? $order['monthly_cents'] ?? 0);
+    $amounts = hqBillingResolveOrderAmounts($pdo, $order);
+    $listCents = (int) ($amounts['list_total_cents'] ?? 0);
+    $channelCents = (int) ($amounts['channel_total_cents'] ?? 0);
+    $customerCents = (int) ($amounts['customer_total_cents'] ?? 0);
+    $listMonthly = (int) ($amounts['list_monthly_cents'] ?? 0);
+    $channelMonthly = (int) ($amounts['channel_monthly_cents'] ?? 0);
+    $custMonthly = (int) ($amounts['customer_monthly_cents'] ?? 0);
+    $hwMode = (string) ($amounts['hw_payment_mode'] ?? 'upfront');
+    $hwLeaseMonths = (int) ($amounts['hw_lease_months'] ?? 0);
+    $hwLeaseMonthly = (int) ($amounts['hw_lease_monthly_cents'] ?? 0);
     $fmt = static function (int $cents): string {
         return function_exists('hqBillingFormatEur')
             ? hqBillingFormatEur($cents)
@@ -1342,6 +1393,24 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
             $totalCustomer = 'noleggio ' . $hwLeaseMonths . '× ' . $fmt($hwLeaseMonthly);
         }
     }
+    $saasLine = '';
+    $saasLineHtml = '';
+    // Canone SaaS (utenti): sempre se > 0 e non già coperto dalla riga noleggio-only.
+    $saasOnly = $hwMode !== 'lease' || $hwLeaseMonthly <= 0;
+    if ($saasOnly && ($listMonthly > 0 || $custMonthly > 0 || $channelMonthly > 0)) {
+        if ($hasPartner) {
+            $saasLine = 'Canone listino (SaaS): ' . $fmt($listMonthly) . " / mese\n"
+                . 'Offerta cliente (canone): ' . $fmt($custMonthly) . " / mese\n"
+                . 'Fattura Core-One→partner (canone): ' . $fmt($channelMonthly) . " / mese\n";
+            $saasLineHtml = '<p>Canone listino (SaaS): <strong>' . e($fmt($listMonthly)) . ' / mese</strong><br>'
+                . 'Offerta cliente (canone): <strong>' . e($fmt($custMonthly)) . ' / mese</strong><br>'
+                . 'Fattura Core-One→partner (canone): <strong>' . e($fmt($channelMonthly)) . ' / mese</strong></p>';
+        } else {
+            $saasLine = 'Canone mensile in più: ' . $fmt($listMonthly > 0 ? $listMonthly : $custMonthly) . " / mese\n";
+            $saasLineHtml = '<p>Canone mensile in più: <strong>'
+                . e($fmt($listMonthly > 0 ? $listMonthly : $custMonthly)) . ' / mese</strong></p>';
+        }
+    }
     $note = trim((string) ($order['note'] ?? ''));
     $product = function_exists('accProductName') ? accProductName() : 'HostIQ';
     $when = function_exists('accNow') ? accNow() : date('Y-m-d H:i:s');
@@ -1360,14 +1429,14 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
     $opsAmounts = $hasPartner
         ? "Listino HW: {$totalList}\nOfferta cliente (one-shot): {$totalCustomer}\n"
             . "Fattura Core-One→partner (HW 100%): {$totalChannel}\n"
-            . $leaseLine
-        : "Importo: {$totalCustomer}\n" . $leaseLine;
+            . $leaseLine . $saasLine
+        : "Importo: {$totalCustomer}\n" . $leaseLine . $saasLine;
     $opsAmountsHtml = $hasPartner
         ? '<p>Listino HW: <strong>' . e($totalList) . '</strong><br>'
             . 'Offerta cliente (one-shot): <strong>' . e($totalCustomer) . '</strong><br>'
             . 'Fattura Core-One→partner (HW 100%): <strong>' . e($totalChannel) . '</strong></p>'
-            . $leaseLineHtml
-        : '<p>Importo: <strong>' . e($totalCustomer) . '</strong></p>' . $leaseLineHtml;
+            . $leaseLineHtml . $saasLineHtml
+        : '<p>Importo: <strong>' . e($totalCustomer) . '</strong></p>' . $leaseLineHtml . $saasLineHtml;
 
     $opsText = "{$statusLine}\n{$channelLine}\n\n"
         . "Cliente: {$cname}\n"
@@ -1403,11 +1472,17 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
             : 'Abbiamo ricevuto la tua richiesta di preventivo: Core-One la prenderà in carico.',
         default => 'Aggiornamento sul tuo preventivo / ordine HostIQ.',
     };
+    $custAmountLine = "Importo one-shot: {$totalCustomer}\n";
+    $custAmountHtml = ' · one-shot ' . e($totalCustomer);
+    if ($saasOnly && $custMonthly > 0) {
+        $custAmountLine .= 'Canone mensile in più: ' . $fmt($custMonthly) . " / mese\n";
+        $custAmountHtml .= ' · canone +' . e($fmt($custMonthly)) . ' / mese';
+    }
     $custText = "{$customerLead}\n\n"
         . "Azienda: {$cname}\n"
         . "{$statusLine}\n"
         . "Dettaglio: {$detail}\n"
-        . "Importo one-shot: {$totalCustomer}\n"
+        . $custAmountLine
         . $leaseLine
         . ($note !== '' ? "Nota: {$note}\n" : '')
         . "Quando: {$when}\n"
@@ -1416,7 +1491,7 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
     $custHtmlInner = '<p>' . e($customerLead) . '</p>'
         . '<p>Azienda: <strong>' . e($cname) . '</strong></p>'
         . '<p>' . e($statusLine) . '</p>'
-        . '<p>Dettaglio: <strong>' . e($detail) . '</strong> · one-shot ' . e($totalCustomer) . '</p>'
+        . '<p>Dettaglio: <strong>' . e($detail) . '</strong>' . $custAmountHtml . '</p>'
         . $leaseLineHtml
         . ($note !== '' ? '<p>Nota: ' . e($note) . '</p>' : '')
         . '<p class="muted">Aggiornato il ' . e($when) . '.</p>'
