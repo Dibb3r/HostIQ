@@ -128,6 +128,16 @@ function accLayoutStart(string $title, string $active): void
 <?php
 $impersonatingNow = function_exists('hqIsImpersonating') && hqIsImpersonating();
 $impersonatingPartner = $impersonatingNow && function_exists('accIsPartner') && accIsPartner($user);
+// Platform/partner in ambiente cliente (Apri ambiente), senza simulazione utente
+$tenantConsoleBar = $inTenant && !$impersonatingNow && ($isPlatform || $isPartner) && is_array($workingCo);
+$tenantBarPartnerName = '';
+if ($tenantConsoleBar) {
+    $tPid = (int) ($workingCo['partner_id'] ?? 0);
+    if ($tPid > 0 && function_exists('hqPartnerById')) {
+        $tPartner = hqPartnerById($pdo, $tPid);
+        $tenantBarPartnerName = trim((string) ($tPartner['firm_name'] ?? ''));
+    }
+}
 $bodyClasses = [];
 if ($platformHome) {
     $bodyClasses[] = 'is-platform';
@@ -139,11 +149,19 @@ if ($platformHome) {
 if ($impersonatingPartner) {
     $bodyClasses[] = 'is-impersonating-partner';
 }
+if ($tenantConsoleBar) {
+    $bodyClasses[] = 'is-tenant-console-bar';
+    $bodyClasses[] = $isPartner ? 'is-tenant-bar-partner' : 'is-tenant-bar-platform';
+}
 ?>
 <body class="<?php echo e(implode(' ', $bodyClasses)); ?>"<?php
     if ($impersonatingNow) {
         echo ' data-impersonating="1"';
         echo $impersonatingPartner ? ' data-impersonate-role="partner"' : ' data-impersonate-role="user"';
+    }
+    if ($tenantConsoleBar) {
+        echo ' data-tenant-console="1"';
+        echo $isPartner ? ' data-tenant-console-role="partner"' : ' data-tenant-console-role="platform"';
     }
 ?>>
 <a class="skip" href="#contenuto">Vai al contenuto</a>
@@ -167,6 +185,26 @@ if ($impersonatingPartner) {
                 Torna a platform
             </button>
         </form>
+    </div>
+<?php elseif ($tenantConsoleBar): ?>
+    <div class="hq-tenant-console-banner<?php echo $isPartner ? ' is-partner' : ' is-platform'; ?>" role="status">
+        <div class="hq-impersonate-banner-text">
+            <span><?php
+                if ($isPartner) {
+                    echo 'Ambiente cliente (partner)';
+                } else {
+                    echo 'Ambiente cliente (supporto Core-One)';
+                }
+                ?> · <strong><?php echo e((string) ($workingCo['name'] ?? '')); ?></strong><?php
+                if ($tenantBarPartnerName !== ''):
+                    ?> · canale <?php echo e($tenantBarPartnerName); ?><?php
+                endif;
+            ?></span>
+        </div>
+        <a class="hq-impersonate-exit-btn" href="<?php echo e(accAppUrl('platform/exit_tenant.php')); ?>"
+           title="<?php echo $isPartner ? 'Torna alla console partner' : 'Torna alla Platform'; ?>">
+            <?php echo $isPartner ? 'Esci → console partner' : 'Esci → Platform'; ?>
+        </a>
     </div>
 <?php endif; ?>
 <div class="shell">
@@ -232,16 +270,6 @@ if ($impersonatingPartner) {
             <h1><?php echo e($title); ?></h1>
         </header>
         <div class="content" id="contenuto">
-            <?php if ($inTenant && $workingCo): ?>
-                <p class="banner hq-tenant-banner<?php echo $isPartner ? ' is-partner' : ' is-platform'; ?>" role="status">
-                    <?php if ($isPartner): ?>
-                        Stai configurando <strong><?php echo e((string) $workingCo['name']); ?></strong> come partner di canale.
-                    <?php else: ?>
-                        Stai configurando <strong><?php echo e((string) $workingCo['name']); ?></strong> come supporto Core-One.
-                    <?php endif; ?>
-                    <a href="<?php echo e(accAppUrl('platform/exit_tenant.php')); ?>">Esci dall’ambiente cliente</a>
-                </p>
-            <?php endif; ?>
             <?php if ($flash): ?>
                 <p class="banner <?php echo $flash['kind'] === 'err' ? 'is-err' : 'is-ok'; ?>" role="status"><?php echo e($flash['message']); ?></p>
             <?php endif; ?>
