@@ -79,26 +79,29 @@ $formatEur = static function (int $cents): string {
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Console partner', 'partner/index.php');
 ?>
-<section class="hq-hero hq-partner-hero">
+<section class="hq-hero">
     <div>
         <p class="hq-kicker">Vendite indirette · HostIQ</p>
         <h2 class="hq-title"><?php echo e((string) $partner['firm_name']); ?></h2>
-        <p class="hq-lead">Clienti finali del canale · Core-One ti fattura; tu fatturi loro.</p>
+        <p class="hq-lead">
+            Gestisci i tuoi clienti finali. Core-One fattura te; tu fatturi loro.
+            Nelle informative legali e kiosk compare la tua ragione sociale, con Core-One come sub-responsabile infrastruttura.
+        </p>
     </div>
-    <div class="hq-partner-meta">
-        <span><em>Clienti</em> <strong><?php echo (int) count($companies); ?></strong></span>
-        <span><em>Codice</em> <strong><?php echo e((string) $partner['referral_code']); ?></strong></span>
-        <span><em>Core-One</em> <strong><?php echo e(number_format((float) $partner['commission_rate'], 1, ',', '.')); ?>%</strong></span>
-        <span><em>Markup</em> <strong><?php echo e(number_format((float) ($partner['reseller_markup_rate'] ?? 0), 1, ',', '.')); ?>%</strong></span>
+    <div class="hq-stat-grid">
+        <article class="hq-stat"><span>Clienti</span><strong><?php echo (int) count($companies); ?></strong></article>
+        <article class="hq-stat"><span>Codice</span><strong><?php echo e((string) $partner['referral_code']); ?></strong></article>
+        <article class="hq-stat"><span>Margine Core-One</span><strong><?php echo e(number_format((float) $partner['commission_rate'], 1, ',', '.')); ?>%</strong></article>
+        <article class="hq-stat"><span>Tuo markup</span><strong><?php echo e(number_format((float) ($partner['reseller_markup_rate'] ?? 0), 1, ',', '.')); ?>%</strong></article>
     </div>
 </section>
 
-<section class="hq-panel hq-partner-clients">
+<section class="hq-panel">
     <header class="hq-panel-head hq-toolbar">
         <div><h2>I miei clienti</h2></div>
         <div class="btn-row">
-            <a class="btn" href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">Offerte</a>
-            <a class="btn" href="<?php echo e(accAppUrl('legal/index.php')); ?>">Informative</a>
+            <a class="btn" href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">Offerte canale</a>
+            <a class="btn" href="<?php echo e(accAppUrl('legal/index.php')); ?>">Informative (bozza)</a>
             <a class="btn btn-primary" href="<?php echo e(accAppUrl('partner/index.php?new=1')); ?>">Nuovo</a>
         </div>
     </header>
@@ -106,16 +109,14 @@ accLayoutStart('Console partner', 'partner/index.php');
         <p class="note">Nessun cliente ancora.</p>
     <?php else: ?>
         <div class="hq-table-wrap">
-            <table class="hq-table hq-partner-clients-table">
+            <table class="hq-table">
                 <thead><tr><th>Azienda</th><th>Stato</th><th>Billing</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($companies as $c): ?>
                     <tr>
                         <td>
                             <strong><?php echo e((string) $c['name']); ?></strong>
-                            <?php if (trim((string) ($c['slug'] ?? '')) !== ''): ?>
-                                <span class="hq-muted hq-partner-slug"> · <?php echo e((string) $c['slug']); ?></span>
-                            <?php endif; ?>
+                            <div class="hq-muted"><?php echo e((string) $c['slug']); ?></div>
                         </td>
                         <td><?php echo e((string) $c['status']); ?></td>
                         <td><?php echo e((string) $c['billing_status']); ?></td>
@@ -126,7 +127,7 @@ accLayoutStart('Console partner', 'partner/index.php');
                                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                 <input type="hidden" name="action" value="switch">
                                 <input type="hidden" name="company_id" value="<?php echo (int) $c['id']; ?>">
-                                <button class="btn btn-primary" type="submit">Apri</button>
+                                <button class="btn btn-primary" type="submit">Apri ambiente</button>
                             </form>
                         </td>
                     </tr>
@@ -175,24 +176,25 @@ accLayoutStart('Console partner', 'partner/index.php');
     </div>
 </div>
 
-<section class="hq-panel" id="anagrafica">
-    <header class="hq-panel-head">
+<section class="hq-panel hq-partner-compact" id="anagrafica">
+    <header class="hq-panel-head hq-toolbar">
         <div>
             <h2>Anagrafica in informative</h2>
-            <p>Dati in ToS/DPA/kiosk. Codice e margine Core-One / tetto markup: solo Platform. Qui imposti il tuo markup % (entro il tetto).</p>
+            <p class="hq-muted">ToS/DPA/kiosk · markup entro tetto Platform</p>
         </div>
+        <button class="btn btn-primary" type="submit" form="partner-profile-form">Salva</button>
     </header>
-    <form class="stack" method="post">
+    <form class="hq-partner-profile-form" method="post" id="partner-profile-form">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="action" value="save_profile">
-        <div class="hq-form-grid">
+        <div class="hq-form-grid hq-form-grid-3">
             <label>Nome commerciale<?php echo hqFieldHelp('Nome con cui appari in console e canale.'); ?>
                 <input name="firm_name" required maxlength="160" value="<?php echo e((string) ($partner['firm_name'] ?? '')); ?>">
             </label>
             <label>Ragione sociale<?php echo hqFieldHelp('Denominazione legale. Se vuota = nome commerciale.'); ?>
                 <input name="legal_name" maxlength="190" value="<?php echo e((string) ($partner['legal_name'] ?? '')); ?>">
             </label>
-            <label>Brand in informative<?php echo hqFieldHelp('Testo brand nelle informative privacy.'); ?>
+            <label>Brand informative<?php echo hqFieldHelp('Testo brand nelle informative privacy.'); ?>
                 <input name="brand_label" maxlength="120" value="<?php echo e((string) ($partner['brand_label'] ?? '')); ?>">
             </label>
             <label>P.IVA
@@ -201,7 +203,13 @@ accLayoutStart('Console partner', 'partner/index.php');
             <label>Codice fiscale
                 <input name="tax_code" maxlength="32" value="<?php echo e((string) ($partner['tax_code'] ?? '')); ?>" spellcheck="false">
             </label>
-            <label>Sede legale
+            <label>Markup listino %<?php echo hqFieldHelp('Prezzo cliente = listino × (1 + markup/100). Max = tetto Platform.'); ?>
+                <input name="reseller_markup_rate" type="number" min="0"
+                       max="<?php echo e((string) ($partner['reseller_markup_cap'] ?? 30)); ?>"
+                       step="0.01"
+                       value="<?php echo e((string) ($partner['reseller_markup_rate'] ?? '0')); ?>">
+            </label>
+            <label class="hq-span-2">Sede legale
                 <input name="legal_address" maxlength="255" value="<?php echo e((string) ($partner['legal_address'] ?? '')); ?>">
             </label>
             <label>Città
@@ -232,69 +240,66 @@ accLayoutStart('Console partner', 'partner/index.php');
                 <input name="bank_name" maxlength="120" value="<?php echo e((string) ($partner['bank_name'] ?? '')); ?>">
             </label>
         </div>
-        <label>Markup sui listini Core-One %<?php echo hqFieldHelp('Prezzo cliente = listino × (1 + markup/100). Max = tetto concordato con Core-One.'); ?>
-            <input name="reseller_markup_rate" type="number" min="0"
-                   max="<?php echo e((string) ($partner['reseller_markup_cap'] ?? 30)); ?>"
-                   step="0.01"
-                   value="<?php echo e((string) ($partner['reseller_markup_rate'] ?? '0')); ?>">
-            <span class="hint">Tetto Platform: <?php echo e(number_format((float) ($partner['reseller_markup_cap'] ?? 30), 1, ',', '.')); ?>%</span>
-        </label>
-        <p class="hint">Sub-responsabile infrastruttura (fisso): Core-One Srl — prodotto HostIQ. Codice <code><?php echo e((string) $partner['referral_code']); ?></code> · margine Core-One <?php echo e(number_format((float) $partner['commission_rate'], 1, ',', '.')); ?>% (fattura a te = listino × questa %).</p>
-        <div class="btn-row">
-            <button class="btn btn-primary" type="submit">Salva anagrafica</button>
-        </div>
+        <p class="hint hq-partner-profile-hint">
+            Tetto markup <?php echo e(number_format((float) ($partner['reseller_markup_cap'] ?? 30), 1, ',', '.')); ?>% ·
+            codice <code><?php echo e((string) $partner['referral_code']); ?></code> ·
+            margine Core-One <?php echo e(number_format((float) $partner['commission_rate'], 1, ',', '.')); ?>%
+        </p>
     </form>
 </section>
 
-<section class="hq-panel" id="canoni">
-    <header class="hq-panel-head">
+<section class="hq-panel hq-partner-compact" id="canoni">
+    <header class="hq-panel-head hq-toolbar">
         <div>
-            <h2>Canoni e ordini (clienti del canale)</h2>
-            <p>Riepilogo pagamenti (importo = fattura Core-One→te) e offerte. Emessi da <a href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">Offerte canale</a>.</p>
+            <h2>Canoni e ordini</h2>
+            <p class="hq-muted">Importi = fattura Core-One→te · <a href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">Offerte canale</a></p>
         </div>
     </header>
-    <h3>Pagamenti recenti</h3>
-    <?php if (!$payments): ?>
-        <p class="note">Nessun pagamento registrato sui tuoi clienti.</p>
-    <?php else: ?>
-        <div class="hq-table-wrap">
-            <table class="hq-table">
-                <thead><tr><th>Cliente</th><th>Periodo</th><th>Importo</th><th>Stato</th><th>Tipo</th></tr></thead>
-                <tbody>
-                <?php foreach ($payments as $pay): ?>
-                    <tr>
-                        <td><?php echo e((string) ($pay['company_name'] ?? '')); ?></td>
-                        <td><?php echo e((string) ($pay['period_label'] ?? '—')); ?></td>
-                        <td><?php echo e($formatEur((int) ($pay['amount_cents'] ?? 0))); ?></td>
-                        <td><?php echo e((string) ($pay['status'] ?? '')); ?></td>
-                        <td><?php echo e((string) ($pay['kind'] ?? 'manual')); ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
+    <div class="hq-partner-canoni-grid">
+        <div>
+            <h3 class="hq-partner-subhead">Pagamenti</h3>
+            <?php if (!$payments): ?>
+                <p class="note">Nessun pagamento.</p>
+            <?php else: ?>
+                <div class="hq-table-wrap">
+                    <table class="hq-table hq-partner-dense-table">
+                        <thead><tr><th>Cliente</th><th>Periodo</th><th>Importo</th><th>Stato</th></tr></thead>
+                        <tbody>
+                        <?php foreach (array_slice($payments, 0, 12) as $pay): ?>
+                            <tr>
+                                <td><?php echo e((string) ($pay['company_name'] ?? '')); ?></td>
+                                <td><?php echo e((string) ($pay['period_label'] ?? '—')); ?></td>
+                                <td><?php echo e($formatEur((int) ($pay['amount_cents'] ?? 0))); ?></td>
+                                <td><?php echo e((string) ($pay['status'] ?? '')); ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
         </div>
-    <?php endif; ?>
-
-    <h3 style="margin-top:1.25rem">Ordini / preventivi hardware</h3>
-    <?php if (!$orders): ?>
-        <p class="note">Nessun ordine ancora.</p>
-    <?php else: ?>
-        <div class="hq-table-wrap">
-            <table class="hq-table">
-                <thead><tr><th>Cliente</th><th>Piano</th><th>Totale</th><th>Stato</th><th>Creato</th></tr></thead>
-                <tbody>
-                <?php foreach ($orders as $ord): ?>
-                    <tr>
-                        <td><?php echo e((string) ($ord['company_name'] ?? '')); ?></td>
-                        <td><?php echo e((string) ($ord['plan_name'] ?? '—')); ?></td>
-                        <td><?php echo e($formatEur((int) ($ord['total_cents'] ?? 0))); ?></td>
-                        <td><?php echo e((string) ($ord['status'] ?? '')); ?></td>
-                        <td><?php echo e((string) ($ord['created_at'] ?? '')); ?></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table>
+        <div>
+            <h3 class="hq-partner-subhead">Ordini / preventivi</h3>
+            <?php if (!$orders): ?>
+                <p class="note">Nessun ordine.</p>
+            <?php else: ?>
+                <div class="hq-table-wrap">
+                    <table class="hq-table hq-partner-dense-table">
+                        <thead><tr><th>Cliente</th><th>Totale</th><th>Stato</th><th>Quando</th></tr></thead>
+                        <tbody>
+                        <?php foreach (array_slice($orders, 0, 12) as $ord): ?>
+                            <tr>
+                                <td><?php echo e((string) ($ord['company_name'] ?? '')); ?></td>
+                                <td><?php echo e($formatEur((int) ($ord['total_cents'] ?? 0))); ?></td>
+                                <td><?php echo e((string) ($ord['status'] ?? '')); ?></td>
+                                <td><?php echo e(function_exists('accFormatWhen') ? accFormatWhen((string) ($ord['created_at'] ?? '')) : (string) ($ord['created_at'] ?? '')); ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
         </div>
-    <?php endif; ?>
+    </div>
 </section>
 <?php accLayoutEnd(); ?>
