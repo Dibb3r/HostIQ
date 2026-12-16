@@ -115,6 +115,16 @@ function hqBillingEnsureSchema(PDO $pdo): void
     } catch (Throwable $e) {
         // ignore (già migrato / engine diverso)
     }
+    // Pagamenti: allinea 'canceled' (annullo ordine) all'ENUM reale
+    try {
+        $pdo->exec(
+            "ALTER TABLE company_payments
+             MODIFY COLUMN status ENUM('pending','paid','failed','refunded','canceled')
+             NOT NULL DEFAULT 'pending'"
+        );
+    } catch (Throwable $e) {
+        // ignore
+    }
     try {
         $exists = $pdo->query("SHOW COLUMNS FROM company_orders LIKE 'source'")->fetch();
         if (!$exists) {
@@ -1572,10 +1582,18 @@ function hqBillingNotifyFlashSuffix(array $n): string
     } elseif ($parts === []) {
         $parts = ['Core-One'];
     }
-    $msg = ' Mail a ' . implode(' + ', $parts) . '.';
-    $errs = $n['errors'] ?? [];
+    $sent = (int) ($n['sent'] ?? 0);
+    $errs = array_values(array_filter((array) ($n['errors'] ?? [])));
+    if ($sent <= 0 && $errs === []) {
+        return '';
+    }
+    $msg = $sent > 0 ? (' Mail a ' . implode(' + ', $parts) . '.') : ' Nessuna mail inviata.';
+    // Non riesporre SMTP grezzo (RCPT TO / policy) in UI: solo conteggio + rimando al log.
     if ($errs) {
-        $msg .= ' Attenzione: ' . implode('; ', array_slice($errs, 0, 3));
+        $nFail = count($errs);
+        $msg .= ' Attenzione: ' . $nFail
+            . ($nFail === 1 ? ' notifica non consegnata' : ' notifiche non consegnate')
+            . ' (dettaglio in Platform → Log mail).';
     }
     return $msg;
 }
@@ -1973,7 +1991,15 @@ function hqBillingCancelOrder(PDO $pdo, int $orderId, ?int $companyId = null): a
             'UPDATE company_payments SET status = \'canceled\' WHERE order_id = ? AND status = \'pending\''
         )->execute([$orderId]);
     } catch (Throwable $e) {
-        // ignore
+        // Fallback se ENUM non ancora migrato: marca failed invece di lasciare pending.
+        try {
+            $pdo->prepare(
+                'UPDATE company_payments SET status = \'failed\', note = CONCAT(COALESCE(note, \'\'), \' [annullato]\')
+                 WHERE order_id = ? AND status = \'pending\''
+            )->execute([$orderId]);
+        } catch (Throwable $e2) {
+            // ignore
+        }
     }
     $notify = hqBillingNotifyOrderStatusChange($pdo, $orderId, 'canceled', $fromStatus);
     return ['ok' => true, 'notify' => $notify];

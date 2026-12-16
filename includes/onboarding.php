@@ -91,6 +91,28 @@ function hqOnboardingStatus(PDO $pdo): array
     ];
 }
 
+/**
+ * Se identità + sede + ingresso sono già ok, marca onboarding completato
+ * (posta resta opzionale). Evita il blocco «tutto ✓ ma console chiusa».
+ */
+function hqOnboardingSyncIfReady(PDO $pdo, ?int $companyId = null): bool
+{
+    $cid = $companyId ?? accWorkingCompanyId();
+    if ($cid <= 0 || hqOnboardingCompleted($pdo, $cid)) {
+        return false;
+    }
+    $status = hqOnboardingStatus($pdo);
+    if (empty($status['can_complete'])) {
+        return false;
+    }
+    // Status usa il working company: allinea solo se coincide.
+    if ((int) ($status['company_id'] ?? 0) > 0 && (int) $status['company_id'] !== $cid) {
+        return false;
+    }
+    hqOnboardingSetCompleted($pdo, $cid, true);
+    return true;
+}
+
 /** company_admin (non platform) con tenant incompleto → obbligatorio. */
 function hqOnboardingShouldForce(PDO $pdo): bool
 {
@@ -100,10 +122,15 @@ function hqOnboardingShouldForce(PDO $pdo): bool
     if (accIsPlatform()) {
         return false;
     }
+    // Partner in ambiente cliente: non forzare il wizard sul tenant.
+    if (function_exists('accIsPartner') && accIsPartner() && function_exists('accInTenantConsole') && accInTenantConsole()) {
+        return false;
+    }
     $role = accNormalizeRole((string) (accUser()['role'] ?? ''));
     if ($role !== 'company_admin' && $role !== 'admin') {
         return false;
     }
+    hqOnboardingSyncIfReady($pdo);
     return !hqOnboardingCompleted($pdo);
 }
 

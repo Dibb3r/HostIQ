@@ -19,9 +19,9 @@ Se richiesto, il wizard `admin/onboarding.php` chiede:
 1. **Identità** — nome azienda (non lasciare «Azienda»), logo/colori  
 2. **Sede** — almeno una (tipo **Ufficio**, **Magazzino** o **Cantiere**)  
 3. **Ingresso / totem** — almeno uno (token kiosk)  
-4. **Posta** — link a Autenticazione aziendale (consigliata, non sempre obbligatoria)
+4. **Posta** — link a Autenticazione aziendale (consigliata, **non obbligatoria**)
 
-Poi entri in **Console azienda**.
+Non appena identità + sede + ingresso sono ok, la **console si sblocca da sola** (non serve un secondo click «Completa» se i tre pezzi ci sono già, es. cliente creato dal partner). La posta resta opzionale in un secondo momento.
 
 ---
 
@@ -174,10 +174,11 @@ Export CSV: link in pagina emergenza (raccolta attiva) e presenti dalla home.
 1. Indica incrementi **utenti fatturati** e/o antenne e/o badge + nota per il fornitore.  
 2. In pagina vedi due stime: **hardware one-shot** e **canone mensile in più** (utenti × €/utente; nessun one-shot sugli utenti).  
 3. Invia → *Richiesta cliente*. Flash e mail riportano anche il canone (es. `3,75 EUR / mese`), non solo HW a 0.  
-4. **Vendita diretta:** Core-One conferma il preventivo da Platform.  
-   **Canale partner:** l’offerta ufficiale la emette il **partner** da Offerte canale → **Invia offerta** (poi Segna pagato).  
-5. Opzioni HW in offerta: **acquisto one-shot** o **noleggio operativo** (12/24/36).  
-6. Lo stock (utenti fatturati / antenne / badge) si aggiorna a *Pagato*.
+4. **Vendita diretta:** Core-One emette l’offerta da Platform (**Invia offerta** → stato *quoted*).  
+   **Canale partner:** l’offerta ufficiale la emette il **partner** da Offerte canale → **Invia offerta**.  
+5. **Non esiste un pulsante «Accetta offerta» in HostIQ.** La conferma commerciale / fattura avviene fuori prodotto (email, contratto, ecc.).  
+6. Opzioni HW in offerta: **acquisto one-shot** o **noleggio operativo** (12/24/36).  
+7. Lo stock (utenti fatturati / antenne / badge) si aggiorna solo quando partner o Core-One fanno **Segna pagato**.
 
 I prezzi mostrati al cliente sono **indicativi di listino**; con partner l’importo ufficiale include il markup del partner.
 
@@ -204,8 +205,16 @@ Non sono contratti firmati finché non validati legalmente.
 
 ---
 
-## 10. Buone pratiche
+## 10. Badge e kiosk (stock vs disponibili)
 
+- Lo **stock commerciale** (Preventivi / Segna pagato) alza `badges_qty` sull’azienda.  
+- Al totem un badge è **disponibile** solo se esiste in magazzino RFID **e** non è già assegnato.  
+- Se il cliente non ha pagato, o i badge non sono stati creati/assegnati, il kiosk può mostrare «nessun badge disponibile» anche con stock > 0 in preventivo.  
+- Assegna i badge da **Badge** (pool ospiti o permanenti) dopo il pagamento.
+
+## 11. Buone pratiche
+
+- La pagina **Entra** (`/login.php`) è sempre brand **HostIQ** (non il nome/logo del tuo tenant).  
 - Non condividere token kiosk in chiaro fuori dalla sede.  
 - Reception con privilegi minimi: spunta solo i moduli necessari; verifica con Simula utenti.  
 - Per dare un login: Anagrafiche → Permessi app ≠ «Nessun accesso» + email valida.  

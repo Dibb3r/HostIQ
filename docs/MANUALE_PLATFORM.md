@@ -44,6 +44,8 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 Da lì HostIQ ti avvisa su preventivi HW, alert piano, ecc.  
 La **ricezione** resta su Aruba/Outlook: HostIQ non ha inbox.
 
+**Flash in Billing / Offerte:** se alcune mail non partono, in UI vedi solo un conteggio («N notifiche non consegnate») — il dettaglio SMTP è in **Log email**, non nel banner verde.
+
 Le liste lunghe (utenti, tenant, partner, log) hanno **filtri live** in cima (come Repair Tracker): testo con debounce, select al change.
 
 ---
@@ -55,7 +57,7 @@ Le liste lunghe (utenti, tenant, partner, log) hanno **filtri live** in cima (co
 2. **Subito dopo: Pagamenti e rinnovi** → registra l’**acquisto iniziale** (offerta che il cliente riceve via email e deve accettare). HostIQ ti porta lì automaticamente alla creazione.  
 3. **Partner di canale** = «Vendita diretta Core-One» (vuoto) oppure collega un partner.  
 4. Crea o assegna un `company_admin` (Platform → Utenti oppure dopo Aver aperto l’ambiente → Console).  
-5. **Apri ambiente cliente** → barra **teal** in alto (cliente + eventuale canale partner) → onboarding (brand, sede Ufficio/Magazzino/Cantiere, ingresso, posta).  
+5. **Apri ambiente cliente** → barra **teal** in alto (cliente + eventuale canale partner) → onboarding (brand, sede Ufficio/Magazzino/Cantiere, ingresso; posta opzionale). Se sede+ingresso+identità ci sono già, la console del cliente si sblocca da sola.  
 6. Collauda kiosk e, se serve, email emergenza + allerta WhatsApp (template Meta + foto/messaggio per sede).
 
 ### 3b. Contesto UI (barre sticky)
@@ -94,8 +96,8 @@ Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 | `initial` | Prima fornitura antenne + badge + base utenti |
 | `addon` | Incrementi utenti / antenne / badge |
 | `renewal` | Canone mensile (solo utenti) |
-| Richiesta cliente (diretta) | Preventivi → `requested` → tu **Conferma / Invia offerta** → **Segna pagato** |
-| Richiesta cliente (canale) | Notifica partner + Core-One; **il partner** emette con **Invia offerta** su `partner/quotes.php` (tu puoi comunque intervenire da Billing) |
+| Richiesta cliente (diretta) | Preventivi → `requested` → **Invia offerta** (`quoted`) → (OK commerciale fuori app) → **Segna pagato** |
+| Richiesta cliente (canale) | Notifica partner + Core-One; **il partner** emette con **Invia offerta** su `partner/quotes.php` (tu puoi intervenire da Billing). Nessun «Accetta» in-app dal cliente |
 | Add-on solo utenti | HW one-shot = 0; in mail/UI compaiono **canone listino / cliente / canale** (`/ mese`) |
 | Movimento Platform | **Nuovo movimento** / bozza → **Modifica** / **Invia offerta** / **Segna pagato** / **Elimina** |
 | Totali canale | Listino HW, **customer_total** (one-shot; 0 se noleggio), **channel_total** (HW 100%), **\*_monthly_cents** (SaaS), **hw_lease_***; pagamenti Core-One = channel HW (+ rinnovi con commission) |

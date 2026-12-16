@@ -83,10 +83,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$company = accCompany($pdo);
+// Login è sempre brand prodotto HostIQ (mai company_name / logo tenant globali).
 $product = accProductName();
-$theme = accBrandTheme($pdo);
-$logoUrl = accCompanyLogoUrl($pdo);
+$theme = accBrandTheme($pdo, 0);
+$productLogo = function_exists('accProductLogoPath') ? accProductLogoPath() : '';
+$productLogoUrl = $productLogo !== '' ? accAppUrl('img/hostiq-logo.png') : '';
 ?>
 <!DOCTYPE html>
 <html lang="it">
@@ -96,19 +97,21 @@ $logoUrl = accCompanyLogoUrl($pdo);
     <meta name="theme-color" content="<?php echo e($theme['primary']); ?>">
     <title>Entra — <?php echo e($product); ?></title>
     <link rel="stylesheet" href="<?php echo e(accAppUrl('css/app.css')); ?>?v=<?php echo e((string) @filemtime(__DIR__ . '/css/app.css')); ?>">
-    <?php echo accBrandThemeStyleHtml($pdo); ?>
+    <?php echo accBrandThemeStyleHtml($pdo, 0); ?>
     <?php echo accFaviconLinksHtml(); ?>
 </head>
 <body>
 <main class="content login-panel">
     <div class="login-brand">
-        <?php if ($logoUrl !== ''): ?>
-            <img class="login-logo" src="<?php echo e($logoUrl); ?>" alt="<?php echo e($company); ?>">
+        <?php if ($productLogoUrl !== ''): ?>
+            <img class="login-logo" src="<?php echo e($productLogoUrl); ?>" alt="<?php echo e($product); ?>">
+        <?php elseif (function_exists('accProductMarkPath') && accProductMarkPath() !== ''): ?>
+            <span class="brand-mark is-logo"><img src="<?php echo e(accAppUrl('img/hostiq-mark.png')); ?>" alt="<?php echo e($product); ?>"></span>
         <?php else: ?>
-            <?php echo accBrandMarkHtml($pdo); ?>
+            <span class="brand-mark" aria-hidden="true">H</span>
         <?php endif; ?>
         <p class="login-product"><?php echo e($product); ?></p>
-        <h1><?php echo e($company); ?></h1>
+        <h1><?php echo e($product); ?></h1>
         <p class="lead">Registro ospiti, badge e presenze.</p>
     </div>
     <?php if ($error): ?><p class="banner is-err" role="alert"><?php echo e($error); ?></p><?php endif; ?>

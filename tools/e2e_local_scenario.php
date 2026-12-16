@@ -6,11 +6,16 @@ declare(strict_types=1);
  * Scenario E2E locale HostIQ (idempotente su slug/username e2e_*).
  *
  * Crea:
- *  - 2 partner + login
+ *  - 2 partner + login (commission + markup canale)
  *  - 2 clienti partner (1 ciascuno) + company_admin
  *  - 2 clienti diretti Core-One + company_admin
  *  - per ogni nuovo cliente: sede + ingresso kiosk
  *  - ordine initial (pagato) + renewal (pagato) sui 2 clienti diretti
+ *  - flusso offerte:
+ *      canale Nord: request → Invia offerta (quoted) → Segna pagato
+ *      canale Sud: request HW+utenti lasciata quoted (UI partner)
+ *      diretto Alpha: request → issue_quote → mark_paid
+ *      diretto Beta: request utenti-only → issue_quote (quoted, non pagata)
  *  - assicura Demo SpA (seed_demo) se manca
  *
  * Uso:
@@ -51,16 +56,41 @@ function e2eUpsertUser(
     $hash = password_hash($password, PASSWORD_DEFAULT);
     $emailVal = $email !== '' ? $email : null;
     if ($id > 0) {
-        $pdo->prepare(
-            'UPDATE users SET password=?, full_name=?, email=?, role=?, privileges=?, company_id=?, partner_id=?, status=\'active\' WHERE id=?'
-        )->execute([$hash, $name, $emailVal, $role, $priv, $companyId, $partnerId, $id]);
+        try {
+            $pdo->prepare(
+                'UPDATE users SET password=?, full_name=?, email=?, role=?, privileges=?, company_id=?, partner_id=?, status=\'active\', must_change_password=0 WHERE id=?'
+            )->execute([$hash, $name, $emailVal, $role, $priv, $companyId, $partnerId, $id]);
+        } catch (Throwable $e) {
+            $pdo->prepare(
+                'UPDATE users SET password=?, full_name=?, email=?, role=?, privileges=?, company_id=?, partner_id=?, status=\'active\' WHERE id=?'
+            )->execute([$hash, $name, $emailVal, $role, $priv, $companyId, $partnerId, $id]);
+        }
         return ['id' => $id, 'created' => false];
     }
-    $pdo->prepare(
-        'INSERT INTO users (username, password, full_name, email, role, privileges, company_id, partner_id, status)
-         VALUES (?,?,?,?,?,?,?,?,\'active\')'
-    )->execute([$username, $hash, $name, $emailVal, $role, $priv, $companyId, $partnerId]);
+    try {
+        $pdo->prepare(
+            'INSERT INTO users (username, password, full_name, email, role, privileges, company_id, partner_id, status, must_change_password)
+             VALUES (?,?,?,?,?,?,?,?,\'active\',0)'
+        )->execute([$username, $hash, $name, $emailVal, $role, $priv, $companyId, $partnerId]);
+    } catch (Throwable $e) {
+        $pdo->prepare(
+            'INSERT INTO users (username, password, full_name, email, role, privileges, company_id, partner_id, status)
+             VALUES (?,?,?,?,?,?,?,?,\'active\')'
+        )->execute([$username, $hash, $name, $emailVal, $role, $priv, $companyId, $partnerId]);
+    }
     return ['id' => (int) $pdo->lastInsertId(), 'created' => true];
+}
+
+function e2eFindOpenAddon(PDO $pdo, int $companyId, string $noteTag): ?array
+{
+    $st = $pdo->prepare(
+        "SELECT * FROM company_orders
+         WHERE company_id = ? AND kind = 'addon' AND note LIKE ?
+         ORDER BY id DESC LIMIT 1"
+    );
+    $st->execute([$companyId, '%' . $noteTag . '%']);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    return $row ?: null;
 }
 
 /**
@@ -247,27 +277,24 @@ $accounts = [];
 
 foreach ($partnersSpec as $ps) {
     $existing = e2eFindPartnerByCode($pdo, $ps['referral_code']);
+    $partnerPayload = [
+        'firm_name' => $ps['firm_name'],
+        'legal_name' => $ps['firm_name'],
+        'referral_code' => $ps['referral_code'],
+        'status' => 'active',
+        'commission_rate' => 50,
+        'reseller_markup_rate' => 20,
+        'reseller_markup_cap' => 30,
+        'brand_label' => $ps['firm_name'],
+        'privacy_email' => $ps['email'],
+        'invoice_email' => $ps['email'],
+        'notes' => 'E2E scenario',
+    ];
     if ($existing) {
         $partnerId = (int) $existing['id'];
-        $save = hqPartnerSave($pdo, [
-            'firm_name' => $ps['firm_name'],
-            'legal_name' => $ps['firm_name'],
-            'referral_code' => $ps['referral_code'],
-            'status' => 'active',
-            'commission_rate' => 15,
-            'brand_label' => $ps['firm_name'],
-            'notes' => 'E2E scenario',
-        ], $partnerId);
+        $save = hqPartnerSave($pdo, $partnerPayload, $partnerId);
     } else {
-        $save = hqPartnerSave($pdo, [
-            'firm_name' => $ps['firm_name'],
-            'legal_name' => $ps['firm_name'],
-            'referral_code' => $ps['referral_code'],
-            'status' => 'active',
-            'commission_rate' => 15,
-            'brand_label' => $ps['firm_name'],
-            'notes' => 'E2E scenario',
-        ]);
+        $save = hqPartnerSave($pdo, $partnerPayload);
         $partnerId = (int) ($save['id'] ?? 0);
     }
     if (empty($save['ok']) || $partnerId <= 0) {
@@ -286,6 +313,12 @@ foreach ($partnersSpec as $ps) {
     if (empty($pu['ok'])) {
         fwrite(STDERR, 'Partner user failed: ' . ($pu['error'] ?? '?') . "\n");
         exit(1);
+    }
+    // E2E: no forced password change after seed
+    try {
+        $pdo->prepare('UPDATE users SET must_change_password = 0 WHERE username = ?')->execute([$ps['login']]);
+    } catch (Throwable $e) {
+        // ignore if column missing
     }
     $accounts[] = "partner|{$ps['login']}|" . E2E_PARTNER_PASS;
 
@@ -330,6 +363,11 @@ foreach ($partnersSpec as $ps) {
         null,
         $client['admin_email']
     );
+    try {
+        $pdo->prepare('UPDATE companies SET onboarding_completed = 1 WHERE id = ?')->execute([$cid]);
+    } catch (Throwable $e) {
+        // ignore
+    }
     $accounts[] = "company_admin|{$client['admin']}|" . E2E_ADMIN_PASS;
 
     $gate = e2eEnsureBranchGate(
@@ -384,6 +422,11 @@ foreach ($directSpec as $ds) {
         null,
         $ds['admin_email']
     );
+    try {
+        $pdo->prepare('UPDATE companies SET onboarding_completed = 1 WHERE id = ?')->execute([$cid]);
+    } catch (Throwable $e) {
+        // ignore
+    }
     $accounts[] = "company_admin|{$ds['admin']}|" . E2E_ADMIN_PASS;
 
     $gate = e2eEnsureBranchGate(
@@ -438,13 +481,202 @@ foreach ($directSpec as $ds) {
     echo "direct={$ds['slug']} company_id={$cid} gate={$gate['token']}\n";
 }
 
+echo "\n=== Quote / offer flows ===\n";
+
+// --- Canale Nord: request → offer → paid ---
+$nordCo = hqCompanyBySlug($pdo, 'e2e-cliente-nord');
+$nordPartner = e2eFindPartnerByCode($pdo, 'e2e-nord');
+if ($nordCo && $nordPartner) {
+    $cid = (int) $nordCo['id'];
+    $pid = (int) $nordPartner['id'];
+    $tag = 'E2E-NORD-PAID';
+    $row = e2eFindOpenAddon($pdo, $cid, $tag);
+    if (!$row) {
+        $req = hqBillingRequestHardware($pdo, $cid, 1, 5, $tag, 0);
+        if (empty($req['ok'])) {
+            fwrite(STDERR, 'nord request: ' . ($req['error'] ?? '?') . "\n");
+            exit(1);
+        }
+        $oid = (int) $req['order_id'];
+        $offer = hqBillingPartnerUpdateOffer($pdo, $pid, $oid, [
+            'users_qty' => 0,
+            'antennas_qty' => 1,
+            'badges_qty' => 5,
+            'note' => $tag,
+        ], 'quoted');
+        if (empty($offer['ok'])) {
+            fwrite(STDERR, 'nord offer: ' . ($offer['error'] ?? '?') . "\n");
+            exit(1);
+        }
+        $pay = hqBillingMarkOrderPaid($pdo, $oid);
+        if (empty($pay['ok'])) {
+            fwrite(STDERR, 'nord mark_paid: ' . ($pay['error'] ?? '?') . "\n");
+            exit(1);
+        }
+        echo "channel_nord paid order_id={$oid}\n";
+    } elseif ((string) ($row['status'] ?? '') !== 'paid') {
+        $oid = (int) $row['id'];
+        if ((string) $row['status'] === 'requested') {
+            hqBillingPartnerUpdateOffer($pdo, $pid, $oid, [
+                'users_qty' => (int) $row['users_qty'],
+                'antennas_qty' => (int) $row['antennas_qty'],
+                'badges_qty' => (int) $row['badges_qty'],
+                'note' => $tag,
+            ], 'quoted');
+        }
+        hqBillingMarkOrderPaid($pdo, $oid);
+        echo "channel_nord paid order_id={$oid} (resumed)\n";
+    } else {
+        echo "channel_nord already_paid order_id=" . (int) $row['id'] . "\n";
+    }
+}
+
+// --- Canale Sud: request HW+utenti → quoted (resta aperta per UI) ---
+$sudCo = hqCompanyBySlug($pdo, 'e2e-cliente-sud');
+$sudPartner = e2eFindPartnerByCode($pdo, 'e2e-sud');
+if ($sudCo && $sudPartner) {
+    $cid = (int) $sudCo['id'];
+    $pid = (int) $sudPartner['id'];
+    $tag = 'E2E-SUD-QUOTED';
+    $row = e2eFindOpenAddon($pdo, $cid, $tag);
+    if (!$row) {
+        $req = hqBillingRequestHardware($pdo, $cid, 1, 3, $tag, 10);
+        if (empty($req['ok'])) {
+            fwrite(STDERR, 'sud request: ' . ($req['error'] ?? '?') . "\n");
+            exit(1);
+        }
+        $oid = (int) $req['order_id'];
+        $offer = hqBillingPartnerUpdateOffer($pdo, $pid, $oid, [
+            'users_qty' => 10,
+            'antennas_qty' => 1,
+            'badges_qty' => 3,
+            'note' => $tag,
+        ], 'quoted');
+        if (empty($offer['ok'])) {
+            fwrite(STDERR, 'sud offer: ' . ($offer['error'] ?? '?') . "\n");
+            exit(1);
+        }
+        echo "channel_sud quoted order_id={$oid} (open for UI)\n";
+    } elseif ((string) ($row['status'] ?? '') === 'requested') {
+        $oid = (int) $row['id'];
+        hqBillingPartnerUpdateOffer($pdo, $pid, $oid, [
+            'users_qty' => (int) $row['users_qty'],
+            'antennas_qty' => (int) $row['antennas_qty'],
+            'badges_qty' => (int) $row['badges_qty'],
+            'note' => $tag,
+        ], 'quoted');
+        echo "channel_sud quoted order_id={$oid} (resumed)\n";
+    } else {
+        echo "channel_sud status=" . (string) $row['status'] . " order_id=" . (int) $row['id'] . "\n";
+    }
+}
+
+// --- Diretto Alpha: request → platform quote → paid ---
+$alpha = hqCompanyBySlug($pdo, 'e2e-diretto-alpha');
+if ($alpha) {
+    $cid = (int) $alpha['id'];
+    $tag = 'E2E-ALPHA-PAID';
+    $row = e2eFindOpenAddon($pdo, $cid, $tag);
+    if (!$row) {
+        $req = hqBillingRequestHardware($pdo, $cid, 1, 4, $tag, 0);
+        if (empty($req['ok'])) {
+            fwrite(STDERR, 'alpha request: ' . ($req['error'] ?? '?') . "\n");
+            exit(1);
+        }
+        $oid = (int) $req['order_id'];
+        $q = hqBillingIssueQuote($pdo, $oid, [
+            'antennas_qty' => 1,
+            'badges_qty' => 4,
+            'users_qty' => 0,
+            'note' => $tag,
+        ]);
+        if (empty($q['ok'])) {
+            fwrite(STDERR, 'alpha quote: ' . ($q['error'] ?? '?') . "\n");
+            exit(1);
+        }
+        $pay = hqBillingMarkOrderPaid($pdo, $oid);
+        if (empty($pay['ok'])) {
+            fwrite(STDERR, 'alpha mark_paid: ' . ($pay['error'] ?? '?') . "\n");
+            exit(1);
+        }
+        echo "direct_alpha paid order_id={$oid}\n";
+    } elseif ((string) ($row['status'] ?? '') !== 'paid') {
+        $oid = (int) $row['id'];
+        if ((string) $row['status'] === 'requested') {
+            hqBillingIssueQuote($pdo, $oid, [
+                'antennas_qty' => (int) $row['antennas_qty'],
+                'badges_qty' => (int) $row['badges_qty'],
+                'users_qty' => (int) $row['users_qty'],
+                'note' => $tag,
+            ]);
+        }
+        hqBillingMarkOrderPaid($pdo, $oid);
+        echo "direct_alpha paid order_id={$oid} (resumed)\n";
+    } else {
+        echo "direct_alpha already_paid order_id=" . (int) $row['id'] . "\n";
+    }
+}
+
+// --- Diretto Beta: users-only addon → quoted (UI platform) ---
+$beta = hqCompanyBySlug($pdo, 'e2e-diretto-beta');
+if ($beta) {
+    $cid = (int) $beta['id'];
+    $tag = 'E2E-BETA-USERS-QUOTED';
+    $row = e2eFindOpenAddon($pdo, $cid, $tag);
+    if (!$row) {
+        $req = hqBillingRequestHardware($pdo, $cid, 0, 0, $tag, 15);
+        if (empty($req['ok'])) {
+            fwrite(STDERR, 'beta users request: ' . ($req['error'] ?? '?') . "\n");
+            exit(1);
+        }
+        $oid = (int) $req['order_id'];
+        $q = hqBillingIssueQuote($pdo, $oid, [
+            'antennas_qty' => 0,
+            'badges_qty' => 0,
+            'users_qty' => 15,
+            'note' => $tag,
+        ]);
+        if (empty($q['ok'])) {
+            fwrite(STDERR, 'beta users quote: ' . ($q['error'] ?? '?') . "\n");
+            exit(1);
+        }
+        echo "direct_beta users quoted order_id={$oid} monthly_cents="
+            . (int) ($q['quote']['monthly_cents'] ?? $q['quote']['customer_monthly_cents'] ?? 0) . "\n";
+    } elseif ((string) ($row['status'] ?? '') === 'requested') {
+        $oid = (int) $row['id'];
+        hqBillingIssueQuote($pdo, $oid, [
+            'antennas_qty' => 0,
+            'badges_qty' => 0,
+            'users_qty' => (int) $row['users_qty'],
+            'note' => $tag,
+        ]);
+        echo "direct_beta users quoted order_id={$oid} (resumed)\n";
+    } else {
+        echo "direct_beta users status=" . (string) $row['status'] . " order_id=" . (int) $row['id'] . "\n";
+    }
+}
+
 // Demo gate URL if present
 $demo = hqCompanyBySlug($pdo, 'demo');
 if ($demo) {
-    $st = $pdo->query('SELECT token FROM gates WHERE active = 1 ORDER BY id ASC LIMIT 1');
+    $st = $pdo->prepare(
+        'SELECT g.token FROM gates g
+         INNER JOIN branches b ON b.id = g.sd_branch_id
+         WHERE b.company_id = ? AND g.active = 1
+         ORDER BY g.id ASC LIMIT 1'
+    );
+    $st->execute([(int) $demo['id']]);
     $tok = (string) ($st->fetchColumn() ?: '');
+    if ($tok === '') {
+        $st = $pdo->query('SELECT token FROM gates WHERE active = 1 ORDER BY id ASC LIMIT 1');
+        $tok = (string) ($st->fetchColumn() ?: '');
+    }
     if ($tok !== '') {
         $kioskUrls['demo'] = $baseUrl . '/kiosk/?g=' . $tok;
+    }
+    // Ensure demo admins can login without forced password change
+    foreach ([['demo.admin', 'Demo-Admin1!', 'Laura Ferraris'], ['demo.hr', 'Demo-Hr1!', 'Marco Bellini']] as $du) {
+        e2eUpsertUser($pdo, $du[0], $du[1], $du[2], 'company_admin', (int) $demo['id'], null, $du[0] . '@demo.example');
     }
     $accounts[] = 'company_admin|demo.admin|Demo-Admin1!';
     $accounts[] = 'company_admin|demo.hr|Demo-Hr1!';

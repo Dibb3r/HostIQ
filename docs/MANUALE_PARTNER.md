@@ -98,8 +98,11 @@ Tutti **bozze** fino a revisione avvocato.
    - **Modifica** → aggiusta qty / noleggio / nota → stato «Invia offerta (quoted)».  
 3. Colonne **Cliente** / **Canale** mostrano one-shot **e** canone `/ mese` (non solo HW).  
 4. Opzionale in modifica: **noleggio operativo** HW (12/24/36).  
-5. **Segna pagato** (tu o Platform): aggiorna stock utenti/antenne/badge.  
-6. Tu fatturi il cliente; Core-One fattura te sul canale (HW 100% + canone × margine).
+5. **Conferma del cliente:** non c’è un «Accetta» in HostIQ — l’OK commerciale resta fuori prodotto (mail/contratto). In app l’offerta resta *Preventivo emesso* finché non registri il pagamento.  
+6. **Segna pagato** (tu o Platform): aggiorna stock utenti/antenne/badge.  
+7. Stock badge ≠ badge fisici disponibili al totem: dopo il pagamento vanno **creati/assegnati** in Badge; finché non sono in pool liberi il kiosk può dire «nessun badge disponibile».  
+8. Tu fatturi il cliente; Core-One fattura te sul canale (HW 100% + canone × margine).  
+   Flash «Segnato pagato»: se le mail falliscono vedi solo un conteggio; il dettaglio è in Platform → Log email.
 
 Su canale l’offerta ufficiale la emetti **tu**, non Core-One (Platform può comunque intervenire in supporto).  
 L’offerta PDF da far firmare arriverà in un passo successivo.

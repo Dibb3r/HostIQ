@@ -116,13 +116,109 @@ foreach (['e2e-cliente-nord', 'e2e-cliente-sud', 'e2e-diretto-alpha', 'e2e-diret
     }
 }
 
+// Partner commercial rates
+foreach ([['e2e-nord', $pidNord], ['e2e-sud', $pidSud]] as [$code, $pid]) {
+    if ($pid <= 0) {
+        continue;
+    }
+    $p = hqPartnerById($pdo, $pid);
+    e2eAssert($p && (float) ($p['commission_rate'] ?? 0) > 0, "partner {$code} commission_rate > 0");
+    e2eAssert($p && (float) ($p['reseller_markup_rate'] ?? 0) > 0, "partner {$code} reseller_markup_rate > 0");
+}
+
+// Quote / offer flows
+function e2eOrderByNote(PDO $pdo, int $companyId, string $tag): ?array
+{
+    $st = $pdo->prepare(
+        "SELECT * FROM company_orders WHERE company_id = ? AND note LIKE ? ORDER BY id DESC LIMIT 1"
+    );
+    $st->execute([$companyId, '%' . $tag . '%']);
+    $row = $st->fetch(PDO::FETCH_ASSOC);
+    return $row ?: null;
+}
+
+$nordCo = hqCompanyBySlug($pdo, 'e2e-cliente-nord');
+if ($nordCo) {
+    $o = e2eOrderByNote($pdo, (int) $nordCo['id'], 'E2E-NORD-PAID');
+    e2eAssert($o && ($o['status'] ?? '') === 'paid', 'channel nord addon paid');
+    e2eAssert($o && ($o['source'] ?? '') === 'partner', 'channel nord source=partner');
+    e2eAssert($o && (int) ($o['channel_total_cents'] ?? 0) > 0, 'channel nord channel_total_cents > 0');
+    e2eAssert($o && (int) ($o['customer_total_cents'] ?? 0) >= (int) ($o['channel_total_cents'] ?? 0), 'channel nord customer >= channel (markup)');
+}
+
+$sudCo = hqCompanyBySlug($pdo, 'e2e-cliente-sud');
+if ($sudCo) {
+    $o = e2eOrderByNote($pdo, (int) $sudCo['id'], 'E2E-SUD-QUOTED');
+    e2eAssert($o && ($o['status'] ?? '') === 'quoted', 'channel sud addon quoted (open offer)');
+    e2eAssert($o && ($o['source'] ?? '') === 'partner', 'channel sud source=partner');
+    e2eAssert($o && (int) ($o['users_qty'] ?? 0) >= 10, 'channel sud users addon qty');
+    e2eAssert($o && (int) ($o['customer_monthly_cents'] ?? 0) > 0, 'channel sud customer_monthly_cents > 0');
+    e2eAssert($o && (int) ($o['channel_monthly_cents'] ?? 0) > 0, 'channel sud channel_monthly_cents > 0');
+}
+
+$alpha = hqCompanyBySlug($pdo, 'e2e-diretto-alpha');
+if ($alpha) {
+    $o = e2eOrderByNote($pdo, (int) $alpha['id'], 'E2E-ALPHA-PAID');
+    e2eAssert($o && ($o['status'] ?? '') === 'paid', 'direct alpha addon paid');
+    e2eAssert($o && in_array((string) ($o['source'] ?? ''), ['company', 'platform'], true), 'direct alpha source company|platform');
+}
+
+$beta = hqCompanyBySlug($pdo, 'e2e-diretto-beta');
+if ($beta) {
+    $o = e2eOrderByNote($pdo, (int) $beta['id'], 'E2E-BETA-USERS-QUOTED');
+    e2eAssert($o && ($o['status'] ?? '') === 'quoted', 'direct beta users-only quoted');
+    e2eAssert($o && (int) ($o['antennas_qty'] ?? 0) === 0 && (int) ($o['badges_qty'] ?? 0) === 0, 'direct beta HW qty 0');
+    e2eAssert($o && (int) ($o['users_qty'] ?? 0) >= 15, 'direct beta users qty');
+    $monthly = (int) ($o['customer_monthly_cents'] ?? 0);
+    if ($monthly <= 0) {
+        $monthly = (int) ($o['monthly_cents'] ?? 0);
+    }
+    e2eAssert($monthly > 0, 'direct beta monthly canone > 0');
+    e2eAssert((int) ($o['total_cents'] ?? 0) === 0 || (int) ($o['customer_total_cents'] ?? 0) === 0, 'direct beta one-shot HW ~0');
+}
+
+// Probe: cancel payment status ENUM mismatch (known risk)
+$probeNote = 'E2E-CANCEL-PROBE';
+$probeCo = hqCompanyBySlug($pdo, 'e2e-diretto-beta');
+if ($probeCo) {
+    $cid = (int) $probeCo['id'];
+    $existing = e2eOrderByNote($pdo, $cid, $probeNote);
+    if (!$existing) {
+        $req = hqBillingRequestHardware($pdo, $cid, 0, 2, $probeNote, 0);
+        if (!empty($req['ok'])) {
+            $oid = (int) $req['order_id'];
+            $beforePay = $pdo->prepare("SELECT status FROM company_payments WHERE order_id = ? ORDER BY id DESC LIMIT 1");
+            $beforePay->execute([$oid]);
+            $payBefore = (string) ($beforePay->fetchColumn() ?: '');
+            hqBillingCancelOrder($pdo, $oid);
+            $ord = hqBillingOrderById($pdo, $oid);
+            e2eAssert($ord && ($ord['status'] ?? '') === 'canceled', 'cancel probe: order → canceled');
+            $afterPay = $pdo->prepare("SELECT status FROM company_payments WHERE order_id = ? ORDER BY id DESC LIMIT 1");
+            $afterPay->execute([$oid]);
+            $payAfter = (string) ($afterPay->fetchColumn() ?: '');
+            // Expected product behavior: payment should not stay pending after cancel.
+            // Current schema ENUM lacks 'canceled' → often stays pending (BUG).
+            if ($payBefore === 'pending' && $payAfter === 'pending') {
+                echo "BUG  cancel probe: payment still pending after order cancel (ENUM lacks canceled)\n";
+                $fail++;
+            } else {
+                e2eAssert($payAfter !== 'pending', "cancel probe: payment not pending (got {$payAfter})");
+            }
+        }
+    } else {
+        e2eAssert(($existing['status'] ?? '') === 'canceled', 'cancel probe order already canceled');
+    }
+}
+
 // HTTP smoke from inside the app container (port 80), not host-mapped :8090
 $httpBase = 'http://127.0.0.1';
 $paths = [
     '/login.php',
     '/platform/index.php',
     '/partner/index.php',
+    '/partner/quotes.php',
     '/admin/console.php',
+    '/admin/quotes.php',
 ];
 foreach ($paths as $path) {
     $url = $httpBase . $path;

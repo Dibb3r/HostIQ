@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 16/12/2026 — sessione **canale partner**; a fine sessione **privilegi utenti / chi può fare cosa**
+> **Ultimo aggiornamento:** 16/12/2026 — E2E locale + fix login/onboarding/flash mail/docs; deploy prod
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio e cantiere**  
 **Licenziante:** Core-One  
@@ -221,7 +221,8 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 **v0.6.2** — WhatsApp allerta emergenza **per sede** (template Meta + foto muster + auto/button).  
 **v0.6.3** — Anagrafiche (ruoli H&S + accesso app), Zone unificate (+ cantiere), billing UI/mail cliente.  
 **v0.6.4** — Badge RFID (stock `badges_qty`, form Nuovo, unicità per azienda, QR HTML+TCPDF); Identità **aziendale**; Zone/cantiere; manuali.  
-**v0.6.5** — Canale partner collaudato: prezzi HW 100% + canone×commission, noleggio, add-on utenti (canone in flash/mail), Invia offerta partner; brand per tenant; ACL reception (auth/sedi solo admin); barre sticky Apri ambiente (teal/cyan) vs Simula (arancio/indigo); docs allineati.
+**v0.6.5** — Canale partner collaudato: prezzi HW 100% + canone×commission, noleggio, add-on utenti (canone in flash/mail), Invia offerta partner; brand per tenant; ACL reception (auth/sedi solo admin); barre sticky Apri ambiente (teal/cyan) vs Simula (arancio/indigo); docs allineati.  
+**v0.6.6** — Login sempre HostIQ; onboarding auto-sblocco se sede+ingresso+identità ok; flash billing senza SMTP grezzo; payments ENUM `canceled`; manuali (no Accetta in-app; badge stock vs assegnati); tool E2E locale.
 
 ### Completato
 
@@ -239,7 +240,7 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 | Badge RFID | Stock acquistati; form ospite/anagrafica/referente; unicità `(company_id, numero/RFID)`; 1 persona→1 badge; QR `badge.php` + TCPDF vendored |
 | Identità aziendale | Nome/logo/Pantone (ex «Identità cliente»); Schermo welcome OK |
 | Privacy / audit / export | Ack, retention, anonymize, audit_log, CSV |
-| Onboarding | Wizard + tipo sede |
+| Onboarding | Wizard + auto-complete se prerequisiti ok; posta opzionale |
 | Partner | Canale indiretto + offerte + Apri ambiente + markup/noleggio (collaudo OK) |
 | Posta Platform | `platform/mail.php` + `hqPlatformNotify()` |
 | Log email / sistema | `email_logs` + UI; `system_logs` |
@@ -381,6 +382,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 16/12/2026 | E2E locale + fix login/onboarding/flash mail/cancel pay; manuali; deploy prod |
 | 16/12/2026 | Partner: Elimina/Anonimizza; chiarito Collega (diretto→canale) |
 | 16/12/2026 | Partner: anagrafica self-service, collega/scollega clienti, vista canoni/ordini; UX Nuovo/Preventivi |
 | 16/12/2026 | Sessione partner (console UX); a fine sessione → privilegi utenti |

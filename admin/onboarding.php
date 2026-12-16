@@ -65,7 +65,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     throw new InvalidArgumentException((string) ($up['error'] ?? 'Upload logo non riuscito.'));
                 }
             }
-            accFlash('Identità salvata.');
+            $msg = 'Identità salvata.';
+            if (!$isPlatform && hqOnboardingSyncIfReady($pdo, $companyId)) {
+                $msg .= ' Console sbloccata (posta opzionale).';
+            }
+            accFlash($msg);
             accRedirect('admin/onboarding.php?step=branch');
         }
 
@@ -79,7 +83,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'status' => 'active',
                 'site_kind' => $_POST['site_kind'] ?? 'office',
             ]);
-            accFlash('Sede creata.');
+            $msg = 'Sede creata.';
+            if (!$isPlatform && hqOnboardingSyncIfReady($pdo, $companyId)) {
+                $msg .= ' Console sbloccata (posta opzionale).';
+            }
+            accFlash($msg);
             accRedirect('admin/onboarding.php?step=gate');
         }
 
@@ -99,7 +107,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 null,
                 (string) ($_POST['camera_facing'] ?? 'environment')
             );
-            accFlash('Ingresso creato.');
+            $msg = 'Ingresso creato.';
+            if (!$isPlatform && hqOnboardingSyncIfReady($pdo, $companyId)) {
+                $msg .= ' Console sbloccata: la posta aziendale resta opzionale.';
+            }
+            accFlash($msg);
             accRedirect('admin/onboarding.php?step=mail');
         }
     } catch (Throwable $e) {
@@ -107,6 +119,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         accRedirect('admin/onboarding.php?step=' . rawurlencode($step));
     }
     accRedirect('admin/onboarding.php?step=' . rawurlencode($step));
+}
+
+// Tenant già con sede/ingresso/identità (es. creati da partner/seed): sblocca senza secondo click.
+if (!$alreadyDone && !$isPlatform && hqOnboardingSyncIfReady($pdo, $companyId)) {
+    $alreadyDone = true;
+    accFlash('Configurazione base già presente: console sbloccata. Puoi chiudere il wizard o impostare la posta.');
 }
 
 $status = hqOnboardingStatus($pdo);
@@ -133,8 +151,10 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
     <p class="banner is-ok">Onboarding già completato. Puoi rivedere i passaggi o tornare alla <a href="<?php echo e(accAppUrl('admin/console.php')); ?>">console</a>.</p>
 <?php elseif ($isPlatform): ?>
     <p class="banner hq-tenant-banner">Stai configurando un tenant come platform. Puoi completare il wizard oppure saltarlo: il responsabile azienda lo rifarà al primo accesso.</p>
+<?php elseif (!empty($status['can_complete'])): ?>
+    <p class="banner is-ok">Identità, sede e ingresso sono pronti. Conferma qui sotto per aprire la console (oppure verranno sbloccati al prossimo salvataggio).</p>
 <?php else: ?>
-    <p class="note">Completa i passaggi obbligatori per sbloccare la console azienda.</p>
+    <p class="note">Completa identità, almeno una sede e un ingresso per sbloccare la console. La posta aziendale è opzionale.</p>
 <?php endif; ?>
 
 <nav class="hq-onboard-steps" aria-label="Passaggi onboarding">
@@ -366,7 +386,9 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
         </div>
     </header>
     <div class="btn-row">
-        <?php if ($status['can_complete']): ?>
+        <?php if ($alreadyDone): ?>
+            <a class="btn btn-primary" href="<?php echo e(accAppUrl('admin/console.php')); ?>">Vai alla console</a>
+        <?php elseif ($status['can_complete']): ?>
             <form method="post">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="complete">
@@ -382,7 +404,7 @@ accLayoutStart('Primo accesso', 'admin/onboarding.php');
                 <button class="btn" type="submit">Salta (solo platform)</button>
             </form>
         <?php endif; ?>
-        <?php if ($alreadyDone || $isPlatform): ?>
+        <?php if (!$alreadyDone && $isPlatform): ?>
             <a class="btn" href="<?php echo e(accAppUrl('admin/console.php')); ?>">Vai alla console</a>
         <?php endif; ?>
     </div>

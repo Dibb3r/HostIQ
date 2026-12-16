@@ -91,9 +91,9 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
                 <?php if ($isPartnerChannel): ?>
                     La richiesta va al tuo <strong>partner commerciale</strong>
                     (<?php echo e((string) ($channelPartner['firm_name'] ?? 'partner')); ?>):
-                    è lui che emette l’offerta ai suoi prezzi. Dopo conferma e pagamento, le quantità si sommano allo stock.
+                    è lui che emette l’offerta ai suoi prezzi. Non c’è un «Accetta» in app: dopo l’offerta ufficiale, stock e canone si aggiornano quando il partner (o Core-One) segna il pagamento.
                 <?php else: ?>
-                    Indica quanto aggiungere: dopo conferma e fattura del fornitore, le quantità si sommano allo stock.
+                    Indica quanto aggiungere. Non c’è un «Accetta» in app: stock e canone si aggiornano quando Core-One emette l’offerta e segna il pagamento.
                 <?php endif; ?>
             </p>
         </div>
@@ -123,7 +123,7 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
                         <th>Voce</th>
                         <th>Hai oggi</th>
                         <th>Aggiungi</th>
-                        <th>Dopo conferma</th>
+                        <th>Dopo pagamento</th>
                     </tr>
                     </thead>
                     <tbody>
@@ -190,7 +190,7 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
                 </div>
             </div>
             <p class="hint">
-                I prezzi sono indicativi di listino. Lo stock si aggiorna solo quando il fornitore conferma e fattura.
+                I prezzi sono indicativi di listino. Lo stock si aggiorna solo a pagamento registrato dal fornitore (Segna pagato), non con un’accettazione in-app.
                 Gli utenti aggiuntivi non hanno costo one-shot: aumentano il canone mensile.
             </p>
 
@@ -203,7 +203,7 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
 </section>
 
 <section class="hq-panel">
-    <header class="hq-panel-head"><div><h2>Richieste aperte</h2><p>In attesa di preventivo o conferma dal fornitore.</p></div></header>
+    <header class="hq-panel-head"><div><h2>Richieste aperte</h2><p>In attesa di offerta (quoted) o di registrazione pagamento dal fornitore.</p></div></header>
     <?php if (!$open): ?>
         <p class="note">Nessuna richiesta aperta.</p>
     <?php else: ?>

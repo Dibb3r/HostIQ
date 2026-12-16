@@ -45,7 +45,7 @@ function migrateHostIqTenantSchema(PDO $pdo): void
           company_id INT UNSIGNED NOT NULL,
           amount_cents INT NOT NULL DEFAULT 0,
           currency CHAR(3) NOT NULL DEFAULT 'EUR',
-          status ENUM('pending','paid','failed','refunded') NOT NULL DEFAULT 'pending',
+          status ENUM('pending','paid','failed','refunded','canceled') NOT NULL DEFAULT 'pending',
           period_label VARCHAR(64) NOT NULL DEFAULT '',
           paid_at DATETIME NULL,
           note VARCHAR(255) NOT NULL DEFAULT '',
