@@ -318,6 +318,11 @@ function hqBillingEnsureCatalogPlans(PDO $pdo): void
             ]);
         }
     }
+
+    // Vecchi listini demo/prod non più in catalogo ufficiale.
+    foreach (['standard', 'pro', 'piano-base'] as $legacyCode) {
+        $pdo->prepare('UPDATE billing_plans SET active = 0 WHERE code = ?')->execute([$legacyCode]);
+    }
 }
 
 /**
