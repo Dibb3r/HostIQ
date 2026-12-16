@@ -51,6 +51,7 @@ function accLayoutStart(string $title, string $active): void
     } elseif ($partnerHome) {
         $nav = [
             'partner/index.php' => ['I miei clienti', 'building'],
+            'partner/quotes.php' => ['Offerte canale', 'tag'],
             'legal/index.php' => ['Informative', 'settings'],
         ];
     } else {

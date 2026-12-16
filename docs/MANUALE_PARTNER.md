@@ -40,7 +40,7 @@ Non far sparire Core-One: va citata come sub-responsabile.
 | Elenco clienti | Home partner |
 | **Nuovo cliente** | Form «Nuovo cliente» → apre onboarding |
 | **Apri ambiente** | Entri come supporto nel tenant (banner «partner · cliente») |
-| **Preventivi HW** | Dalla lista clienti apre l’ambiente e va ai preventivi hardware |
+| **Offerte canale** | `partner/quotes.php` — emetti tu il preventivo ai tuoi prezzi (listino + markup) |
 | Anteprima legale | Link Legale / `legal/?company_id=…` |
 | Uscire dal tenant | «Torna alla console partner» |
 
@@ -59,7 +59,7 @@ Dalla **Console partner** aggiorni tu (sezione *Anagrafica in informative*):
 - P.IVA, sede, email privacy / fatturazione, PEC, IBAN  
 
 **Compila bene privacy email e sede**: finiscono in ToS/DPA/kiosk.  
-Codice partner e **margine % Core-One** restano gestiti da Platform.
+Codice partner, **margine % Core-One** e **tetto markup** restano gestiti da Platform; tu imposti il **markup %** (entro il tetto) in Anagrafica.
 
 Documenti utili:
 
@@ -70,15 +70,21 @@ Tutti **bozze** fino a revisione avvocato.
 
 ---
 
-## 5. Soldi (semplice)
+## 5. Soldi (canale)
 
-1. Core-One ti fattura canone utenti + hardware a listino/canale.  
-2. Tu definisci il prezzo verso il cliente (fuori HostIQ o con tuoi documenti).  
-3. I **preventivi hardware** dal tenant notificano **Core-One e te** (email fatturazione/privacy partner) a ogni cambio stato: richiesta → preventivo emesso → pagato / annullato. Lo stock del cliente si aggiorna al pagamento.  
-4. In console partner vedi il **riepilogo pagamenti e ordini** dei tuoi clienti (informativo).
+| Voce | Formula |
+|------|---------|
+| Listino Core-One | Prezzi piano (antenne, badge, utente/mese) |
+| Fattura **Core-One → te** | `listino × margine_Core-One%` (es. 50% → paghi metà listino) |
+| Offerta **tu → cliente** | `listino × (1 + tuo_markup%)` (markup entro il tetto Platform) |
 
-Non esiste (ancora) un listino partner separato self-service: i prezzi li governa Core-One in Platform.
-L’offerta PDF da far firmare al cliente arriverà in un passo successivo.
+1. Il cliente richiede HW/utenti da Preventivi (notifica a te e Core-One).  
+2. Tu emetti l’offerta da **Offerte canale** (bozza o «Invia offerta»).  
+3. Core-One vede entrambi i totali (cliente / canale); i pagamenti registrati verso Core-One usano l’importo **canale**.  
+4. Segna pagato (tu o Platform): si aggiorna lo stock del tenant.  
+5. Tu fatturi il cliente ai tuoi prezzi; Core-One fattura te all’importo canale.
+
+L’offerta PDF da far firmare arriverà in un passo successivo.
 
 Core-One può **collegare/scollegare** clienti al tuo canale da Platform → Vendite indirette → Modifica partner (o da Aziende → Partner di canale).
 
@@ -100,8 +106,8 @@ Core-One può **collegare/scollegare** clienti al tuo canale da Platform → Ven
 ## 7. Limiti e supporto
 
 - Non puoi vedere tenant di altri partner.  
-- Non puoi modificare piani listino globali.  
-- Anagrafica legale / IBAN: dalla console (Anagrafica); codice e margine solo Core-One.  
+- Non puoi modificare piani listino globali né il margine/tetto Core-One.  
+- Anagrafica legale / IBAN / markup %: dalla console (Anagrafica); codice e margine/tetto solo Core-One.  
 - Bug prodotto / down infrastruttura: ticket a Core-One.  
 - Problemi «processo cliente» (formazione reception, layout sede): a tuo carico.
 

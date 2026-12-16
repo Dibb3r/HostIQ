@@ -163,7 +163,7 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
         <div class="hq-table-wrap">
             <table class="hq-table">
                 <thead>
-                <tr><th>Partner</th><th>P.IVA</th><th>Codice</th><th>Margine %</th><th>Clienti</th><th>Stato</th><th></th></tr>
+                <tr><th>Partner</th><th>P.IVA</th><th>Codice</th><th>Core-One %</th><th>Markup %</th><th>Clienti</th><th>Stato</th><th></th></tr>
                 </thead>
                 <tbody>
                 <?php foreach ($partners as $p):
@@ -177,6 +177,7 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
                         <td><?php echo e((string) ($p['vat_number'] ?: '—')); ?></td>
                         <td><code><?php echo e((string) $p['referral_code']); ?></code></td>
                         <td><?php echo e(number_format((float) $p['commission_rate'], 2, ',', '.')); ?></td>
+                        <td><?php echo e(number_format((float) ($p['reseller_markup_rate'] ?? 0), 1, ',', '.')); ?>/<?php echo e(number_format((float) ($p['reseller_markup_cap'] ?? 30), 0, ',', '.')); ?></td>
                         <td><?php echo (int) $n; ?></td>
                         <td><?php echo e((string) $p['status']); ?></td>
                         <td class="btn-row">
@@ -267,10 +268,19 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
                     <label>Banca<?php echo hqFieldHelp('Nome dell’istituto bancario.'); ?>
                         <input name="bank_name" maxlength="120" value="<?php echo e((string) ($edit['bank_name'] ?? '')); ?>">
                     </label>
-                    <label>Margine Core-One %<?php echo hqFieldHelp('Quota percentuale che resta a Core-One sul listino canale.'); ?>
+                    <label>Margine Core-One %<?php echo hqFieldHelp('Fattura Core-One→partner = listino × questa %. Es. 50 → partner paga metà listino.'); ?>
                         <input name="commission_rate" type="number" min="0" max="100" step="0.01"
                                value="<?php echo e((string) ($edit['commission_rate'] ?? '0')); ?>">
-                        <span class="hint">Quota che resta a Core-One sul listino canale (informativa commerciale).</span>
+                        <span class="hint">Quota listino fatturata da Core-One al partner.</span>
+                    </label>
+                    <label>Tetto markup partner %<?php echo hqFieldHelp('Massimo markup che il partner può applicare sul listino verso il cliente.'); ?>
+                        <input name="reseller_markup_cap" type="number" min="0" max="100" step="0.01"
+                               value="<?php echo e((string) ($edit['reseller_markup_cap'] ?? '30')); ?>">
+                    </label>
+                    <label>Markup partner attuale %<?php echo hqFieldHelp('Markup in vigore (il partner può abbassarlo/alzarlo entro il tetto dalla sua console).'); ?>
+                        <input name="reseller_markup_rate" type="number" min="0" max="100" step="0.01"
+                               value="<?php echo e((string) ($edit['reseller_markup_rate'] ?? '0')); ?>">
+                        <span class="hint">Prezzo cliente = listino × (1 + markup/100).</span>
                     </label>
                     <label>Stato<?php echo hqFieldHelp('active = operativo; pending = in attivazione; inactive = disabilitato.'); ?>
                         <select name="status">

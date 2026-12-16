@@ -60,13 +60,14 @@ Le liste lunghe (utenti, tenant, partner, log) hanno **filtri live** in cima (co
 
 ## 4. Vendite indirette (partner)
 
-1. **Vendite indirette** → crea partner (RS, P.IVA, IBAN, email fattura/privacy, margine Core-One %, brand informative).  
+1. **Vendite indirette** → crea partner (RS, P.IVA, IBAN, email fattura/privacy, **margine Core-One %**, **tetto markup partner %**, brand informative).  
 2. Crea **login partner** (username + password ≥ 8; cambio obbligatorio se policy attiva).  
 3. **Collega al partner:** dalla scheda partner (o campo Partner in Aziende) scegli un tenant in **vendita diretta** (senza partner). Sì: un cliente Core-One diretto può essere passato al canale. Dopo, sparisce dalla diretta e compare in console partner. Per spostarlo da un altro partner: scollega prima (torna diretto) poi collega.  
-4. Il partner aggiorna da solo anagrafica legale/privacy dalla sua console; codice e margine restano Platform.  
-5. Fatturi **al partner** (listino canale); il partner fattura i suoi clienti (in console vede riepilogo pagamenti/ordini dei suoi tenant).  
-6. **Anonimizza** (privacy: toglie P.IVA/contatti, login inactive, record storico) o **Elimina** (cancella partner; clienti → vendita diretta).  
-7. Anteprima legale: `legal/?company_id=<id>` — fornitore commerciale = partner, Core-One = sub-responsabile.
+4. Il partner aggiorna anagrafica e **markup %** (entro il tetto) dalla console; codice, margine Core-One e tetto restano Platform.  
+5. **Prezzi canale:** fattura al partner = `listino × margine_Core-One%`; offerta partner→cliente = `listino × (1 + markup%)`. In Billing vedi colonne Cliente / Canale.  
+6. Il partner emette le offerte da `partner/quotes.php`; tu confermi/segni pagato anche da Platform se serve.  
+7. **Anonimizza** / **Elimina** partner come prima.  
+8. Anteprima legale: `legal/?company_id=<id>` — fornitore commerciale = partner, Core-One = sub-responsabile.
 
 Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 
@@ -79,8 +80,10 @@ Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 | `initial` | Prima fornitura antenne + badge + base utenti |
 | `addon` | Incrementi utenti / antenne / badge |
 | `renewal` | Canone mensile (solo utenti) |
-| Richiesta cliente | Da Preventivi hardware → `requested` (stima listino) → tu **Conferma preventivo** (`quoted`, prezzi in EUR) → **Segna pagato** |
-| Movimento Platform | **Nuovo movimento** → se salvi in **Bozza**/In attesa: **Modifica** riapre il form (qty, piano, stato); poi **Invia offerta** o **Segna pagato**. Non crearne un secondo. **Elimina** rimuove la riga; su iniziale **pagato** azzera stock tenant se non ci sono altri ordini pagati. |
+| Richiesta cliente (diretta) | Preventivi → `requested` → tu **Conferma preventivo** → **Segna pagato** |
+| Richiesta cliente (canale) | Preventivi → notifica partner + Core-One; **il partner** emette l’offerta (`partner/quotes.php`) ai suoi prezzi |
+| Movimento Platform | **Nuovo movimento** / bozza → **Modifica** / **Invia offerta** / **Segna pagato** / **Elimina** (iniziale pagato azzera stock se unico) |
+| Totali canale | Ordine memorizza listino, **customer_total** (offerta), **channel_total** (fattura a te→partner); pagamenti Core-One = channel |
 
 Ad ogni cambio stato (`requested` / `quoted` / `paid` / `canceled`) parte una mail:
 - **cliente** → `billing_email` del tenant + utenti `company_admin` / `admin`

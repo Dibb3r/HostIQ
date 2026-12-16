@@ -105,7 +105,7 @@ function hqBillingEnsureSchema(PDO $pdo): void
         )->execute();
     }
 
-    // Preventivi: stati requested/quoted + provenienza company|platform
+    // Preventivi: stati requested/quoted + provenienza company|platform|partner
     try {
         $pdo->exec(
             "ALTER TABLE company_orders
@@ -120,11 +120,37 @@ function hqBillingEnsureSchema(PDO $pdo): void
         if (!$exists) {
             $pdo->exec(
                 "ALTER TABLE company_orders
-                 ADD COLUMN source ENUM('platform','company') NOT NULL DEFAULT 'platform' AFTER note"
+                 ADD COLUMN source ENUM('platform','company','partner') NOT NULL DEFAULT 'platform' AFTER note"
+            );
+        } else {
+            $pdo->exec(
+                "ALTER TABLE company_orders
+                 MODIFY COLUMN source ENUM('platform','company','partner') NOT NULL DEFAULT 'platform'"
             );
         }
     } catch (Throwable $e) {
         // ignore
+    }
+
+    // Prezzi duali canale: listino / Core-One→partner / partner→cliente
+    foreach (
+        [
+            'list_total_cents' => "ALTER TABLE company_orders ADD COLUMN list_total_cents INT NOT NULL DEFAULT 0 AFTER total_cents",
+            'channel_total_cents' => "ALTER TABLE company_orders ADD COLUMN channel_total_cents INT NOT NULL DEFAULT 0 AFTER list_total_cents",
+            'customer_total_cents' => "ALTER TABLE company_orders ADD COLUMN customer_total_cents INT NOT NULL DEFAULT 0 AFTER channel_total_cents",
+            'list_monthly_cents' => "ALTER TABLE company_orders ADD COLUMN list_monthly_cents INT NOT NULL DEFAULT 0 AFTER monthly_cents",
+            'channel_monthly_cents' => "ALTER TABLE company_orders ADD COLUMN channel_monthly_cents INT NOT NULL DEFAULT 0 AFTER list_monthly_cents",
+            'customer_monthly_cents' => "ALTER TABLE company_orders ADD COLUMN customer_monthly_cents INT NOT NULL DEFAULT 0 AFTER channel_monthly_cents",
+        ] as $col => $sql
+    ) {
+        try {
+            $exists = $pdo->query("SHOW COLUMNS FROM company_orders LIKE " . $pdo->quote($col))->fetch();
+            if (!$exists) {
+                $pdo->exec($sql);
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
     }
 }
 
@@ -269,6 +295,92 @@ function hqBillingMinBadges(array $plan, int $employees): int
 {
     $extra = (int) ($plan['badge_extra_min'] ?? 20);
     return max(0, $employees) + max(0, $extra);
+}
+
+/**
+ * Applica margine Core-One + markup partner su totali listino.
+ * - channel = list × commission_rate/100 (fattura Core-One → partner)
+ * - customer = list × (1 + reseller_markup_rate/100) (offerta partner → cliente)
+ * Senza partner: channel = customer = list.
+ *
+ * @param array<string,mixed>|null $partner
+ * @return array{
+ *   list_total_cents:int,channel_total_cents:int,customer_total_cents:int,
+ *   list_monthly_cents:int,channel_monthly_cents:int,customer_monthly_cents:int,
+ *   commission_rate:float,reseller_markup_rate:float,has_partner:bool
+ * }
+ */
+function hqBillingChannelPrices(int $listTotalCents, int $listMonthlyCents, ?array $partner): array
+{
+    $listTotal = max(0, $listTotalCents);
+    $listMonthly = max(0, $listMonthlyCents);
+    $hasPartner = is_array($partner) && (int) ($partner['id'] ?? 0) > 0
+        && (string) ($partner['status'] ?? '') === 'active';
+    if (!$hasPartner) {
+        return [
+            'list_total_cents' => $listTotal,
+            'channel_total_cents' => $listTotal,
+            'customer_total_cents' => $listTotal,
+            'list_monthly_cents' => $listMonthly,
+            'channel_monthly_cents' => $listMonthly,
+            'customer_monthly_cents' => $listMonthly,
+            'commission_rate' => 100.0,
+            'reseller_markup_rate' => 0.0,
+            'has_partner' => false,
+        ];
+    }
+    $commission = (float) ($partner['commission_rate'] ?? 0);
+    if ($commission < 0) {
+        $commission = 0;
+    }
+    if ($commission > 100) {
+        $commission = 100;
+    }
+    $markup = (float) ($partner['reseller_markup_rate'] ?? 0);
+    $cap = (float) ($partner['reseller_markup_cap'] ?? 30);
+    if ($cap < 0) {
+        $cap = 0;
+    }
+    if ($cap > 100) {
+        $cap = 100;
+    }
+    if ($markup < 0) {
+        $markup = 0;
+    }
+    if ($markup > $cap) {
+        $markup = $cap;
+    }
+    $channelTotal = (int) round($listTotal * ($commission / 100));
+    $customerTotal = (int) round($listTotal * (1 + $markup / 100));
+    $channelMonthly = (int) round($listMonthly * ($commission / 100));
+    $customerMonthly = (int) round($listMonthly * (1 + $markup / 100));
+    return [
+        'list_total_cents' => $listTotal,
+        'channel_total_cents' => $channelTotal,
+        'customer_total_cents' => $customerTotal,
+        'list_monthly_cents' => $listMonthly,
+        'channel_monthly_cents' => $channelMonthly,
+        'customer_monthly_cents' => $customerMonthly,
+        'commission_rate' => $commission,
+        'reseller_markup_rate' => $markup,
+        'has_partner' => true,
+    ];
+}
+
+/**
+ * Arricchisce un quote listino con totali canale (se il tenant ha partner).
+ *
+ * @param array<string,mixed> $quote
+ * @return array<string,mixed>
+ */
+function hqBillingEnrichQuoteWithChannel(PDO $pdo, int $companyId, array $quote): array
+{
+    $listTotal = (int) ($quote['total_cents'] ?? 0);
+    $listMonthly = (int) ($quote['monthly_cents'] ?? ($quote['monthly_delta_cents'] ?? 0));
+    $company = $companyId > 0 && function_exists('hqCompanyById') ? hqCompanyById($pdo, $companyId) : null;
+    $partner = $company && function_exists('hqPartnerForCompany') ? hqPartnerForCompany($pdo, $company) : null;
+    $ch = hqBillingChannelPrices($listTotal, $listMonthly, $partner);
+    return array_merge($quote, $ch);
 }
 
 /**
@@ -432,6 +544,7 @@ function hqBillingPlaceOrder(
     if (empty($quote['ok'])) {
         return ['ok' => false, 'error' => (string) ($quote['error'] ?? 'Preventivo non valido.')];
     }
+    $quote = hqBillingEnrichQuoteWithChannel($pdo, $companyId, $quote);
 
     if (!in_array($status, ['draft', 'requested', 'quoted', 'pending', 'paid', 'canceled'], true)) {
         $status = 'pending';
@@ -440,17 +553,30 @@ function hqBillingPlaceOrder(
         $period = date('Y-m');
     }
     $source = (string) ($in['source'] ?? 'platform');
-    if (!in_array($source, ['platform', 'company'], true)) {
+    if (!in_array($source, ['platform', 'company', 'partner'], true)) {
         $source = 'platform';
     }
+
+    $listTotal = (int) ($quote['list_total_cents'] ?? $quote['total_cents']);
+    $listMonthly = (int) ($quote['list_monthly_cents'] ?? ($quote['monthly_cents'] ?? ($quote['monthly_delta_cents'] ?? 0)));
+    $channelTotal = (int) ($quote['channel_total_cents'] ?? $listTotal);
+    $customerTotal = (int) ($quote['customer_total_cents'] ?? $listTotal);
+    $channelMonthly = (int) ($quote['channel_monthly_cents'] ?? $listMonthly);
+    $customerMonthly = (int) ($quote['customer_monthly_cents'] ?? $listMonthly);
+    // total/monthly esposti: verso cliente se canale, altrimenti listino
+    $displayTotal = !empty($quote['has_partner']) ? $customerTotal : $listTotal;
+    $displayMonthly = !empty($quote['has_partner']) ? $customerMonthly : $listMonthly;
+    $payAmount = !empty($quote['has_partner']) ? $channelTotal : $listTotal;
 
     $pdo->prepare(
         'INSERT INTO company_orders (
             company_id, plan_id, kind, employees_declared, users_qty, antennas_qty, badges_qty,
             user_unit_cents, antenna_unit_cents, badge_unit_cents,
             users_amount_cents, antennas_amount_cents, badges_amount_cents,
-            total_cents, monthly_cents, period_label, status, note, source, paid_at
-         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+            total_cents, list_total_cents, channel_total_cents, customer_total_cents,
+            monthly_cents, list_monthly_cents, channel_monthly_cents, customer_monthly_cents,
+            period_label, status, note, source, paid_at
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
     )->execute([
         $companyId,
         (int) $plan['id'],
@@ -465,8 +591,14 @@ function hqBillingPlaceOrder(
         (int) $quote['users_amount_cents'],
         (int) $quote['antennas_amount_cents'],
         (int) $quote['badges_amount_cents'],
-        (int) $quote['total_cents'],
-        (int) ($quote['monthly_cents'] ?? ($quote['monthly_delta_cents'] ?? 0)),
+        $displayTotal,
+        $listTotal,
+        $channelTotal,
+        $customerTotal,
+        $displayMonthly,
+        $listMonthly,
+        $channelMonthly,
+        $customerMonthly,
         $period,
         $status,
         mb_substr(trim($note), 0, 255),
@@ -480,19 +612,26 @@ function hqBillingPlaceOrder(
     }
 
     $paymentId = 0;
-    if ((int) $quote['total_cents'] > 0 && in_array($status, ['paid', 'pending', 'quoted'], true)) {
+    if ($payAmount > 0 && in_array($status, ['paid', 'pending', 'quoted'], true)) {
         $payStatus = $status === 'paid' ? 'paid' : 'pending';
+        $payNote = $note !== '' ? $note : hqBillingOrderLabel($kind);
+        if (!empty($quote['has_partner'])) {
+            $payNote = 'Canale Core-One→partner: ' . $payNote;
+        }
         $paymentId = hqAddPayment(
             $pdo,
             $companyId,
-            (int) $quote['total_cents'],
+            $payAmount,
             $payStatus,
             $period,
-            $note !== '' ? $note : hqBillingOrderLabel($kind),
+            $payNote,
             $orderId,
             $kind
         );
     }
+
+    $quote['total_cents'] = $displayTotal;
+    $quote['monthly_cents'] = $displayMonthly;
 
     return [
         'ok' => true,
@@ -562,6 +701,7 @@ function hqBillingUpdateOrder(
     if (empty($quote['ok'])) {
         return ['ok' => false, 'error' => (string) ($quote['error'] ?? 'Preventivo non valido.')];
     }
+    $quote = hqBillingEnrichQuoteWithChannel($pdo, $companyId, $quote);
 
     if (!in_array($status, ['draft', 'pending', 'paid'], true)) {
         $status = $fromStatus === 'pending' ? 'pending' : 'draft';
@@ -570,13 +710,24 @@ function hqBillingUpdateOrder(
         $period = (string) ($order['period_label'] ?: date('Y-m'));
     }
 
+    $listTotal = (int) ($quote['list_total_cents'] ?? $quote['total_cents']);
+    $listMonthly = (int) ($quote['list_monthly_cents'] ?? ($quote['monthly_cents'] ?? ($quote['monthly_delta_cents'] ?? 0)));
+    $channelTotal = (int) ($quote['channel_total_cents'] ?? $listTotal);
+    $customerTotal = (int) ($quote['customer_total_cents'] ?? $listTotal);
+    $channelMonthly = (int) ($quote['channel_monthly_cents'] ?? $listMonthly);
+    $customerMonthly = (int) ($quote['customer_monthly_cents'] ?? $listMonthly);
+    $displayTotal = !empty($quote['has_partner']) ? $customerTotal : $listTotal;
+    $displayMonthly = !empty($quote['has_partner']) ? $customerMonthly : $listMonthly;
+    $payAmount = !empty($quote['has_partner']) ? $channelTotal : $listTotal;
+
     $pdo->prepare(
         'UPDATE company_orders SET
             plan_id = ?, kind = ?, employees_declared = ?, users_qty = ?, antennas_qty = ?, badges_qty = ?,
             user_unit_cents = ?, antenna_unit_cents = ?, badge_unit_cents = ?,
             users_amount_cents = ?, antennas_amount_cents = ?, badges_amount_cents = ?,
-            total_cents = ?, monthly_cents = ?, period_label = ?, status = ?, note = ?,
-            paid_at = ?
+            total_cents = ?, list_total_cents = ?, channel_total_cents = ?, customer_total_cents = ?,
+            monthly_cents = ?, list_monthly_cents = ?, channel_monthly_cents = ?, customer_monthly_cents = ?,
+            period_label = ?, status = ?, note = ?, paid_at = ?
          WHERE id = ?'
     )->execute([
         (int) $plan['id'],
@@ -591,8 +742,14 @@ function hqBillingUpdateOrder(
         (int) $quote['users_amount_cents'],
         (int) $quote['antennas_amount_cents'],
         (int) $quote['badges_amount_cents'],
-        (int) $quote['total_cents'],
-        (int) ($quote['monthly_cents'] ?? ($quote['monthly_delta_cents'] ?? 0)),
+        $displayTotal,
+        $listTotal,
+        $channelTotal,
+        $customerTotal,
+        $displayMonthly,
+        $listMonthly,
+        $channelMonthly,
+        $customerMonthly,
         $period,
         $status,
         mb_substr(trim($note), 0, 255),
@@ -604,24 +761,26 @@ function hqBillingUpdateOrder(
         hqBillingApplyOrderToCompany($pdo, $companyId, $kind, $quote, (int) $plan['id']);
     }
 
-    // Allinea pagamento collegato (crea/aggiorna se pending/paid con totale > 0; cancella se bozza)
+    // Allinea pagamento collegato (importo canale se partner)
     try {
         $stPay = $pdo->prepare('SELECT id FROM company_payments WHERE order_id = ? ORDER BY id DESC LIMIT 1');
         $stPay->execute([$orderId]);
         $payId = (int) ($stPay->fetchColumn() ?: 0);
-        $total = (int) $quote['total_cents'];
-        if ($status === 'draft' || $total <= 0) {
+        if ($status === 'draft' || $payAmount <= 0) {
             if ($payId > 0) {
                 $pdo->prepare('DELETE FROM company_payments WHERE id = ?')->execute([$payId]);
             }
         } elseif (in_array($status, ['pending', 'paid'], true)) {
             $payStatus = $status === 'paid' ? 'paid' : 'pending';
             $payNote = $note !== '' ? $note : hqBillingOrderLabel($kind);
+            if (!empty($quote['has_partner'])) {
+                $payNote = 'Canale Core-One→partner: ' . $payNote;
+            }
             if ($payId > 0) {
                 $pdo->prepare(
                     'UPDATE company_payments SET amount_cents = ?, status = ?, note = ?, paid_at = ? WHERE id = ?'
                 )->execute([
-                    $total,
+                    $payAmount,
                     $payStatus,
                     $payNote,
                     $status === 'paid' ? date('Y-m-d H:i:s') : null,
@@ -631,7 +790,7 @@ function hqBillingUpdateOrder(
                 hqAddPayment(
                     $pdo,
                     $companyId,
-                    $total,
+                    $payAmount,
                     $payStatus,
                     $period,
                     $payNote,
@@ -648,6 +807,9 @@ function hqBillingUpdateOrder(
     if ($status === 'paid' && $fromStatus !== 'paid') {
         $notify = hqBillingNotifyOrderStatusChange($pdo, $orderId, 'paid', $fromStatus);
     }
+
+    $quote['total_cents'] = $displayTotal;
+    $quote['monthly_cents'] = $displayMonthly;
 
     return [
         'ok' => true,
@@ -826,14 +988,32 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
         $bits[] = (int) $order['badges_qty'] . ' badge';
     }
     $detail = $bits ? implode(', ', $bits) : hqBillingOrderLabel((string) ($order['kind'] ?? 'addon'));
-    $total = function_exists('hqBillingFormatEur')
-        ? hqBillingFormatEur((int) ($order['total_cents'] ?? 0))
-        : ((int) ($order['total_cents'] ?? 0) . ' cent');
+    $listCents = (int) ($order['list_total_cents'] ?? 0);
+    $channelCents = (int) ($order['channel_total_cents'] ?? 0);
+    $customerCents = (int) ($order['customer_total_cents'] ?? 0);
+    if ($customerCents <= 0) {
+        $customerCents = (int) ($order['total_cents'] ?? 0);
+    }
+    if ($listCents <= 0) {
+        $listCents = $customerCents;
+    }
+    if ($channelCents <= 0) {
+        $channelCents = $listCents;
+    }
+    $fmt = static function (int $cents): string {
+        return function_exists('hqBillingFormatEur')
+            ? hqBillingFormatEur($cents)
+            : ($cents . ' cent');
+    };
+    $totalCustomer = $fmt($customerCents);
+    $totalChannel = $fmt($channelCents);
+    $totalList = $fmt($listCents);
     $note = trim((string) ($order['note'] ?? ''));
     $product = function_exists('accProductName') ? accProductName() : 'HostIQ';
     $when = function_exists('accNow') ? accNow() : date('Y-m-d H:i:s');
     $billingUrl = function_exists('accAppUrl') ? accAppUrl('platform/billing.php?company_id=' . $companyId) : '';
     $quotesUrl = function_exists('accAppUrl') ? accAppUrl('admin/quotes.php') : '';
+    $partnerQuotesUrl = function_exists('accAppUrl') ? accAppUrl('partner/quotes.php') : '';
 
     $subject = $product . ' · ' . $statusLabel . ' — ' . $cname;
     $channelLine = $hasPartner
@@ -843,36 +1023,54 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
         ? "Stato: {$fromLabel} → {$statusLabel}."
         : "Stato: {$statusLabel}.";
 
+    $opsAmounts = $hasPartner
+        ? "Listino: {$totalList}\nOfferta cliente: {$totalCustomer}\nFattura Core-One→partner: {$totalChannel}\n"
+        : "Importo: {$totalCustomer}\n";
+    $opsAmountsHtml = $hasPartner
+        ? '<p>Listino: <strong>' . e($totalList) . '</strong><br>'
+            . 'Offerta cliente: <strong>' . e($totalCustomer) . '</strong><br>'
+            . 'Fattura Core-One→partner: <strong>' . e($totalChannel) . '</strong></p>'
+        : '<p>Importo: <strong>' . e($totalCustomer) . '</strong></p>';
+
     $opsText = "{$statusLine}\n{$channelLine}\n\n"
         . "Cliente: {$cname}\n"
         . "Dettaglio: {$detail}\n"
-        . "Importo: {$total}\n"
+        . $opsAmounts
         . ($note !== '' ? "Nota: {$note}\n" : '')
         . "Quando: {$when}\n"
-        . ($billingUrl !== '' ? "Platform: {$billingUrl}\n" : '');
+        . ($billingUrl !== '' ? "Platform: {$billingUrl}\n" : '')
+        . ($hasPartner && $partnerQuotesUrl !== '' ? "Console partner: {$partnerQuotesUrl}\n" : '');
 
     $opsHtmlInner = '<p>' . e($statusLine) . '</p>'
         . '<p>' . e($channelLine) . '</p>'
         . '<p>Cliente: <strong>' . e($cname) . '</strong></p>'
-        . '<p>Dettaglio: <strong>' . e($detail) . '</strong> · importo ' . e($total) . '</p>'
+        . '<p>Dettaglio: <strong>' . e($detail) . '</strong></p>'
+        . $opsAmountsHtml
         . ($note !== '' ? '<p>Nota: ' . e($note) . '</p>' : '')
         . '<p class="muted">Aggiornato il ' . e($when) . '.</p>'
         . ($billingUrl !== ''
             ? '<p><a href="' . e($billingUrl) . '">Apri Pagamenti e rinnovi</a></p>'
+            : '')
+        . ($hasPartner && $partnerQuotesUrl !== ''
+            ? '<p><a href="' . e($partnerQuotesUrl) . '">Apri Offerte canale</a></p>'
             : '');
 
     $customerLead = match ($toStatus) {
-        'quoted' => 'Il preventivo è stato emesso ed è pronto per la tua revisione.',
+        'quoted' => $hasPartner
+            ? 'Il tuo partner commerciale ha emesso il preventivo: è pronto per la revisione.'
+            : 'Il preventivo è stato emesso ed è pronto per la tua revisione.',
         'paid' => 'Il pagamento è stato registrato: lo stock del tuo tenant verrà aggiornato di conseguenza.',
         'canceled' => 'La richiesta / il preventivo è stato annullato.',
-        'requested' => 'Abbiamo ricevuto la tua richiesta di preventivo: Core-One la prenderà in carico.',
+        'requested' => $hasPartner
+            ? 'Abbiamo ricevuto la tua richiesta: il partner di canale la prenderà in carico.'
+            : 'Abbiamo ricevuto la tua richiesta di preventivo: Core-One la prenderà in carico.',
         default => 'Aggiornamento sul tuo preventivo / ordine HostIQ.',
     };
     $custText = "{$customerLead}\n\n"
         . "Azienda: {$cname}\n"
         . "{$statusLine}\n"
         . "Dettaglio: {$detail}\n"
-        . "Importo: {$total}\n"
+        . "Importo: {$totalCustomer}\n"
         . ($note !== '' ? "Nota: {$note}\n" : '')
         . "Quando: {$when}\n"
         . ($quotesUrl !== '' ? "Preventivi: {$quotesUrl}\n" : '');
@@ -880,7 +1078,7 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
     $custHtmlInner = '<p>' . e($customerLead) . '</p>'
         . '<p>Azienda: <strong>' . e($cname) . '</strong></p>'
         . '<p>' . e($statusLine) . '</p>'
-        . '<p>Dettaglio: <strong>' . e($detail) . '</strong> · importo ' . e($total) . '</p>'
+        . '<p>Dettaglio: <strong>' . e($detail) . '</strong> · importo ' . e($totalCustomer) . '</p>'
         . ($note !== '' ? '<p>Nota: ' . e($note) . '</p>' : '')
         . '<p class="muted">Aggiornato il ' . e($when) . '.</p>'
         . ($quotesUrl !== ''
@@ -1057,18 +1255,32 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
 
     $antAmt = $antennas * $antennaUnit;
     $badAmt = $badges * $badgeUnit;
-    $total = $antAmt + $badAmt;
-    $monthlyDelta = $users * $userUnit;
+    $listTotal = $antAmt + $badAmt;
+    $listMonthly = $users * $userUnit;
     $note = array_key_exists('note', $in)
         ? mb_substr(trim((string) $in['note']), 0, 255)
         : (string) ($order['note'] ?? '');
+
+    $ch = hqBillingEnrichQuoteWithChannel($pdo, $companyId, [
+        'ok' => true,
+        'total_cents' => $listTotal,
+        'monthly_cents' => $listMonthly,
+    ]);
+    $channelTotal = (int) ($ch['channel_total_cents'] ?? $listTotal);
+    $customerTotal = (int) ($ch['customer_total_cents'] ?? $listTotal);
+    $channelMonthly = (int) ($ch['channel_monthly_cents'] ?? $listMonthly);
+    $customerMonthly = (int) ($ch['customer_monthly_cents'] ?? $listMonthly);
+    $displayTotal = !empty($ch['has_partner']) ? $customerTotal : $listTotal;
+    $displayMonthly = !empty($ch['has_partner']) ? $customerMonthly : $listMonthly;
+    $payAmount = !empty($ch['has_partner']) ? $channelTotal : $listTotal;
 
     $pdo->prepare(
         'UPDATE company_orders SET
             antennas_qty = ?, badges_qty = ?, users_qty = ?,
             antenna_unit_cents = ?, badge_unit_cents = ?,
             antennas_amount_cents = ?, badges_amount_cents = ?, users_amount_cents = 0,
-            total_cents = ?, monthly_cents = ?,
+            total_cents = ?, list_total_cents = ?, channel_total_cents = ?, customer_total_cents = ?,
+            monthly_cents = ?, list_monthly_cents = ?, channel_monthly_cents = ?, customer_monthly_cents = ?,
             status = \'quoted\', note = ?
          WHERE id = ?'
     )->execute([
@@ -1079,29 +1291,39 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
         $badgeUnit,
         $antAmt,
         $badAmt,
-        $total,
-        $monthlyDelta,
+        $displayTotal,
+        $listTotal,
+        $channelTotal,
+        $customerTotal,
+        $displayMonthly,
+        $listMonthly,
+        $channelMonthly,
+        $customerMonthly,
         $note,
         $orderId,
     ]);
 
-    // Allinea/crea pagamento pending collegato
+    // Allinea/crea pagamento pending collegato (importo canale se partner)
     try {
         $stPay = $pdo->prepare('SELECT id FROM company_payments WHERE order_id = ? ORDER BY id DESC LIMIT 1');
         $stPay->execute([$orderId]);
         $payId = (int) ($stPay->fetchColumn() ?: 0);
+        $payNote = $note !== '' ? $note : 'Preventivo hardware';
+        if (!empty($ch['has_partner'])) {
+            $payNote = 'Canale Core-One→partner: ' . $payNote;
+        }
         if ($payId > 0) {
             $pdo->prepare(
                 'UPDATE company_payments SET amount_cents = ?, status = \'pending\', note = ? WHERE id = ?'
-            )->execute([$total, $note !== '' ? $note : 'Preventivo hardware', $payId]);
-        } elseif ($total > 0) {
+            )->execute([$payAmount, $payNote, $payId]);
+        } elseif ($payAmount > 0) {
             hqAddPayment(
                 $pdo,
                 $companyId,
-                $total,
+                $payAmount,
                 'pending',
                 (string) ($order['period_label'] ?: date('Y-m')),
-                $note !== '' ? $note : 'Preventivo hardware',
+                $payNote,
                 $orderId,
                 (string) $order['kind']
             );
@@ -1120,12 +1342,119 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
             'users' => $users,
             'antennas' => $antennas,
             'badges' => $badges,
-            'total_cents' => $total,
-            'monthly_delta_cents' => $monthlyDelta,
+            'total_cents' => $displayTotal,
+            'list_total_cents' => $listTotal,
+            'channel_total_cents' => $channelTotal,
+            'customer_total_cents' => $customerTotal,
+            'monthly_delta_cents' => $displayMonthly,
             'antenna_unit_cents' => $antennaUnit,
             'badge_unit_cents' => $badgeUnit,
+            'has_partner' => !empty($ch['has_partner']),
         ],
     ];
+}
+
+/**
+ * Partner: crea/emette offerta verso un proprio cliente (prezzi customer + costo canale).
+ *
+ * @param array{plan_id?:int,users_qty?:int,antennas_qty?:int,badges_qty?:int,employees_declared?:int,note?:string} $in
+ * @return array{ok:bool,error?:string,order_id?:int,quote?:array,notify?:array}
+ */
+function hqBillingPartnerPlaceOffer(
+    PDO $pdo,
+    int $partnerId,
+    int $companyId,
+    string $kind,
+    array $in,
+    string $status = 'quoted'
+): array {
+    hqBillingEnsureSchema($pdo);
+    if ($partnerId <= 0 || !function_exists('hqPartnerOwnsCompany') || !hqPartnerOwnsCompany($pdo, $partnerId, $companyId)) {
+        return ['ok' => false, 'error' => 'Cliente non appartenente al tuo canale.'];
+    }
+    if (!in_array($kind, ['initial', 'addon', 'renewal'], true)) {
+        $kind = 'addon';
+    }
+    if (!in_array($status, ['draft', 'quoted', 'pending'], true)) {
+        $status = 'quoted';
+    }
+    $in['source'] = 'partner';
+    $note = trim((string) ($in['note'] ?? ''));
+    if ($note === '') {
+        $note = 'Offerta partner canale';
+    }
+    $result = hqBillingPlaceOrder($pdo, $companyId, $kind, $in, $status, date('Y-m'), $note);
+    if (empty($result['ok']) || empty($result['order_id'])) {
+        return $result;
+    }
+    if ($status === 'quoted') {
+        $result['notify'] = hqBillingNotifyOrderStatusChange($pdo, (int) $result['order_id'], 'quoted', 'draft');
+    }
+    return $result;
+}
+
+/**
+ * Partner: aggiorna bozza/preventivo di un proprio cliente e può reinviarlo (quoted).
+ *
+ * @return array{ok:bool,error?:string,order_id?:int,quote?:array,notify?:array}
+ */
+function hqBillingPartnerUpdateOffer(
+    PDO $pdo,
+    int $partnerId,
+    int $orderId,
+    array $in,
+    string $status = 'quoted'
+): array {
+    hqBillingEnsureSchema($pdo);
+    $order = hqBillingOrderById($pdo, $orderId);
+    if (!$order) {
+        return ['ok' => false, 'error' => 'Ordine non trovato.'];
+    }
+    $companyId = (int) $order['company_id'];
+    if ($partnerId <= 0 || !function_exists('hqPartnerOwnsCompany') || !hqPartnerOwnsCompany($pdo, $partnerId, $companyId)) {
+        return ['ok' => false, 'error' => 'Cliente non appartenente al tuo canale.'];
+    }
+    $fromStatus = (string) ($order['status'] ?? '');
+    if (!in_array($fromStatus, ['draft', 'pending', 'quoted', 'requested'], true)) {
+        return ['ok' => false, 'error' => 'Questo movimento non è più modificabile.'];
+    }
+    if (!in_array($status, ['draft', 'quoted', 'pending'], true)) {
+        $status = 'quoted';
+    }
+    $kind = (string) ($in['kind'] ?? $order['kind'] ?? 'addon');
+    // Per quoted/requested usiamo issueQuote; per draft/pending updateOrder poi eventualmente quote
+    if (in_array($fromStatus, ['draft', 'pending'], true) && $status !== 'quoted') {
+        $result = hqBillingUpdateOrder(
+            $pdo,
+            $orderId,
+            $kind,
+            [
+                'plan_id' => (int) ($in['plan_id'] ?? $order['plan_id'] ?? 0),
+                'employees_declared' => (int) ($in['employees_declared'] ?? $order['employees_declared'] ?? 0),
+                'users_qty' => (int) ($in['users_qty'] ?? $order['users_qty'] ?? 0),
+                'antennas_qty' => (int) ($in['antennas_qty'] ?? $order['antennas_qty'] ?? 0),
+                'badges_qty' => (int) ($in['badges_qty'] ?? $order['badges_qty'] ?? 0),
+            ],
+            $status,
+            (string) ($order['period_label'] ?? date('Y-m')),
+            trim((string) ($in['note'] ?? $order['note'] ?? ''))
+        );
+        return $result;
+    }
+    $result = hqBillingIssueQuote($pdo, $orderId, [
+        'users_qty' => (int) ($in['users_qty'] ?? $order['users_qty'] ?? 0),
+        'antennas_qty' => (int) ($in['antennas_qty'] ?? $order['antennas_qty'] ?? 0),
+        'badges_qty' => (int) ($in['badges_qty'] ?? $order['badges_qty'] ?? 0),
+        'note' => trim((string) ($in['note'] ?? $order['note'] ?? '')),
+    ]);
+    if (!empty($result['ok'])) {
+        try {
+            $pdo->prepare("UPDATE company_orders SET source = 'partner' WHERE id = ?")->execute([$orderId]);
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
+    return $result;
 }
 
 /**

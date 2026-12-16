@@ -44,10 +44,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             $q = $result['quote'] ?? [];
             $notify = $result['notify'] ?? [];
             $channel = (string) ($notify['channel'] ?? 'direct');
-            $flash = 'Richiesta inviata. Stima hardware '
-                . hqBillingFormatEur((int) ($q['total_cents'] ?? 0)) . '.';
+            $flash = 'Richiesta inviata. Stima listino '
+                . hqBillingFormatEur((int) ($q['list_total_cents'] ?? $q['total_cents'] ?? 0)) . '.';
             if ($channel === 'partner') {
-                $flash .= ' Notifica a Core-One e al partner di canale.';
+                $flash .= ' Notifica al partner di canale (e a Core-One): l’offerta ufficiale la emette il partner.';
             } else {
                 $flash .= ' Notifica a Core-One (vendita diretta).';
             }
@@ -75,6 +75,9 @@ $open = array_values(array_filter(
     $orders,
     static fn (array $o): bool => in_array((string) ($o['status'] ?? ''), ['requested', 'quoted'], true)
 ));
+$channelPartner = function_exists('hqPartnerForCompany') ? hqPartnerForCompany($pdo, $company) : null;
+$isPartnerChannel = is_array($channelPartner)
+    && (string) ($channelPartner['status'] ?? '') === 'active';
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Preventivi hardware', 'admin/quotes.php');
@@ -85,7 +88,13 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
             <h2>Preventivo add-on</h2>
             <p>
                 Partiamo da ciò che hai già con il piano <strong><?php echo e($planName); ?></strong>.
-                Indica quanto aggiungere: dopo conferma e fattura Core-One, le quantità si sommano allo stock.
+                <?php if ($isPartnerChannel): ?>
+                    La richiesta va al tuo <strong>partner commerciale</strong>
+                    (<?php echo e((string) ($channelPartner['firm_name'] ?? 'partner')); ?>):
+                    è lui che emette l’offerta ai suoi prezzi. Dopo conferma e pagamento, le quantità si sommano allo stock.
+                <?php else: ?>
+                    Indica quanto aggiungere: dopo conferma e fattura Core-One, le quantità si sommano allo stock.
+                <?php endif; ?>
             </p>
         </div>
         <div class="btn-row">

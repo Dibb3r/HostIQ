@@ -75,6 +75,23 @@ function hqPartnersEnsureSchema(PDO $pdo): void
     } catch (Throwable $e) {
         // ignore
     }
+
+    // Markup partner sui listini Core-One + tetto impostato da Platform
+    foreach (
+        [
+            'reseller_markup_rate' => "ALTER TABLE partners ADD COLUMN reseller_markup_rate DECIMAL(5,2) NOT NULL DEFAULT 0.00 AFTER commission_rate",
+            'reseller_markup_cap' => "ALTER TABLE partners ADD COLUMN reseller_markup_cap DECIMAL(5,2) NOT NULL DEFAULT 30.00 AFTER reseller_markup_rate",
+        ] as $col => $sql
+    ) {
+        try {
+            $exists = $pdo->query("SHOW COLUMNS FROM partners LIKE " . $pdo->quote($col))->fetch();
+            if (!$exists) {
+                $pdo->exec($sql);
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
 }
 
 /** @return list<array<string,mixed>> */
@@ -143,6 +160,20 @@ function hqPartnerSave(PDO $pdo, array $in, int $id = 0): array
     if ($rate > 100) {
         $rate = 100;
     }
+    $markupCap = (float) ($in['reseller_markup_cap'] ?? 30);
+    if ($markupCap < 0) {
+        $markupCap = 0;
+    }
+    if ($markupCap > 100) {
+        $markupCap = 100;
+    }
+    $markup = (float) ($in['reseller_markup_rate'] ?? 0);
+    if ($markup < 0) {
+        $markup = 0;
+    }
+    if ($markup > $markupCap) {
+        $markup = $markupCap;
+    }
     $brand = trim((string) ($in['brand_label'] ?? ''));
     $status = (string) ($in['status'] ?? 'active');
     if (!in_array($status, ['active', 'pending', 'inactive'], true)) {
@@ -158,7 +189,7 @@ function hqPartnerSave(PDO $pdo, array $in, int $id = 0): array
 
     $fields = [
         $firm, $legal, $vat, $tax, $addr, $city, $postal, $country,
-        $pec, $inv, $priv, $phone, $iban, $bank, $code, $rate, $brand, $status, $notes,
+        $pec, $inv, $priv, $phone, $iban, $bank, $code, $rate, $markup, $markupCap, $brand, $status, $notes,
     ];
 
     try {
@@ -170,7 +201,8 @@ function hqPartnerSave(PDO $pdo, array $in, int $id = 0): array
                 'UPDATE partners SET
                     firm_name=?, legal_name=?, vat_number=?, tax_code=?, legal_address=?, legal_city=?,
                     legal_postal=?, legal_country=?, pec_email=?, invoice_email=?, privacy_email=?,
-                    phone=?, iban=?, bank_name=?, referral_code=?, commission_rate=?, brand_label=?,
+                    phone=?, iban=?, bank_name=?, referral_code=?, commission_rate=?,
+                    reseller_markup_rate=?, reseller_markup_cap=?, brand_label=?,
                     status=?, notes=?
                  WHERE id=?'
             )->execute([...$fields, $id]);
@@ -180,9 +212,10 @@ function hqPartnerSave(PDO $pdo, array $in, int $id = 0): array
             'INSERT INTO partners (
                 firm_name, legal_name, vat_number, tax_code, legal_address, legal_city,
                 legal_postal, legal_country, pec_email, invoice_email, privacy_email,
-                phone, iban, bank_name, referral_code, commission_rate, brand_label,
+                phone, iban, bank_name, referral_code, commission_rate,
+                reseller_markup_rate, reseller_markup_cap, brand_label,
                 status, notes
-             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
         )->execute($fields);
         return ['ok' => true, 'id' => (int) $pdo->lastInsertId()];
     } catch (Throwable $e) {
@@ -339,7 +372,8 @@ function hqLegalInfrastructureParty(): array
 
 /**
  * Aggiornamento anagrafica legale/privacy da console partner (self-service).
- * Non modifica: referral_code, commission_rate, status, notes.
+ * Non modifica: referral_code, commission_rate, reseller_markup_cap, status, notes.
+ * Può aggiornare reseller_markup_rate entro il tetto Platform.
  *
  * @param array<string,mixed> $in
  * @return array{ok:bool,error?:string,id?:int}
@@ -372,6 +406,25 @@ function hqPartnerSaveProfile(PDO $pdo, int $partnerId, array $in): array
     $iban = strtoupper(preg_replace('/\s+/', '', (string) ($in['iban'] ?? '')) ?: '');
     $bank = trim((string) ($in['bank_name'] ?? ''));
     $brand = trim((string) ($in['brand_label'] ?? ''));
+    $cap = (float) ($row['reseller_markup_cap'] ?? 30);
+    if ($cap < 0) {
+        $cap = 0;
+    }
+    if ($cap > 100) {
+        $cap = 100;
+    }
+    $markup = array_key_exists('reseller_markup_rate', $in)
+        ? (float) $in['reseller_markup_rate']
+        : (float) ($row['reseller_markup_rate'] ?? 0);
+    if ($markup < 0) {
+        $markup = 0;
+    }
+    if ($markup > $cap) {
+        return [
+            'ok' => false,
+            'error' => 'Markup partner oltre il tetto concordato (' . number_format($cap, 1, ',', '.') . '%).',
+        ];
+    }
     foreach ([$pec, $inv, $priv] as $em) {
         if ($em !== '' && !filter_var($em, FILTER_VALIDATE_EMAIL)) {
             return ['ok' => false, 'error' => 'Email non valida.'];
@@ -382,11 +435,11 @@ function hqPartnerSaveProfile(PDO $pdo, int $partnerId, array $in): array
             'UPDATE partners SET
                 firm_name=?, legal_name=?, vat_number=?, tax_code=?, legal_address=?, legal_city=?,
                 legal_postal=?, legal_country=?, pec_email=?, invoice_email=?, privacy_email=?,
-                phone=?, iban=?, bank_name=?, brand_label=?
+                phone=?, iban=?, bank_name=?, brand_label=?, reseller_markup_rate=?
              WHERE id=?'
         )->execute([
             $firm, $legal, $vat, $tax, $addr, $city, $postal, $country,
-            $pec, $inv, $priv, $phone, $iban, $bank, $brand, $partnerId,
+            $pec, $inv, $priv, $phone, $iban, $bank, $brand, $markup, $partnerId,
         ]);
         return ['ok' => true, 'id' => $partnerId];
     } catch (Throwable $e) {

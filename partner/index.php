@@ -92,6 +92,7 @@ accLayoutStart('Console partner', 'partner/index.php');
         <article class="hq-stat"><span>Clienti</span><strong><?php echo (int) count($companies); ?></strong></article>
         <article class="hq-stat"><span>Codice</span><strong><?php echo e((string) $partner['referral_code']); ?></strong></article>
         <article class="hq-stat"><span>Margine Core-One</span><strong><?php echo e(number_format((float) $partner['commission_rate'], 1, ',', '.')); ?>%</strong></article>
+        <article class="hq-stat"><span>Tuo markup</span><strong><?php echo e(number_format((float) ($partner['reseller_markup_rate'] ?? 0), 1, ',', '.')); ?>%</strong></article>
     </div>
 </section>
 
@@ -99,6 +100,7 @@ accLayoutStart('Console partner', 'partner/index.php');
     <header class="hq-panel-head hq-toolbar">
         <div><h2>I tuoi clienti</h2></div>
         <div class="btn-row">
+            <a class="btn" href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">Offerte canale</a>
             <a class="btn" href="<?php echo e(accAppUrl('legal/index.php')); ?>">Informative (bozza)</a>
             <a class="btn btn-primary" href="<?php echo e(accAppUrl('partner/index.php?new=1')); ?>">Nuovo</a>
         </div>
@@ -120,13 +122,7 @@ accLayoutStart('Console partner', 'partner/index.php');
                         <td><?php echo e((string) $c['billing_status']); ?></td>
                         <td class="btn-row">
                             <a class="btn" href="<?php echo e(accAppUrl('legal/index.php?company_id=' . (int) $c['id'])); ?>">Legale</a>
-                            <form method="post">
-                                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-                                <input type="hidden" name="action" value="switch">
-                                <input type="hidden" name="company_id" value="<?php echo (int) $c['id']; ?>">
-                                <input type="hidden" name="next" value="admin/quotes.php">
-                                <button class="btn" type="submit">Preventivi</button>
-                            </form>
+                            <a class="btn" href="<?php echo e(accAppUrl('partner/quotes.php?company_id=' . (int) $c['id'])); ?>">Offerta</a>
                             <form method="post">
                                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                 <input type="hidden" name="action" value="switch">
@@ -184,7 +180,7 @@ accLayoutStart('Console partner', 'partner/index.php');
     <header class="hq-panel-head">
         <div>
             <h2>Anagrafica in informative</h2>
-            <p>Dati che compaiono in ToS/DPA/kiosk dei tuoi clienti. Codice partner e margine Core-One restano gestiti da Platform.</p>
+            <p>Dati in ToS/DPA/kiosk. Codice e margine Core-One / tetto markup: solo Platform. Qui imposti il tuo markup % (entro il tetto).</p>
         </div>
     </header>
     <form class="stack" method="post">
@@ -237,7 +233,14 @@ accLayoutStart('Console partner', 'partner/index.php');
                 <input name="bank_name" maxlength="120" value="<?php echo e((string) ($partner['bank_name'] ?? '')); ?>">
             </label>
         </div>
-        <p class="hint">Sub-responsabile infrastruttura (fisso): Core-One Srl — prodotto HostIQ. Codice <code><?php echo e((string) $partner['referral_code']); ?></code> · margine Core-One <?php echo e(number_format((float) $partner['commission_rate'], 1, ',', '.')); ?>%.</p>
+        <label>Markup sui listini Core-One %<?php echo hqFieldHelp('Prezzo cliente = listino × (1 + markup/100). Max = tetto concordato con Core-One.'); ?>
+            <input name="reseller_markup_rate" type="number" min="0"
+                   max="<?php echo e((string) ($partner['reseller_markup_cap'] ?? 30)); ?>"
+                   step="0.01"
+                   value="<?php echo e((string) ($partner['reseller_markup_rate'] ?? '0')); ?>">
+            <span class="hint">Tetto Platform: <?php echo e(number_format((float) ($partner['reseller_markup_cap'] ?? 30), 1, ',', '.')); ?>%</span>
+        </label>
+        <p class="hint">Sub-responsabile infrastruttura (fisso): Core-One Srl — prodotto HostIQ. Codice <code><?php echo e((string) $partner['referral_code']); ?></code> · margine Core-One <?php echo e(number_format((float) $partner['commission_rate'], 1, ',', '.')); ?>% (fattura a te = listino × questa %).</p>
         <div class="btn-row">
             <button class="btn btn-primary" type="submit">Salva anagrafica</button>
         </div>
@@ -248,7 +251,7 @@ accLayoutStart('Console partner', 'partner/index.php');
     <header class="hq-panel-head">
         <div>
             <h2>Canoni e ordini (clienti del canale)</h2>
-            <p>Riepilogo di pagamenti e preventivi/ordini sui tuoi tenant. Core-One fattura te a listino canale; i dettagli commerciali verso il cliente finale restano fuori HostIQ.</p>
+            <p>Riepilogo pagamenti (importo = fattura Core-One→te) e offerte. Emessi da <a href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">Offerte canale</a>.</p>
         </div>
     </header>
     <h3>Pagamenti recenti</h3>

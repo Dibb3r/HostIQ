@@ -429,7 +429,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                     <table class="hq-table hq-billing-table">
                         <thead>
                         <tr>
-                            <th>Tipo</th><th>Dettaglio</th><th>Totale</th><th>Mensile</th><th>Stato</th><th>Origine</th><th>Quando</th><th></th>
+                            <th>Tipo</th><th>Dettaglio</th><th>Cliente</th><th>Canale</th><th>Mensile</th><th>Stato</th><th>Origine</th><th>Quando</th><th></th>
                         </tr>
                         </thead>
                         <tbody>
@@ -443,14 +443,29 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                             $delConfirm = ($oStatus === 'paid' && $oKind === 'initial')
                                 ? 'Eliminare l’acquisto iniziale pagato? Verranno azzerati utenti/antenne/badge fatturati sul tenant.'
                                 : 'Eliminare definitivamente questo movimento?';
+                            $custTot = (int) ($o['customer_total_cents'] ?? 0);
+                            if ($custTot <= 0) {
+                                $custTot = (int) ($o['total_cents'] ?? 0);
+                            }
+                            $chanTot = (int) ($o['channel_total_cents'] ?? 0);
+                            if ($chanTot <= 0) {
+                                $chanTot = (int) ($o['list_total_cents'] ?? $custTot);
+                            }
+                            $src = (string) ($o['source'] ?? 'platform');
+                            $srcLabel = match ($src) {
+                                'company' => 'Cliente',
+                                'partner' => 'Partner',
+                                default => 'Platform',
+                            };
                             ?>
                             <tr>
                                 <td><?php echo e(hqBillingOrderLabel($oKind)); ?></td>
                                 <td class="hq-muted"><?php echo e($hqBillingQtyBits($o)); ?></td>
-                                <td><?php echo e(hqBillingFormatEur((int) $o['total_cents'])); ?></td>
+                                <td><?php echo e(hqBillingFormatEur($custTot)); ?></td>
+                                <td><?php echo e(hqBillingFormatEur($chanTot)); ?></td>
                                 <td><?php echo e(hqBillingFormatEur((int) $o['monthly_cents'])); ?></td>
                                 <td><?php echo e(hqBillingStatusLabel($oStatus)); ?></td>
-                                <td><?php echo e((string) ($o['source'] ?? 'platform') === 'company' ? 'Cliente' : 'Platform'); ?></td>
+                                <td><?php echo e($srcLabel); ?></td>
                                 <td><?php echo e(accFormatWhen((string) ($o['paid_at'] ?: $o['created_at']))); ?></td>
                                 <td class="btn-row">
                                     <?php if ($oActionable || $oDeletable): ?>
