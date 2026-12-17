@@ -76,6 +76,7 @@ function accLayoutStart(string $title, string $active): void
         ];
         if (accIsAdmin($user) || accCan('meetings', $user)) {
             $nav['rooms/index.php'] = ['Sale', 'building'];
+            $nav['admin/events.php'] = ['Eventi', 'clock'];
         }
         if (accIsAdmin($user) || accCan('emergency', $user)) {
             $nav['emergenza.php'] = ['Emergenza', 'alert'];
@@ -521,12 +522,21 @@ function accKioskEnd(array $gate, bool $showEmergency = true): void
     <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>" target="_blank" rel="noopener">Informativa privacy</a>
 </p>
 <?php if ($showEmergency): ?>
-<button type="button" class="emergency-fab" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/emergenza.php?g=' . urlencode((string) $gate['token']))); ?>" aria-label="<?php echo e((string) $siteLex['emergency_aria']); ?>" title="Emergenza">
-    <?php echo accIcon('alert'); ?>
+<button
+    type="button"
+    class="emergency-fab"
+    data-emergency-hold="3000"
+    data-emergency-url="<?php echo e(accAppUrl('kiosk/emergenza.php?g=' . urlencode((string) $gate['token']))); ?>"
+    aria-label="Tieni premuto per emergenza — <?php echo e((string) $siteLex['emergency_aria']); ?>"
+    title="Tieni premuto 3 secondi per emergenza"
+>
+    <span class="emergency-fab-progress" aria-hidden="true"></span>
+    <span class="emergency-fab-icon"><?php echo accIcon('alert'); ?></span>
 </button>
 <?php endif; ?>
 <script src="<?php echo e(accAppUrl('js/kiosk-media.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/kiosk-media.js')); ?>"></script>
 <script src="<?php echo e(accAppUrl('js/kiosk-nav.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/kiosk-nav.js')); ?>"></script>
+<script src="<?php echo e(accAppUrl('js/kiosk-emergency-fab.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/kiosk-emergency-fab.js')); ?>"></script>
 <script src="<?php echo e(accAppUrl('js/hq-help.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/hq-help.js')); ?>" defer></script>
 <script>
 if ('serviceWorker' in navigator) {

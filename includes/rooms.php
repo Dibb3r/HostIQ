@@ -164,6 +164,12 @@ function hqSiteKindFromBranchId(PDO $pdo, int $branchId): string
  */
 function hqSiteLexiconForGate(PDO $pdo, array $gate): array
 {
+    if (function_exists('hqEventLiveForGate') && function_exists('hqEventLexicon')) {
+        $live = hqEventLiveForGate($pdo, $gate);
+        if ($live) {
+            return hqEventLexicon();
+        }
+    }
     return hqSiteLexicon(hqSiteKindFromBranchId($pdo, (int) ($gate['sd_branch_id'] ?? 0)));
 }
 
@@ -173,6 +179,9 @@ function hqSiteLexiconForGate(PDO $pdo, array $gate): array
  */
 function hqSiteLexiconForVisit(PDO $pdo, array $visit): array
 {
+    if (!empty($visit['event_id']) && function_exists('hqEventLexicon')) {
+        return hqEventLexicon();
+    }
     return hqSiteLexicon(hqSiteKindFromBranchId($pdo, (int) ($visit['sd_branch_id'] ?? 0)));
 }
 

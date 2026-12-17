@@ -34,6 +34,7 @@ require_once __DIR__ . '/includes/qr.php';
 require_once __DIR__ . '/includes/mailer.php';
 require_once __DIR__ . '/includes/mail_brand.php';
 require_once __DIR__ . '/includes/visits.php';
+require_once __DIR__ . '/includes/events.php';
 require_once __DIR__ . '/includes/privacy.php';
 require_once __DIR__ . '/includes/legal_accept.php';
 require_once __DIR__ . '/includes/rfid_badges.php';
@@ -72,6 +73,13 @@ try {
     if (function_exists('hqOfficeRentEnsureSchema')) {
         try {
             hqOfficeRentEnsureSchema($pdo);
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
+    if (function_exists('hqEventsEnsureSchema')) {
+        try {
+            hqEventsEnsureSchema($pdo);
         } catch (Throwable $e) {
             // ignore
         }

@@ -19,8 +19,10 @@ if ($branchId <= 0 && $isBuilding && $partnerId > 0 && function_exists('hqOrFirs
     $branchId = hqOrFirstAssignedBranchId($pdo, $partnerId);
 }
 
+$liveEvent = function_exists('hqEventLiveForGate') ? hqEventLiveForGate($pdo, $gate) : null;
+
 $error = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isBuilding) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isBuilding && !$liveEvent) {
     if (!hash_equals((string) $gate['token'], (string) ($_POST['g'] ?? ''))) {
         $error = 'Ingresso non valido.';
     } else {
@@ -68,6 +70,8 @@ $playlist = accKioskStageBegin($pdo, 'Registrazione', $gate);
             <h1 class="stage-title">Registrati</h1>
             <?php if ($isBuilding): ?>
                 <p class="stage-banner is-err">Sul totem building non c’è registrazione senza invito. Chiedi in reception: chiamano l’affittuario.</p>
+            <?php elseif ($liveEvent): ?>
+                <p class="stage-banner is-err">Durante l’evento «<?php echo e((string) ($liveEvent['name'] ?? '')); ?>» l’ingresso è solo con invito (QR o codice).</p>
             <?php elseif (!$ready): ?>
                 <p class="stage-banner is-err">Questo ingresso non ha una sede. Chiedi in portineria di assegnarla in Ingressi.</p>
             <?php else: ?>

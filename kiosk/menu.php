@@ -17,9 +17,11 @@ if ($isBuilding && $branchId <= 0 && function_exists('hqOrSyncBuildingGateBranch
     }
 }
 $branchReady = $branchId > 0 && accIsKnownBranch($branchId);
-// Totem Office Rent: solo invito QR (reception chiama l’affittuario). Niente walk-in.
-$ready = $isBuilding || $branchReady;
-$allowWalkIn = !$isBuilding && $branchReady;
+$liveEvent = function_exists('hqEventLiveForGate') ? hqEventLiveForGate($pdo, $gate) : null;
+$eventTitle = $liveEvent ? trim((string) ($liveEvent['name'] ?? '')) : '';
+// Totem Office Rent o evento live: solo invito QR. Niente walk-in.
+$ready = $isBuilding || $branchReady || $liveEvent !== null;
+$allowWalkIn = !$isBuilding && $branchReady && $liveEvent === null;
 
 $welcomeLead = accKioskWelcomeLead($branchId);
 if ($isBuilding && function_exists('hqPartnerForGate')) {
@@ -31,15 +33,20 @@ if ($isBuilding && function_exists('hqPartnerForGate')) {
         $welcomeLead = 'Benvenuto in ' . $orName;
     }
 }
+if ($eventTitle !== '') {
+    $welcomeLead = $eventTitle;
+}
 
 accKioskStart($pdo, $gate, 'Check in', false, true);
 $playlist = accKioskStageBegin($pdo, 'Check in', $gate);
 ?>
         <div class="stage-chip">
-            <p class="stage-kicker">Check-in</p>
+            <p class="stage-kicker"><?php echo $liveEvent ? 'Evento' : 'Check-in'; ?></p>
             <?php if ($ready): ?>
                 <p class="stage-lead"><?php echo e($welcomeLead); ?></p>
-                <p class="stage-sub">Seleziona una modalità di ingresso</p>
+                <p class="stage-sub"><?php echo $liveEvent
+                    ? 'Check-in solo con invito (QR o codice)'
+                    : 'Seleziona una modalità di ingresso'; ?></p>
             <?php endif; ?>
         </div>
         <?php if (!$ready): ?>
@@ -50,7 +57,7 @@ $playlist = accKioskStageBegin($pdo, 'Check in', $gate);
                     <?php echo accIcon('qr'); ?>
                     <span class="stage-choice-copy">
                         <strong>Ho un invito</strong>
-                        <small>Inquadra il QR ricevuto per email</small>
+                        <small><?php echo $liveEvent ? 'Inquadra il QR o digita il codice invito' : 'Inquadra il QR ricevuto per email'; ?></small>
                     </span>
                 </button>
                 <?php if ($allowWalkIn): ?>
@@ -61,6 +68,8 @@ $playlist = accKioskStageBegin($pdo, 'Check in', $gate);
                     </span>
                     <?php echo accIcon('in'); ?>
                 </button>
+                <?php elseif ($liveEvent): ?>
+                <p class="hint" style="margin-top:4px;text-align:center;max-width:28rem">Durante l’evento l’ingresso è solo su invito.</p>
                 <?php elseif ($isBuilding): ?>
                 <p class="hint" style="margin-top:4px;text-align:center;max-width:28rem">Senza invito? Rivolgiti in reception: avvisano l’affittuario.</p>
                 <?php endif; ?>

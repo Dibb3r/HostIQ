@@ -31,6 +31,7 @@ Non appena identità + sede + ingresso sono ok, la **console si sblocca da sola*
 |------|---------|-------------|
 | **Presenti / Registra / Storico** | Operatività quotidiana | Tutti gli utenti login del tenant |
 | **Sale** | Prenotazioni | Admin, oppure reception con privilegio `meetings` |
+| **Eventi** | Open day / convention: inviti QR, CSV, report | Admin, oppure reception con privilegio `meetings` |
 | **Emergenza** | Punto di raccolta e notifiche | Admin, oppure reception con privilegio `emergency` |
 | **Console** | Utenti login + link moduli | Solo **amministratore azienda** |
 | **Anagrafiche** | Persone + ruoli H&S + (opzionale) accesso app | Solo admin |
@@ -63,7 +64,7 @@ CSV su utente: `meetings`, `badges`, `company`, `gates`, `media`, `emergency`.
 
 | Privilegio | Sblocca |
 |------------|---------|
-| `meetings` | Nav **Sale**, config **Sale riunioni**, prenotazioni |
+| `meetings` | Nav **Sale**, **Eventi**, config **Sale riunioni**, prenotazioni |
 | `badges` | **Badge** RFID |
 | `gates` | **Ingressi** / totem |
 | `media` | **Schermo welcome** |
@@ -152,6 +153,20 @@ In **Sedi → Modifica**, per **ogni** sede (ufficio, magazzino o cantiere):
 I presenti ricevono solo i contenuti della **sede della raccolta**, così non si mescolano messaggi tra sedi diverse.
 
 Assicurati che in **Anagrafiche** / check-in i cellulari siano valorizzati: senza telefono valido il destinatario viene saltato.
+
+---
+
+## 5d. Eventi (open day / convention)
+
+Voce menu **Eventi** (`admin/events.php`) — admin o privilegio `meetings`.
+
+1. **Crea evento** sulla sede (ingresso totem opzionale), date/ora, capienza opzionale, referente per le mail/WhatsApp di arrivo.  
+2. Stato **Programmato** o **In corso**: nella finestra oraria il totem di quella sede/ingresso mostra **solo** «Ho un invito» (niente walk-in).  
+3. **Invito singolo** o **Import CSV** (`nome,email,azienda,telefono`) → mail di **conferma registrazione** (evento, data, sede/indirizzo, ora, QR + codice); serve Autenticazione aziendale attiva.  
+4. **Report** in dettaglio evento (attesi / in / out) + **Export CSV**. Capienza: avviso soft (non blocca il check-in).  
+5. **Emergenza** = sempre quella della **sede** dell’evento (nessuna procedura separata).
+
+Lo schermo welcome resta quello aziendale (Schermo welcome); in idle compare anche il **titolo evento** se live.
 
 ---
 

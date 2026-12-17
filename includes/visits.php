@@ -1047,6 +1047,12 @@ function accCheckInInvite(PDO $pdo, array $visit, ?array $gate, array $in): arra
     if ($shift !== '') {
         $warning = trim($warning . ' ' . $shift);
     }
+    if (function_exists('hqEventCapacityWarning') && $fresh) {
+        $capWarn = hqEventCapacityWarning($pdo, $fresh);
+        if ($capWarn !== '') {
+            $warning = trim($warning . ' ' . $capWarn);
+        }
+    }
     return ['ok' => true, 'visit' => $fresh, 'warning' => $warning, 'rfid_badge' => $assigned['badge'] ?? null];
 }
 
@@ -1250,6 +1256,11 @@ function accUpsertInvite(PDO $acc, array $booking, array $attendee, string $emai
 
 function accSendInviteMail(PDO $mailPdo, array $visit): bool
 {
+    // Inviti evento: template dedicato (conferma registrazione + sede/orario).
+    if (!empty($visit['event_id']) && function_exists('hqEventSendInviteMail')) {
+        return hqEventSendInviteMail($mailPdo, $visit);
+    }
+
     $url = accAppUrl('pass.php?t=' . $visit['token']);
     $code = accNormalizeInviteCode((string) ($visit['invite_code'] ?? ''));
     $when = accFormatWhen((string) ($visit['expected_from'] ?? ''));
