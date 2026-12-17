@@ -90,11 +90,47 @@ function hqCompanyFiscalParty(array $co): array
     return $party;
 }
 
+/**
+ * Normalizza uno slug azienda (a-z, 0-9, -).
+ */
+function hqNormalizeCompanySlug(string $raw): string
+{
+    $slug = strtolower(trim($raw));
+    $slug = str_replace('_', '-', $slug);
+    $slug = preg_replace('/[^a-z0-9\-]+/', '-', $slug) ?? '';
+    return trim($slug, '-');
+}
+
+/**
+ * Trova uno slug libero (aggiunge -2, -3… se già usato).
+ */
+function hqAllocateCompanySlug(PDO $pdo, string $base, int $excludeId = 0): string
+{
+    hqEnsureTenantSchema($pdo);
+    $base = hqNormalizeCompanySlug($base);
+    if ($base === '') {
+        $base = 'azienda';
+    }
+    $candidate = $base;
+    for ($i = 2; $i <= 200; $i++) {
+        $st = $pdo->prepare('SELECT id FROM companies WHERE slug = ? LIMIT 1');
+        $st->execute([$candidate]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$row || ($excludeId > 0 && (int) ($row['id'] ?? 0) === $excludeId)) {
+            return $candidate;
+        }
+        $candidate = $base . '-' . $i;
+    }
+    throw new InvalidArgumentException('Slug già in uso: scegline un altro.');
+}
+
 function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
 {
     hqEnsureTenantSchema($pdo);
     $name = trim((string) ($in['name'] ?? ''));
-    $slug = strtolower(trim((string) ($in['slug'] ?? '')));
+    $slugIn = trim((string) ($in['slug'] ?? ''));
+    $slugExplicit = $slugIn !== '';
+    $slug = strtolower($slugIn);
     $plan = (string) ($in['plan'] ?? 'trial');
     $planId = (int) ($in['plan_id'] ?? 0);
     $status = (string) ($in['status'] ?? 'active');
@@ -123,15 +159,26 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
     if ($name === '') {
         throw new InvalidArgumentException('Nome azienda obbligatorio.');
     }
-    $slug = strtolower(str_replace('_', '-', $slug));
-    $slug = preg_replace('/[^a-z0-9\-]+/', '-', $slug) ?? '';
-    $slug = trim($slug, '-');
+    $slug = hqNormalizeCompanySlug($slug);
     if ($slug === '') {
-        $slug = preg_replace('/[^a-z0-9]+/', '-', strtolower($name)) ?: 'azienda';
-        $slug = trim((string) $slug, '-') ?: 'azienda';
+        $slug = hqNormalizeCompanySlug(preg_replace('/[^a-z0-9]+/i', '-', strtolower($name)) ?: 'azienda');
+        if ($slug === '') {
+            $slug = 'azienda';
+        }
+        $slugExplicit = false;
     }
     if (!preg_match('/^[a-z0-9\-]+$/', $slug)) {
         throw new InvalidArgumentException('Slug non valido (solo a-z, 0-9, -).');
+    }
+    $excludeId = $id ? (int) $id : 0;
+    $taken = hqCompanyBySlug($pdo, $slug);
+    if ($taken && (int) ($taken['id'] ?? 0) !== $excludeId) {
+        if ($slugExplicit) {
+            throw new InvalidArgumentException(
+                'Slug «' . $slug . '» già usato da un’altra azienda. Scegline un altro oppure lascia vuoto: lo genera HostIQ.'
+            );
+        }
+        $slug = hqAllocateCompanySlug($pdo, $slug, $excludeId);
     }
     if ($pecEmail !== '' && !filter_var($pecEmail, FILTER_VALIDATE_EMAIL)) {
         throw new InvalidArgumentException('PEC non valida.');
@@ -202,32 +249,41 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
         $legalName, $vatNumber, $taxCode, $legalAddress, $legalCity, $legalPostal,
         $legalCountry, $pecEmail, $sdiCode, $deployment,
     ];
-    if ($id) {
+    try {
+        if ($id) {
+            $pdo->prepare(
+                'UPDATE companies SET slug=?, name=?, plan=?, plan_id=?, status=?, billing_status=?, billing_email=?,
+                    legal_name=?, vat_number=?, tax_code=?, legal_address=?, legal_city=?, legal_postal=?,
+                    legal_country=?, pec_email=?, sdi_code=?, deployment_mode=?,
+                    max_users=?, billed_users=?, notes=?, partner_id=? WHERE id=?'
+            )->execute(array_merge(
+                [$slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email],
+                $fiscal,
+                [$maxUsers, $billedUsers, $notes !== '' ? $notes : null, $partnerId > 0 ? $partnerId : null, $id]
+            ));
+            return $id;
+        }
         $pdo->prepare(
-            'UPDATE companies SET slug=?, name=?, plan=?, plan_id=?, status=?, billing_status=?, billing_email=?,
-                legal_name=?, vat_number=?, tax_code=?, legal_address=?, legal_city=?, legal_postal=?,
-                legal_country=?, pec_email=?, sdi_code=?, deployment_mode=?,
-                max_users=?, billed_users=?, notes=?, partner_id=? WHERE id=?'
+            'INSERT INTO companies (
+                partner_id, slug, name, plan, plan_id, status, billing_status, billing_email,
+                legal_name, vat_number, tax_code, legal_address, legal_city, legal_postal,
+                legal_country, pec_email, sdi_code, deployment_mode,
+                max_users, billed_users, notes, onboarding_completed
+             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)'
         )->execute(array_merge(
-            [$slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email],
+            [$partnerId > 0 ? $partnerId : null, $slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email],
             $fiscal,
-            [$maxUsers, $billedUsers, $notes !== '' ? $notes : null, $partnerId > 0 ? $partnerId : null, $id]
+            [$maxUsers, $billedUsers, $notes !== '' ? $notes : null]
         ));
-        return $id;
+        return (int) $pdo->lastInsertId();
+    } catch (PDOException $e) {
+        if ((int) ($e->errorInfo[1] ?? 0) === 1062 || str_contains($e->getMessage(), 'uq_companies_slug')) {
+            throw new InvalidArgumentException(
+                'Slug «' . $slug . '» già in uso. Non dipende dal nome della sala: ogni azienda deve avere uno slug univoco. Lascia lo slug vuoto o cambialo.'
+            );
+        }
+        throw $e;
     }
-    $pdo->prepare(
-        'INSERT INTO companies (
-            partner_id, slug, name, plan, plan_id, status, billing_status, billing_email,
-            legal_name, vat_number, tax_code, legal_address, legal_city, legal_postal,
-            legal_country, pec_email, sdi_code, deployment_mode,
-            max_users, billed_users, notes, onboarding_completed
-         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)'
-    )->execute(array_merge(
-        [$partnerId > 0 ? $partnerId : null, $slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email],
-        $fiscal,
-        [$maxUsers, $billedUsers, $notes !== '' ? $notes : null]
-    ));
-    return (int) $pdo->lastInsertId();
 }
 
 function accUserCompanyId(?array $user = null): int
