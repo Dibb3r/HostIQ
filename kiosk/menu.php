@@ -17,9 +17,9 @@ if ($isBuilding && $branchId <= 0 && function_exists('hqOrSyncBuildingGateBranch
     }
 }
 $branchReady = $branchId > 0 && accIsKnownBranch($branchId);
-// Totem Office Rent: invito sempre; walk-in se c’è sede tecnica (spazio assegnato).
+// Totem Office Rent: solo invito QR (reception chiama l’affittuario). Niente walk-in.
 $ready = $isBuilding || $branchReady;
-$allowWalkIn = $branchReady || $isBuilding;
+$allowWalkIn = !$isBuilding && $branchReady;
 
 $welcomeLead = accKioskWelcomeLead($branchId);
 if ($isBuilding && function_exists('hqPartnerForGate')) {
@@ -61,6 +61,8 @@ $playlist = accKioskStageBegin($pdo, 'Check in', $gate);
                     </span>
                     <?php echo accIcon('in'); ?>
                 </button>
+                <?php elseif ($isBuilding): ?>
+                <p class="hint" style="margin-top:4px;text-align:center;max-width:28rem">Senza invito? Rivolgiti in reception: avvisano l’affittuario.</p>
                 <?php endif; ?>
             </div>
         <?php endif; ?>

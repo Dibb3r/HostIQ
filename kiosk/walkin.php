@@ -20,17 +20,13 @@ if ($branchId <= 0 && $isBuilding && $partnerId > 0 && function_exists('hqOrFirs
 }
 
 $error = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isBuilding) {
     if (!hash_equals((string) $gate['token'], (string) ($_POST['g'] ?? ''))) {
         $error = 'Ingresso non valido.';
     } else {
         $post = $_POST;
         if ($branchId > 0 && empty($post['sd_branch_id'])) {
             $post['sd_branch_id'] = $branchId;
-        }
-        // Gate senza sede: usa sede tecnica per la visita
-        if ($isBuilding && (int) ($gate['sd_branch_id'] ?? 0) <= 0 && $branchId > 0) {
-            $gate = array_merge($gate, ['sd_branch_id' => $branchId]);
         }
         $result = accOpenWalkIn($pdo, $post, $gate, 'walkin');
         if (!empty($result['ok']) && !empty($result['visit'])) {
@@ -70,14 +66,12 @@ $playlist = accKioskStageBegin($pdo, 'Registrazione', $gate);
         <div class="stage-panel stage-panel-wide">
             <p class="stage-kicker">Registrazione</p>
             <h1 class="stage-title">Registrati</h1>
-            <?php if (!$ready): ?>
-                <p class="stage-banner is-err"><?php echo $isBuilding
-                    ? 'Assegna almeno uno spazio a un affittuario, poi riprova la registrazione senza invito.'
-                    : 'Questo ingresso non ha una sede. Chiedi in portineria di assegnarla in Ingressi.'; ?></p>
+            <?php if ($isBuilding): ?>
+                <p class="stage-banner is-err">Sul totem building non c’è registrazione senza invito. Chiedi in reception: chiamano l’affittuario.</p>
+            <?php elseif (!$ready): ?>
+                <p class="stage-banner is-err">Questo ingresso non ha una sede. Chiedi in portineria di assegnarla in Ingressi.</p>
             <?php else: ?>
-                <p class="stage-lead"><?php echo e($isBuilding
-                    ? 'Building — indica chi vieni a trovare e dove. Serve un referente interno.'
-                    : (accBranchName($branchId) . ' — serve un referente interno. Indica ufficio/sala, magazzino o zona cantiere.')); ?></p>
+                <p class="stage-lead"><?php echo e(accBranchName($branchId) . ' — serve un referente interno. Indica ufficio/sala, magazzino o zona cantiere.'); ?></p>
                 <?php if ($error): ?><p class="stage-banner is-err" role="alert"><?php echo e($error); ?></p><?php endif; ?>
                 <?php
                 accRenderVisitForm(
