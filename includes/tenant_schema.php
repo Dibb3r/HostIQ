@@ -137,6 +137,26 @@ function migrateHostIqTenantSchema(PDO $pdo): void
         // ignore
     }
 
+    // Accettazione Termini SaaS + DPA da company_admin (timestamp + utente + versione bozza)
+    $legalCols = [
+        'legal_tos_accepted_at' => "ALTER TABLE companies ADD COLUMN legal_tos_accepted_at DATETIME NULL DEFAULT NULL",
+        'legal_tos_accepted_by' => "ALTER TABLE companies ADD COLUMN legal_tos_accepted_by INT UNSIGNED NULL DEFAULT NULL",
+        'legal_tos_version' => "ALTER TABLE companies ADD COLUMN legal_tos_version VARCHAR(32) NOT NULL DEFAULT ''",
+        'legal_dpa_accepted_at' => "ALTER TABLE companies ADD COLUMN legal_dpa_accepted_at DATETIME NULL DEFAULT NULL",
+        'legal_dpa_accepted_by' => "ALTER TABLE companies ADD COLUMN legal_dpa_accepted_by INT UNSIGNED NULL DEFAULT NULL",
+        'legal_dpa_version' => "ALTER TABLE companies ADD COLUMN legal_dpa_version VARCHAR(32) NOT NULL DEFAULT ''",
+    ];
+    foreach ($legalCols as $col => $sql) {
+        try {
+            $exists = $pdo->query('SHOW COLUMNS FROM companies LIKE ' . $pdo->quote($col))->fetch();
+            if (!$exists) {
+                $pdo->exec($sql);
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
+
     // Anagrafica fiscale / legale cliente (fatturazione + future bozze ToS/DPA)
     $fiscalCols = [
         'legal_name' => "ALTER TABLE companies ADD COLUMN legal_name VARCHAR(190) NOT NULL DEFAULT '' AFTER billing_email",

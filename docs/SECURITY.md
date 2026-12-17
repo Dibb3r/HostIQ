@@ -66,7 +66,7 @@ Da affrontare o accettare consapevolmente:
 | CSP / security headers avanzati | Baseline presente; Content-Security-Policy ancora da calibrare |
 | MFA nativo in-app | Non c’è; mitigare con password policy + rete |
 | Multi-tenant DB vero | Oggi più `companies` sullo stesso DB: isolamento logico, non fisico |
-| WAF / rate limit API kiosk | Login sì; API/kiosk da monitorare sotto carico/abuso token |
+| WAF / rate limit API kiosk | Login sì; rate limit IP su `api/` / `kiosk/` / badge-pass-muster via `prascoPublicRateLimitOrExit` (WAF esterno ancora consigliato) |
 | Secrets rotation | Procedura manuale da documentare |
 | Bug bounty / monitoring | Non strutturato |
 | Collaudo mail emergenza cloud | Ancora test manuale |

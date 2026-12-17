@@ -371,6 +371,7 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
             </form>
             <?php if ($edit && (int) ($edit['id'] ?? 0) > 0): ?>
                 <div class="btn-row" style="margin-top:12px;flex-wrap:wrap">
+                    <a class="btn" href="<?php echo e(accAppUrl('admin/export_person.php?id=' . (int) $edit['id'])); ?>">Esporta dati (JSON)</a>
                     <form method="post" style="margin:0" onsubmit="return confirm('Eliminare definitivamente «<?php echo e((string) ($edit['full_name'] ?? '')); ?>»? Le visite restano in storico senza anagrafica.');">
                         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                         <input type="hidden" name="action" value="delete">
@@ -384,7 +385,7 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                         <button class="btn" type="submit">Anonimizza</button>
                     </form>
                 </div>
-                <p class="hint">Elimina cancella l’anagrafica. Anonimizza (privacy) lascia il record senza dati personali e anonimizza le visite chiuse.</p>
+                <p class="hint">Esporta = pacchetto DSAR per il titolare (admin). Elimina cancella l’anagrafica. Anonimizza lascia il record senza dati personali e anonimizza le visite chiuse.</p>
             <?php endif; ?>
         </div>
     </div>

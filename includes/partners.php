@@ -687,11 +687,18 @@ function hqPartnerEnsureUser(
         }
         $creds = function_exists('accCredentialsForNewLocalUser')
             ? accCredentialsForNewLocalUser($username, $password)
-            : [
-                'hash' => password_hash($password !== '' ? $password : ('Pwd.' . $username . '1!'), PASSWORD_DEFAULT),
-                'must_change' => 1,
-                'password' => $password !== '' ? $password : ('Pwd.' . $username . '1!'),
-            ];
+            : (static function () use ($username, $password): array {
+                $plain = $password !== ''
+                    ? $password
+                    : (function_exists('accGenerateTemporaryPassword')
+                        ? accGenerateTemporaryPassword()
+                        : bin2hex(random_bytes(8)) . '!');
+                return [
+                    'hash' => password_hash($plain, PASSWORD_DEFAULT),
+                    'must_change' => 1,
+                    'password' => $plain,
+                ];
+            })();
         $pdo->prepare(
             'INSERT INTO users (username, password, must_change_password, full_name, email, role, privileges, company_id, partner_id, status)
              VALUES (?, ?, ?, ?, ?, \'partner\', \'\', NULL, ?, \'active\')'

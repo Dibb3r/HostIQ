@@ -1,27 +1,21 @@
+/* Source Sans 3 — SIL Open Font License 1.1 (self-hosted; replaces Adobe Myriad Pro). */
 @font-face {
-    font-family: "Myriad Pro";
-    src: url("../fonts/MyriadPro-Light.otf") format("opentype");
-    font-weight: 300;
-    font-style: normal;
-    font-display: swap;
-}
-@font-face {
-    font-family: "Myriad Pro";
-    src: url("../fonts/MyriadPro-Regular.otf") format("opentype");
+    font-family: "Source Sans 3";
+    src: url("../fonts/SourceSans3-Regular.woff2") format("woff2");
     font-weight: 400;
     font-style: normal;
     font-display: swap;
 }
 @font-face {
-    font-family: "Myriad Pro";
-    src: url("../fonts/MyriadPro-Semibold.otf") format("opentype");
+    font-family: "Source Sans 3";
+    src: url("../fonts/SourceSans3-Semibold.woff2") format("woff2");
     font-weight: 600;
     font-style: normal;
     font-display: swap;
 }
 @font-face {
-    font-family: "Myriad Pro";
-    src: url("../fonts/MyriadPro-Bold.otf") format("opentype");
+    font-family: "Source Sans 3";
+    src: url("../fonts/SourceSans3-Bold.woff2") format("woff2");
     font-weight: 700;
     font-style: normal;
     font-display: swap;
@@ -33,18 +27,20 @@
     --brand-green-rgb: 82, 174, 50;
     --brand-gray-rgb: 84, 88, 87;
     --brand-green-soft: #7bc45e;
-    --font: "Myriad Pro", "Segoe UI", sans-serif;
+    --font: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
     --ink: #1c1f1e;
     --muted: #545857;
     --line: #d5dbd7;
     --teal: #52ae32;
-    --teal-dark: #3f8a26;
+    /* Primary button: darker green for WCAG AA contrast with white text (~4.5:1+) */
+    --teal-dark: #246018;
+    --teal-btn: #246018;
     --paper: #f3f5f4;
     --card: #ffffff;
-    --ok: #3f8a26;
+    --ok: #246018;
     --err: #b91c1c;
     --warn: #9a3412;
-    --focus: #52ae32;
+    --focus: #246018;
     --side: 248px;
     color-scheme: light;
 }
@@ -342,8 +338,27 @@ tr:last-child td { border-bottom: 0; }
     border-color: var(--line);
 }
 .btn:hover { border-color: var(--teal); }
-.btn-primary { background: var(--teal); color: #fff; border-color: var(--teal); }
-.btn-primary:hover { background: var(--teal-dark); }
+.btn-primary { background: var(--teal-btn); color: #fff; border-color: var(--teal-btn); }
+.btn-primary:hover { background: #1b4a12; border-color: #1b4a12; }
+.btn-primary:disabled,
+.btn-primary[disabled] {
+    background: #c5cbc7;
+    border-color: #c5cbc7;
+    color: #6b736f;
+    cursor: not-allowed;
+    opacity: 1;
+}
+.btn-primary:disabled:hover,
+.btn-primary[disabled]:hover {
+    background: #c5cbc7;
+    border-color: #c5cbc7;
+}
+.btn-primary.is-ready:not(:disabled) {
+    background: var(--teal-btn);
+    border-color: var(--teal-btn);
+    color: #fff;
+    cursor: pointer;
+}
 .btn-danger { background: var(--err); color: #fff; border-color: var(--err); }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
 label { display: grid; gap: 6px; font-weight: 600; }
@@ -2263,17 +2278,37 @@ body.is-platform .side {
     text-underline-offset: 2px;
 }
 .app-footer a:hover { color: var(--brand-gray, #545857); }
+.app-footer-company {
+    margin: 0 0 8px;
+    font-size: 0.8rem;
+    line-height: 1.45;
+    max-width: 72rem;
+}
 .login-legal {
     margin-top: 1.5rem;
     text-align: center;
     font-size: 0.88rem;
     color: var(--muted, #6b746f);
 }
+.login-legal-company {
+    margin: 0 0 10px;
+    font-size: 0.78rem;
+    line-height: 1.4;
+}
 .login-legal a {
     color: inherit;
     text-decoration: underline;
     text-underline-offset: 2px;
 }
+.kiosk-legal-foot {
+    position: fixed;
+    left: 12px;
+    bottom: 12px;
+    z-index: 20;
+    font-size: 0.75rem;
+    opacity: 0.7;
+}
+.kiosk-legal-foot a { color: inherit; }
 
 /* Pagine legal/ (bozze pubbliche) */
 .legal-page {

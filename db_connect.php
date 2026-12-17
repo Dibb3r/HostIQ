@@ -34,6 +34,7 @@ require_once __DIR__ . '/includes/mailer.php';
 require_once __DIR__ . '/includes/mail_brand.php';
 require_once __DIR__ . '/includes/visits.php';
 require_once __DIR__ . '/includes/privacy.php';
+require_once __DIR__ . '/includes/legal_accept.php';
 require_once __DIR__ . '/includes/rfid_badges.php';
 require_once __DIR__ . '/includes/presenze.php';
 require_once __DIR__ . '/includes/emergency.php';
@@ -107,6 +108,10 @@ $public = in_array($script, ['login.php', 'qr.php', 'pass.php', 'badge.php', 'me
     || $dir === 'api'
     || $dir === 'legal';
 
+if (PHP_SAPI !== 'cli' && $public && function_exists('prascoPublicRateLimitOrExit')) {
+    prascoPublicRateLimitOrExit($script, $dir);
+}
+
 if (PHP_SAPI !== 'cli' && isset($pdo) && $pdo instanceof PDO && function_exists('hqEnsurePasswordPolicySchema')) {
     try {
         hqEnsurePasswordPolicySchema($pdo);
@@ -143,6 +148,16 @@ if (
         && !in_array($script, ['profile.php', 'logout.php'], true)
     ) {
         header('Location: ' . accPasswordChangeRequiredUrl());
+        exit;
+    }
+    if (
+        function_exists('hqLegalAcceptShouldForce')
+        && hqLegalAcceptShouldForce($pdo)
+        && !(function_exists('hqIsImpersonating') && hqIsImpersonating())
+        && !in_array($script, ['profile.php', 'logout.php'], true)
+        && $dir !== 'legal'
+    ) {
+        header('Location: ' . accAppUrl('legal/accept.php'));
         exit;
     }
 }

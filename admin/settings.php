@@ -236,8 +236,8 @@ accLayoutStart('Identità aziendale', 'admin/settings.php');
     <label>Nome<?php echo hqFieldHelp('Nome e cognome dell’operatore reception.'); ?> <input name="full_name" required maxlength="160"></label>
     <label>Utente<?php echo hqFieldHelp('Username di accesso (univoco).'); ?> <input name="username" required maxlength="80"></label>
     <label>Email<?php echo hqFieldHelp('Se valorizzata, può ricevere le credenziali di primo accesso.'); ?> <input name="email" type="email" maxlength="190" placeholder="Opzionale — per invio credenziali"></label>
-    <label>Password (opzionale)<?php echo hqFieldHelp('Se vuota viene generata Pwd.{utente}1!. Al primo accesso dovrà cambiarla.'); ?>
-        <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Vuoto = Pwd.{utente}1!">
+    <label>Password (opzionale)<?php echo hqFieldHelp('Se vuota viene generata una password temporanea casuale. Al primo accesso dovrà cambiarla.'); ?>
+        <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Vuoto = password casuale">
     </label>
     <button class="btn" type="submit">Crea utente</button>
 </form>

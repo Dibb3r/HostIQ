@@ -80,7 +80,6 @@ $categoryLabel = function_exists('accCategoryLabel')
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Badge <?php echo e($titleName); ?></title>
-    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;700&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?php echo e(accAppUrl('css/app.css')); ?>">
 </head>
 <body>

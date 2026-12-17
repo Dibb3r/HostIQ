@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_connect.php';
 
+if (!accIsAdmin() && !accCan('emergency')) {
+    http_response_code(403);
+    exit('Permesso negato.');
+}
+
 $branchId = accWorkingBranchId(isset($_GET['branch']) ? (int) $_GET['branch'] : null);
 if ($branchId <= 0) {
     http_response_code(400);

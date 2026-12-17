@@ -27,11 +27,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 accFlash('Media caricato.');
             } elseif ($action === 'youtube') {
+                $ownOk = !empty($_POST['youtube_own_content']);
+                if (!$ownOk) {
+                    throw new InvalidArgumentException(
+                        'Per aggiungere YouTube conferma che il video è pubblicato esclusivamente dal canale della tua azienda.'
+                    );
+                }
                 $result = accKioskMediaAddYoutube($pdo, (string) ($_POST['youtube_url'] ?? ''));
                 if (empty($result['ok'])) {
                     throw new InvalidArgumentException((string) ($result['error'] ?? 'Link non aggiunto.'));
                 }
-                accFlash('Video YouTube aggiunto.');
+                accAudit($pdo, 'kiosk.youtube_add', 'kiosk_media', (int) ($result['id'] ?? 0), [
+                    'own_content_ack' => 1,
+                ]);
+                accFlash('Video YouTube aggiunto (confermato contenuto aziendale).');
             } elseif ($action === 'off') {
                 accKioskMediaSetActive($pdo, $id, false);
                 accFlash('Media disattivato.');
@@ -177,10 +186,14 @@ $videoMaxMb = min(250, $phpUploadMb > 0 ? $phpUploadMb : 250);
             <form class="stack" method="post" style="margin-top:18px;border-top:1px solid var(--line);padding-top:18px">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="youtube">
-                <label>Oppure aggiungi un link YouTube<?php echo hqFieldHelp('URL YouTube riprodotto in autoplay muto sul totem (serve internet).'); ?>
+                <label>Oppure aggiungi un link YouTube<?php echo hqFieldHelp('URL YouTube riprodotto in autoplay muto sul totem (serve internet). Solo video del canale aziendale.'); ?>
                     <input name="youtube_url" type="text" required inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=… oppure https://youtu.be/…">
                 </label>
-                <p class="hint">Parte in autoplay muto. Se anche un video file è <strong>Attivo</strong>, a fine clip passa all’altro e così via. Serve internet sul tablet.</p>
+                <label class="choice">
+                    <input type="checkbox" name="youtube_own_content" value="1" required>
+                    <span>Dichiaro che il video è pubblicato <strong>solo ed esclusivamente</strong> dal canale della mia azienda (nessun contenuto di terzi).</span>
+                </label>
+                <p class="hint">Parte in autoplay muto. Serve internet sul tablet. YouTube implica contatto con servizi Google: preferisci file locali quando possibile. Vedi <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>" target="_blank" rel="noopener">informativa privacy</a>.</p>
                 <div class="btn-row">
                     <button class="btn btn-primary" type="submit">Aggiungi YouTube</button>
                     <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>

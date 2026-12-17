@@ -338,7 +338,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                         <div class="btn-row" style="flex-wrap:wrap;gap:6px;justify-content:flex-end">
                             <button type="button" class="btn" data-hq-edit="<?php echo e((string) $uid); ?>">Modifica</button>
                             <?php if ($uid !== (int) (accUser()['id'] ?? 0)): ?>
-                                <form method="post" style="display:inline;margin:0" onsubmit="return confirm('Reinviare le credenziali? Verrà impostata la password temporanea Pwd.<?php echo e((string) $u['username']); ?>1!, obbligato il cambio al login e inviata l’email (se presente).');">
+                                <form method="post" style="display:inline;margin:0" onsubmit="return confirm('Reinviare le credenziali? Verrà generata una nuova password temporanea casuale, obbligato il cambio al login e inviata l’email (se presente).');">
                                     <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                     <input type="hidden" name="action" value="user_reset_initial">
                                     <input type="hidden" name="user_id" value="<?php echo e((string) $uid); ?>">
@@ -415,8 +415,8 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
             <label>Nome<?php echo hqFieldHelp('Nome e cognome del nuovo utente.'); ?> <input name="full_name" required maxlength="160"></label>
             <label>Utente<?php echo hqFieldHelp('Username di login (univoco nel sistema).'); ?> <input name="username" required maxlength="80" autocomplete="off"></label>
             <label>Email<?php echo hqFieldHelp('Se valorizzata, riceve la mail con le credenziali di primo accesso.'); ?> <input name="email" type="email" maxlength="190"></label>
-            <label>Password (opzionale)<?php echo hqFieldHelp('Vuoto = genera Pwd.{utente}1!. Al primo accesso dovrà cambiarla.'); ?>
-                <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Vuoto = Pwd.{utente}1!">
+            <label>Password (opzionale)<?php echo hqFieldHelp('Vuoto = genera una password temporanea casuale. Al primo accesso dovrà cambiarla.'); ?>
+                <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Vuoto = password casuale">
             </label>
             <label>Ruolo<?php echo hqFieldHelp('Receptionist = desk; Amministratore azienda = piena gestione del tenant.'); ?>
                 <select name="role">
@@ -425,7 +425,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                 </select>
             </label>
         </div>
-        <p class="hint">Se lasci la password vuota viene generata <code>Pwd.{utente}1!</code>. In ogni caso al primo accesso l’utente dovrà cambiarla; con email valorizzata parte anche la mail con le credenziali.</p>
+        <p class="hint">Se lasci la password vuota viene generata una password temporanea casuale (mostrata una sola volta o inviata via email). Al primo accesso l’utente dovrà cambiarla.</p>
         <fieldset class="hq-priv">
             <legend>Privilegi</legend>
             <?php foreach ($privDefs as $key => $label): ?>

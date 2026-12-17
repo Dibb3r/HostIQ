@@ -1,6 +1,7 @@
-# Font self-hosted per kiosk/admin
+# Font self-hosted per kiosk/admin (Source Sans 3 OFL)
 <IfModule mod_authz_core.c>
   Require all granted
 </IfModule>
 AddType font/otf .otf
+AddType font/woff2 .woff2
 Header set Access-Control-Allow-Origin "*"

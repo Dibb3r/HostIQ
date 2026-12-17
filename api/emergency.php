@@ -42,13 +42,13 @@ if ($branchId <= 0) {
     $branchId = (int) ($in['branch'] ?? 0);
 }
 
-// Device Edge: branch e muster forzati dal record (non dal client).
+// Device Edge / totem: branch forzato dal record (mai dal client → evita IDOR cross-sede).
 $musterOverride = '';
 if ($deviceOk && $edgeDevice) {
     $branchId = (int) ($edgeDevice['branch_id'] ?? 0);
     $musterOverride = trim((string) ($edgeDevice['muster_point'] ?? ''));
     hqEdgeDeviceTouch($pdo, (int) ($edgeDevice['id'] ?? 0));
-} elseif ($branchId <= 0 && $gate) {
+} elseif ($gate && !$user) {
     $branchId = (int) ($gate['sd_branch_id'] ?? 0);
 } elseif ($branchId <= 0 && $user) {
     $branchId = accWorkingBranchId(null);

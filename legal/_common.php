@@ -37,11 +37,11 @@ function legalPlaceholders(): array
         'address' => 'Via Umberto Calosso, 18 – 00155 Roma (RM)',
         'legal_rep' => 'Giuseppe Di Berardino — Amministratore Unico',
         'phone' => '+39 345 2320563',
-        'privacy_email' => 'giuseppe.db@core-one.eu',
+        'privacy_email' => 'privacy@core-one.eu',
         'pec_email' => 'coreone@legalmail.it',
         'rea' => 'RM - 1784845',
         'share_capital' => '€ 10.000,00 i.v.',
-        'dpo_contact' => '[DPO formale — DA COMPILARE SE NOMINATO; referente attuale: Giuseppe Di Berardino]',
+        'dpo_contact' => 'DPO non nominato. Contatto privacy Core-One: privacy@core-one.eu. Il referente privacy del Cliente (titolare) è indicato nelle impostazioni del tenant.',
         'hosting_provider' => 'Hetzner',
         'hosting_region' => 'Germania (UE)',
         'governing_law' => 'Italia',
@@ -210,6 +210,7 @@ function legalPageStart(string $title, string $active): void
     $p = legalProviderParty();
     $nav = [
         'index.php' => 'Documenti legali',
+        'privacy.php' => 'Informativa privacy',
         'termini.php' => 'Termini di servizio',
         'dpa.php' => 'DPA (GDPR art. 28)',
         'dpa-canale.php' => 'DPA canale (partner)',
@@ -298,7 +299,7 @@ function legalPageEnd(): void
             <?php endif; ?>
             <p class="muted">
                 Bozza canale: vendita diretta = Core-One; vendita indiretta = partner + Core-One sub-processor.
-                Validare con un avvocato. Nessun timestamp di accettazione su <code>companies</code>.
+                Validare con un avvocato. L’accettazione Termini/DPA da parte del Responsabile azienda è registrata sul tenant quando prevista.
             </p>
         </footer>
     </article>

@@ -553,12 +553,12 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                     <label>Badge<?php echo hqFieldHelp('Quantità badge da confermare nel preventivo.'); ?>
                         <input name="badges_qty" type="number" min="0" value="<?php echo (int) $req['badges_qty']; ?>">
                     </label>
-                    <label>Prezzo antenna (EUR)<?php echo hqFieldHelp('Kit antenna outdoor IP65 (reader+PoE+staffa), es. 549,00.'); ?>
+                    <label>Prezzo antenna (EUR, IVA esclusa)<?php echo hqFieldHelp('Kit antenna outdoor IP65 (reader+PoE+staffa), es. 549,00 IVA esclusa.'); ?>
                         <input name="antenna_unit_eur" inputmode="decimal"
                                value="<?php echo e(hqBillingEurInputValue((int) $req['antenna_unit_cents'])); ?>"
                                placeholder="549,00">
                     </label>
-                    <label>Prezzo badge (EUR)<?php echo hqFieldHelp('Badge UHF programmato, es. 1,20.'); ?>
+                    <label>Prezzo badge (EUR, IVA esclusa)<?php echo hqFieldHelp('Badge UHF programmato, es. 1,20 IVA esclusa.'); ?>
                         <input name="badge_unit_eur" inputmode="decimal"
                                value="<?php echo e(hqBillingEurInputValue((int) $req['badge_unit_cents'])); ?>"
                                placeholder="1,20">
@@ -688,6 +688,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                     <span>Utenti/mese <strong id="sum-users">0,00 EUR</strong></span>
                     <span class="is-total">Totale <strong id="sum-total">0,00 EUR</strong></span>
                 </div>
+                <p class="hint">Importi <strong>IVA esclusa</strong> (listino B2B).</p>
                 <p class="hint hq-billing-summary" id="billing-summary"></p>
                 <div class="btn-row">
                     <button class="btn btn-primary" type="submit">

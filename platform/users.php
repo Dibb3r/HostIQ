@@ -309,7 +309,7 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                                     <div class="btn-row" style="flex-wrap:wrap;gap:6px;justify-content:flex-end">
                                         <a class="btn" href="<?php echo e(accAppUrl('platform/users.php?edit=' . (int) $u['id'] . ($filterQs !== '' ? '&' . $filterQs : ''))); ?>">Modifica</a>
                                         <?php if ((int) $u['id'] !== (int) (accUser()['id'] ?? 0)): ?>
-                                            <form method="post" action="<?php echo e(accAppUrl($listBase)); ?>" style="display:inline;margin:0" onsubmit="return confirm('Reinviare le credenziali? Password temporanea Pwd.<?php echo e((string) $u['username']); ?>1!, cambio obbligatorio al login e email (se presente).');">
+                                            <form method="post" action="<?php echo e(accAppUrl($listBase)); ?>" style="display:inline;margin:0" onsubmit="return confirm('Reinviare le credenziali? Verrà generata una nuova password temporanea casuale, cambio obbligatorio al login e email (se presente).');">
                                                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                                 <input type="hidden" name="action" value="save">
                                                 <input type="hidden" name="id" value="<?php echo (int) $u['id']; ?>">
@@ -358,13 +358,13 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                     <label>Nome<?php echo hqFieldHelp('Nome e cognome dell’utente.'); ?> <input name="full_name" required value="<?php echo e((string) ($edit['full_name'] ?? '')); ?>"></label>
                     <label>Utente<?php echo hqFieldHelp('Username di login (univoco).'); ?> <input name="username" required value="<?php echo e((string) ($edit['username'] ?? '')); ?>" autocomplete="off"></label>
                     <label>Email<?php echo hqFieldHelp('Email per notifiche e invio credenziali.'); ?> <input name="email" type="email" value="<?php echo e((string) ($edit['email'] ?? '')); ?>"></label>
-                    <label>Password <?php echo $edit ? '(opzionale)' : '(opzionale)'; ?><?php echo hqFieldHelp('In creazione, vuoto = Pwd.{utente}1!. In modifica, vuoto = lascia invariata.'); ?>
-                        <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="<?php echo $edit ? 'Lascia vuoto' : 'Vuoto = Pwd.{utente}1!'; ?>">
+                    <label>Password <?php echo $edit ? '(opzionale)' : '(opzionale)'; ?><?php echo hqFieldHelp('In creazione, vuoto = password temporanea casuale. In modifica, vuoto = lascia invariata.'); ?>
+                        <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="<?php echo $edit ? 'Lascia vuoto' : 'Vuoto = password casuale'; ?>">
                     </label>
                     <?php if ($edit && (int) ($edit['id'] ?? 0) !== (int) (accUser()['id'] ?? 0)): ?>
                         <label class="choice">
                             <input type="checkbox" name="reset_initial_access" value="1">
-                            <span>Reinvia credenziali (Pwd.{utente}1! + cambio obbligatorio + email)<?php echo hqFieldHelp('Reimposta la password iniziale, obbliga il cambio al login e invia la mail se c’è email.'); ?></span>
+                            <span>Reinvia credenziali (password casuale + cambio obbligatorio + email)<?php echo hqFieldHelp('Genera una nuova password temporanea, obbliga il cambio al login e invia la mail se c’è email.'); ?></span>
                         </label>
                     <?php endif; ?>
                     <?php

@@ -181,16 +181,16 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
 
             <div class="hq-quote-summary" aria-live="polite">
                 <div>
-                    <span>Stima hardware (one-shot)</span>
+                    <span>Stima hardware (one-shot, IVA esclusa)</span>
                     <strong id="hq-quote-oneshot">0,00 EUR</strong>
                 </div>
                 <div>
-                    <span>Canone mensile in più</span>
+                    <span>Canone mensile in più (IVA esclusa)</span>
                     <strong id="hq-quote-monthly">0,00 EUR / mese</strong>
                 </div>
             </div>
             <p class="hint">
-                I prezzi sono indicativi di listino. Lo stock si aggiorna solo a pagamento registrato dal fornitore (Segna pagato), non con un’accettazione in-app.
+                Prezzi di listino <strong>IVA esclusa</strong> (B2B). Lo stock si aggiorna solo a pagamento registrato dal fornitore (Segna pagato), non con un’accettazione in-app.
                 Gli utenti aggiuntivi non hanno costo one-shot: aumentano il canone mensile.
             </p>
 

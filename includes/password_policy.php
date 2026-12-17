@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 /**
  * Policy password stile PrascoSD:
- * - iniziale automatica Pwd.{username}1!
+ * - iniziale automatica casuale (accGenerateTemporaryPassword) + must_change=1
  * - must_change_password=1 al primo accesso / reset
  * - redirect forzato a profile.php fino al cambio
  * - email credenziali se c’è indirizzo
@@ -41,14 +41,39 @@ function hqEnsurePasswordPolicySchema(PDO $pdo): void
     }
 }
 
-/** Password iniziale per account locali: Pwd.{username}1! */
+/**
+ * Password temporanea crittograficamente casuale (non derivata dallo username).
+ * Usata a creazione utente / reset; must_change_password resta obbligatorio.
+ */
+function accGenerateTemporaryPassword(int $length = 14): string
+{
+    $length = max(12, min(64, $length));
+    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+    $max = strlen($alphabet) - 1;
+    $out = '';
+    for ($i = 0; $i < $length; $i++) {
+        $out .= $alphabet[random_int(0, $max)];
+    }
+    // Garantisce almeno un carattere speciale richiesto dalle policy comuni.
+    return $out . '!';
+}
+
+/**
+ * @deprecated Preferire accGenerateTemporaryPassword(). Mantenuta per compatibilità chiamate.
+ */
 function accInitialPasswordForUsername(string $username): string
 {
     $username = trim($username);
     if ($username === '') {
         throw new InvalidArgumentException('Username obbligatorio per la password iniziale.');
     }
-    return 'Pwd.' . $username . '1!';
+    return accGenerateTemporaryPassword();
+}
+
+/** Pattern legacy prevedibile (bloccato in cambio password). */
+function accLegacyPredictablePassword(string $username): string
+{
+    return 'Pwd.' . trim($username) . '1!';
 }
 
 function accMustForcePasswordChange(?array $user): bool
@@ -79,13 +104,17 @@ function accCredentialsForNewLocalUser(string $username, string $passwordInput =
 }
 
 /**
- * Credenziali per ripristino accesso iniziale (sempre Pwd.{username}1!).
+ * Credenziali per ripristino: nuova password temporanea casuale + must_change.
  *
  * @return array{password:string,hash:string,must_change:int}
  */
 function accCredentialsForInitialReset(string $username): array
 {
-    $plain = accInitialPasswordForUsername($username);
+    $username = trim($username);
+    if ($username === '') {
+        throw new InvalidArgumentException('Username obbligatorio per il ripristino.');
+    }
+    $plain = accGenerateTemporaryPassword();
     return [
         'password' => $plain,
         'hash' => password_hash($plain, PASSWORD_DEFAULT),
@@ -96,7 +125,8 @@ function accCredentialsForInitialReset(string $username): array
 function accPasswordIsInitialForbidden(string $username, string $newPassword): bool
 {
     try {
-        return hash_equals(accInitialPasswordForUsername($username), $newPassword);
+        // Blocca il vecchio schema prevedibile Pwd.{username}1! (account legacy).
+        return hash_equals(accLegacyPredictablePassword($username), $newPassword);
     } catch (Throwable $e) {
         return false;
     }

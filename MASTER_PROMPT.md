@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 16/12/2026 — Edge token per-sede + stats hub in prod
+> **Ultimo aggiornamento:** 17/12/2026 — Compliance legale Fase 2 (privacy, ToS accept, rate limit, font OFL)
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio e cantiere**  
 **Licenziante:** Core-One  
@@ -226,7 +226,8 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 **v0.6.6** — Login sempre HostIQ; onboarding auto-sblocco se sede+ingresso+identità ok; flash billing senza SMTP grezzo; payments ENUM `canceled`; manuali (no Accetta in-app; badge stock vs assegnati); tool E2E locale.  
 **v0.6.7** — Dashboard hub Platform + Partner (KPI, andamenti Chart.js, problematiche, margini, preventivi aperti); `includes/stats.php`.  
 **v0.6.8** — Listino ufficiale: Start/Base/Plus/Scale; antenna outdoor IP65 kit €549; badge €1,20; €/ut. aggressivo; architettura antenna→HTTPS cloud (no VPN default).  
-**v0.6.9** — Antenne Edge: token per-device/sede (`edge_devices`, `api/emergency.php`); agent `edge/`; stats hub Platform/Partner in prod.
+**v0.6.9** — Antenne Edge: token per-device/sede (`edge_devices`, `api/emergency.php`); agent `edge/`; stats hub Platform/Partner in prod.  
+**v0.6.10** — Compliance IT/UE: informativa privacy, accettazione ToS/DPA tenant, rate limit pubblici, IDOR emergency branch, password temp casuali, font OFL self-host, DSAR export admin, IVA esclusa in UI.
 
 ### Completato
 
@@ -335,7 +336,8 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | HQ-Onboarding | Wizard | fatto |
 | HQ-Onprem | Docs compose | fatto |
 | HQ-Report-Audit | CSV/audit | fatto |
-| HQ-Legale | ToS/DPA | bozze; review avvocato aperta |
+| **Termini legali App** | Privacy art.13, ToS/DPA accept, footer, DSAR admin, a11y/font | **in corso** (bozze; review avvocato aperta) |
+| HQ-Legale | ToS/DPA | assorbito in Termini legali App |
 | HQ-Partner | Vendite indirette (base) | **revisione 16/12** |
 | **HQ-Security** | Hardening + pentest | **prossimo** |
 
@@ -396,6 +398,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 17/12/2026 | Compliance Fase 2: privacy@, privacy.php, accept ToS/DPA, rate limit api/kiosk, emergency branch bind, password random, Source Sans 3, DSAR JSON admin, YouTube own-content check, IVA esclusa |
 | 16/12/2026 | Docs HARDWARE_RFID.md (link acquisto antenne/badge + testo offerta) |
 | 16/12/2026 | v0.6.9 Edge token per-sede + agent; stats hub Platform/Partner in prod |
 | 16/12/2026 | Listino v0.6.8: Start/Base/Plus/Scale (ant. €549, badge €1,20, SaaS 0,29–0,49); upsert catalogo; deploy prod |

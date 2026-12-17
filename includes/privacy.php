@@ -234,6 +234,76 @@ function accPurgeExpiredVisits(PDO $pdo, ?int $days = null, ?string $mode = null
     ];
 }
 
+/**
+ * Pacchetto export DSAR (art. 15/20) per un’anagrafica — solo uso admin/controller.
+ *
+ * @return array{ok:bool,error?:string,payload?:array<string,mixed>}
+ */
+function accExportPersonData(PDO $pdo, int $personId, int $companyId = 0): array
+{
+    if ($personId <= 0) {
+        return ['ok' => false, 'error' => 'Persona non valida.'];
+    }
+    $st = $pdo->prepare('SELECT * FROM people WHERE id = ? LIMIT 1');
+    $st->execute([$personId]);
+    $person = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$person) {
+        return ['ok' => false, 'error' => 'Anagrafica non trovata.'];
+    }
+    if ($companyId > 0 && (int) ($person['company_id'] ?? 0) !== $companyId) {
+        return ['ok' => false, 'error' => 'Anagrafica non appartenente a questa azienda.'];
+    }
+
+    $vis = $pdo->prepare(
+        'SELECT id, status, visitor_name, visitor_email, visitor_phone, company, host_name, host_email, host_phone,
+                place_label, area, category, checked_in_at, checked_out_at, expected_until, created_at,
+                privacy_ack_at, privacy_ack_by, anonymized_at, invite_code
+         FROM visits WHERE person_id = ? ORDER BY id DESC LIMIT 500'
+    );
+    $vis->execute([$personId]);
+    $visits = $vis->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+    $acks = [];
+    if ($visits) {
+        $ids = array_map(static fn ($v) => (int) ($v['id'] ?? 0), $visits);
+        $ids = array_values(array_filter($ids));
+        if ($ids) {
+            $in = implode(',', array_fill(0, count($ids), '?'));
+            $ackSt = $pdo->prepare(
+                "SELECT visit_id, ack_name, source, gate_id, acknowledged_at FROM privacy_acks WHERE visit_id IN ($in)"
+            );
+            $ackSt->execute($ids);
+            $acks = $ackSt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        }
+    }
+
+    $badges = [];
+    try {
+        $bSt = $pdo->prepare(
+            'SELECT id, badge_number, rfid_code, category, status, created_at FROM rfid_badges WHERE person_id = ? LIMIT 50'
+        );
+        $bSt->execute([$personId]);
+        $badges = $bSt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    } catch (Throwable $e) {
+        $badges = [];
+    }
+
+    $safePerson = $person;
+    unset($safePerson['password'], $safePerson['password_hash']);
+
+    return [
+        'ok' => true,
+        'payload' => [
+            'exported_at' => function_exists('accNow') ? accNow() : date('c'),
+            'export_version' => '1',
+            'person' => $safePerson,
+            'visits' => $visits,
+            'privacy_acks' => $acks,
+            'rfid_badges' => $badges,
+        ],
+    ];
+}
+
 /** Render checkbox + notice for kiosk/reception forms. */
 function accRenderPrivacyAck(PDO $pdo, bool $checked = false): void
 {
@@ -255,6 +325,9 @@ function accRenderPrivacyAck(PDO $pdo, bool $checked = false): void
                 · Infrastruttura: <strong>Core-One</strong> (sub-responsabile)
             </p>
         <?php endif; ?>
+        <p class="hint">
+            <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>" target="_blank" rel="noopener">Informativa privacy completa (bozza)</a>
+        </p>
         <label class="choice">
             <input type="checkbox" name="privacy_ack" value="1" required <?php echo $checked ? 'checked' : ''; ?>>
             <span><strong>Ho letto e compreso l'informativa</strong><small>Obbligatorio per completare il check-in</small></span>

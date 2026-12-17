@@ -70,6 +70,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (function_exists('accIsPartner') && accIsPartner($_SESSION['acc_user'])) {
                 accRedirect('partner/index.php');
             }
+            if (function_exists('hqLegalAcceptShouldForce') && hqLegalAcceptShouldForce($pdo)) {
+                accRedirect('legal/accept.php');
+            }
             if (function_exists('hqOnboardingShouldForce') && hqOnboardingShouldForce($pdo)) {
                 accRedirect('admin/onboarding.php');
             }
@@ -125,6 +128,25 @@ $productLogoUrl = $productLogo !== '' ? accAppUrl('img/hostiq-logo.png') : '';
         <button class="btn btn-primary" type="submit">Entra</button>
     </form>
     <footer class="login-legal" role="contentinfo">
+        <?php
+        if (!function_exists('legalPlaceholders')) {
+            $legalCommon = __DIR__ . '/legal/_common.php';
+            if (is_file($legalCommon)) {
+                require_once $legalCommon;
+            }
+        }
+        $legalCore = function_exists('legalPlaceholders') ? legalPlaceholders() : null;
+        ?>
+        <?php if ($legalCore): ?>
+            <p class="login-legal-company">
+                <?php echo e((string) $legalCore['legal_name']); ?>
+                — P.IVA <?php echo e((string) $legalCore['vat']); ?>
+                — <?php echo e((string) $legalCore['address']); ?>
+                — PEC <?php echo e((string) $legalCore['pec_email']); ?>
+            </p>
+        <?php endif; ?>
+        <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>">Informativa privacy (bozza)</a>
+        <span aria-hidden="true">·</span>
         <a href="<?php echo e(accAppUrl('legal/termini.php')); ?>">Termini di servizio (bozza)</a>
         <span aria-hidden="true">·</span>
         <a href="<?php echo e(accAppUrl('legal/dpa.php')); ?>">DPA GDPR (bozza)</a>

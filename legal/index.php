@@ -25,6 +25,10 @@ legalPageStart('Documenti legali (bozza)', 'index.php');
 
 <ul class="legal-index-list">
     <li>
+        <a href="<?php echo e(accAppUrl('legal/privacy.php' . $qs)); ?>"><strong>Informativa privacy</strong></a>
+        <span>Informativa art. 13 GDPR (ruoli Titolare/Responsabile, finalità, cookie tecnici, diritti).</span>
+    </li>
+    <li>
         <a href="<?php echo e(accAppUrl('legal/termini.php' . $qs)); ?>"><strong>Termini di servizio SaaS</strong></a>
         <span>Condizioni di utilizzo del servizio cloud HostIQ (bozza modello).</span>
     </li>

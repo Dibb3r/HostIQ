@@ -285,8 +285,36 @@ function accLayoutEnd(): void
     ?>
             </div>
             <footer class="app-footer" role="contentinfo">
+                <?php
+                if (!function_exists('legalPlaceholders')) {
+                    $legalCommon = dirname(__DIR__) . '/legal/_common.php';
+                    if (is_file($legalCommon)) {
+                        require_once $legalCommon;
+                    }
+                }
+                $legalCore = function_exists('legalPlaceholders') ? legalPlaceholders() : [
+                    'legal_name' => 'Core-One Srl',
+                    'vat' => '18443011004',
+                    'address' => 'Via Umberto Calosso, 18 – 00155 Roma (RM)',
+                    'pec_email' => 'coreone@legalmail.it',
+                    'rea' => 'RM - 1784845',
+                    'share_capital' => '€ 10.000,00 i.v.',
+                    'privacy_email' => 'privacy@core-one.eu',
+                ];
+                ?>
+                <p class="app-footer-company">
+                    <?php echo e((string) $legalCore['legal_name']); ?>
+                    — <?php echo e((string) $legalCore['address']); ?>
+                    — P.IVA/C.F. <?php echo e((string) $legalCore['vat']); ?>
+                    — REA <?php echo e((string) $legalCore['rea']); ?>
+                    — Cap. soc. <?php echo e((string) $legalCore['share_capital']); ?>
+                    — PEC <?php echo e((string) $legalCore['pec_email']); ?>
+                    — <a href="mailto:<?php echo e((string) $legalCore['privacy_email']); ?>"><?php echo e((string) $legalCore['privacy_email']); ?></a>
+                </p>
                 <nav aria-label="Documenti legali">
                     <a href="<?php echo e(accAppUrl('legal/index.php')); ?>">Legale (bozza)</a>
+                    <span aria-hidden="true">·</span>
+                    <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>">Privacy</a>
                     <span aria-hidden="true">·</span>
                     <a href="<?php echo e(accAppUrl('legal/termini.php')); ?>">Termini SaaS</a>
                     <span aria-hidden="true">·</span>
@@ -344,8 +372,8 @@ function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = f
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="<?php echo e($company); ?>">
     <title><?php echo e($title); ?></title>
-    <link rel="preload" href="<?php echo e(accAppUrl('fonts/MyriadPro-Regular.otf')); ?>" as="font" type="font/otf" crossorigin>
-    <link rel="preload" href="<?php echo e(accAppUrl('fonts/MyriadPro-Bold.otf')); ?>" as="font" type="font/otf" crossorigin>
+    <link rel="preload" href="<?php echo e(accAppUrl('fonts/SourceSans3-Regular.woff2')); ?>" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="<?php echo e(accAppUrl('fonts/SourceSans3-Bold.woff2')); ?>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<?php echo e(accAppUrl('css/app.css')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/css/app.css')); ?>">
     <?php echo accBrandThemeStyleHtml($pdo); ?>
     <?php echo accFaviconLinksHtml(); ?>
@@ -409,6 +437,9 @@ function accKioskEnd(array $gate, bool $showEmergency = true): void
     ]);
     ?>
 </main>
+<p class="kiosk-legal-foot">
+    <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>" target="_blank" rel="noopener">Informativa privacy</a>
+</p>
 <?php if ($showEmergency): ?>
 <button type="button" class="emergency-fab" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/emergenza.php?g=' . urlencode((string) $gate['token']))); ?>" aria-label="<?php echo e((string) $siteLex['emergency_aria']); ?>" title="Emergenza">
     <?php echo accIcon('alert'); ?>

@@ -485,7 +485,7 @@ accLayoutStart('Console partner', 'partner/index.php');
     </div>
 </section>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="<?php echo e(accAppUrl('js/vendor/chart.umd.min.js')); ?>"></script>
 <script src="<?php echo e(accAppUrl('js/hq-charts.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/hq-charts.js')); ?>"></script>
 <script>
 (function () {

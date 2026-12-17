@@ -103,3 +103,43 @@ function prascoRateLimit(string $key, int $max, int $windowSec): bool
     @file_put_contents($file, json_encode($hits), LOCK_EX);
     return true;
 }
+
+/**
+ * Rate limit superfici pubbliche (kiosk, api, badge/pass/muster).
+ * Bucket per IP + area; limiti più stretti sulle API.
+ */
+function prascoPublicRateLimitOrExit(string $script, string $dir): void
+{
+    if (PHP_SAPI === 'cli') {
+        return;
+    }
+    $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    $area = 'public';
+    $max = 180;
+    $window = 60;
+    if ($dir === 'api') {
+        $area = 'api';
+        $max = 90;
+    } elseif ($dir === 'kiosk') {
+        $area = 'kiosk';
+        $max = 120;
+    } elseif (in_array($script, ['badge.php', 'pass.php', 'muster.php', 'qr.php', 'referents.php', 'shift.php', 't.php'], true)) {
+        $area = 'public-doc';
+        $max = 60;
+    } else {
+        return;
+    }
+    if (prascoRateLimit($area . ':' . $ip, $max, $window)) {
+        return;
+    }
+    http_response_code(429);
+    if ($dir === 'api' || str_ends_with($script, '.php') && str_contains((string) ($_SERVER['HTTP_ACCEPT'] ?? ''), 'application/json')) {
+        header('Content-Type: application/json; charset=UTF-8');
+        header('Retry-After: 60');
+        echo json_encode(['ok' => false, 'error' => 'Troppe richieste. Riprova tra poco.'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    header('Retry-After: 60');
+    header('Content-Type: text/plain; charset=UTF-8');
+    exit('Troppe richieste. Riprova tra poco.');
+}

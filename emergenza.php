@@ -18,7 +18,6 @@ $cssV = (string) (@filemtime(__DIR__ . '/css/app.css') ?: time());
     <meta name="robots" content="noindex, nofollow">
     <meta name="theme-color" content="#1c1917">
     <title>Emergenza — punto di raccolta</title>
-    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="<?php echo e(accAppUrl('css/app.css')); ?>?v=<?php echo e($cssV); ?>">
 </head>
 <body class="kiosk is-emergency em-app">
