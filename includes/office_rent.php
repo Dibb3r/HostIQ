@@ -107,6 +107,51 @@ function hqOrSpaces(PDO $pdo, int $partnerId, bool $activeOnly = true): array
     return $st->fetchAll() ?: [];
 }
 
+/**
+ * Spazi assegnati per company_id (solo attivi con assegnazione).
+ *
+ * @return array<int, list<array<string,mixed>>>
+ */
+function hqOrSpacesByCompany(PDO $pdo, int $partnerId): array
+{
+    $map = [];
+    foreach (hqOrSpaces($pdo, $partnerId, true) as $s) {
+        $cid = (int) ($s['assigned_company_id'] ?? 0);
+        if ($cid <= 0) {
+            continue;
+        }
+        if (!isset($map[$cid])) {
+            $map[$cid] = [];
+        }
+        $map[$cid][] = $s;
+    }
+    return $map;
+}
+
+/**
+ * KPI rapidi console landlord.
+ *
+ * @return array{tenants:int,spaces:int,assigned:int,free:int,gates:int}
+ */
+function hqOrLandlordStats(PDO $pdo, int $partnerId, int $tenantCount = 0): array
+{
+    $spaces = hqOrSpaces($pdo, $partnerId, true);
+    $assigned = 0;
+    foreach ($spaces as $s) {
+        if ((int) ($s['assigned_company_id'] ?? 0) > 0) {
+            $assigned++;
+        }
+    }
+    $n = count($spaces);
+    return [
+        'tenants' => $tenantCount,
+        'spaces' => $n,
+        'assigned' => $assigned,
+        'free' => max(0, $n - $assigned),
+        'gates' => count(hqOrBuildingGates($pdo, $partnerId)),
+    ];
+}
+
 function hqOrSpaceById(PDO $pdo, int $id, int $partnerId = 0): ?array
 {
     hqOfficeRentEnsureSchema($pdo);

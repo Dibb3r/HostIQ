@@ -28,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             }
             accEnterTenantConsole($cid);
             $name = (string) (hqCompanyById($pdo, $cid)['name'] ?? '');
-            accFlash('Ambiente cliente aperto: ' . $name . '.');
+            accFlash(($isOfficeRent ? 'Ambiente affittuario aperto: ' : 'Ambiente cliente aperto: ') . $name . '.');
             $next = trim((string) ($_POST['next'] ?? ''));
             $allowedNext = ['admin/console.php', 'admin/quotes.php', 'admin/onboarding.php', 'admin/settings.php'];
             if ($next !== '' && in_array($next, $allowedNext, true)) {
@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         if ($action === 'create_company' && accIsPartner()) {
             $name = trim((string) ($_POST['name'] ?? ''));
             if ($name === '') {
-                throw new InvalidArgumentException('Nome cliente obbligatorio.');
+                throw new InvalidArgumentException($isOfficeRent ? 'Nome affittuario obbligatorio.' : 'Nome cliente obbligatorio.');
             }
             $cid = hqSaveCompany($pdo, [
                 'name' => $name,
@@ -50,7 +50,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'billing_status' => 'trialing',
                 'deployment_mode' => 'cloud',
             ], null);
-            accFlash('Cliente creato. Completa identità e onboarding nell’ambiente.');
+            accFlash($isOfficeRent
+                ? 'Affittuario creato. Completa identità nell’ambiente, poi assegna gli spazi da Spazi e totem.'
+                : 'Cliente creato. Completa identità e onboarding nell’ambiente.');
             accEnterTenantConsole($cid);
             accRedirect('admin/onboarding.php');
         }
@@ -71,20 +73,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 $companies = hqPartnerCompanies($pdo, $partnerId);
 $plans = hqBillingPlans($pdo, true);
 $wantNew = isset($_GET['new']);
-$dash = hqStatsPartnerDashboard($pdo, $partnerId, $partner);
-$kpi = $dash['kpi'];
-$sec = $dash['secondary'];
-$charts = $dash['charts'];
-$problems = $dash['problems'];
-$payments = $dash['recent_payments'] ?: hqPartnerPayments($pdo, $partnerId, 50);
-$orders = $dash['recent_orders'] ?: hqPartnerOrders($pdo, $partnerId, 50);
+$orSpaces = $isOfficeRent ? hqOrSpaces($pdo, $partnerId, true) : [];
+$orByCompany = $isOfficeRent ? hqOrSpacesByCompany($pdo, $partnerId) : [];
+$orStats = $isOfficeRent ? hqOrLandlordStats($pdo, $partnerId, count($companies)) : null;
+$orFreeSpaces = [];
+if ($isOfficeRent) {
+    foreach ($orSpaces as $s) {
+        if ((int) ($s['assigned_company_id'] ?? 0) <= 0) {
+            $orFreeSpaces[] = $s;
+        }
+    }
+}
+$dash = $isOfficeRent ? null : hqStatsPartnerDashboard($pdo, $partnerId, $partner);
+$kpi = $dash['kpi'] ?? [];
+$sec = $dash['secondary'] ?? [];
+$charts = $dash['charts'] ?? ['billing' => [], 'revenue' => [], 'orders' => []];
+$problems = $dash['problems'] ?? ['at_risk' => [], 'open_quotes' => []];
+$payments = $isOfficeRent
+    ? hqPartnerPayments($pdo, $partnerId, 20)
+    : (($dash['recent_payments'] ?? null) ?: hqPartnerPayments($pdo, $partnerId, 50));
+$orders = $isOfficeRent
+    ? hqPartnerOrders($pdo, $partnerId, 20)
+    : (($dash['recent_orders'] ?? null) ?: hqPartnerOrders($pdo, $partnerId, 50));
 $formatEur = static function (int $cents): string {
     return number_format($cents / 100, 2, ',', '.') . ' €';
 };
 $eur = static fn (int $c): string => hqStatsFormatEur($c);
 
 require dirname(__DIR__) . '/includes/layout.php';
-accLayoutStart('Console partner', 'partner/index.php');
+accLayoutStart($isOfficeRent ? 'Affittuari' : 'Console partner', 'partner/index.php');
 ?>
 <section class="hq-hero">
     <div>
@@ -92,22 +109,158 @@ accLayoutStart('Console partner', 'partner/index.php');
         <h2 class="hq-title"><?php echo e((string) $partner['firm_name']); ?></h2>
         <p class="hq-lead">
             <?php if ($isOfficeRent): ?>
-                Affittuari del building, spazi e totem. Core-One fattura te; tu gestisci contratti e assegnazioni.
-                <a href="<?php echo e(accAppUrl('partner/spaces.php')); ?>">Apri spazi e totem</a>.
+                Qui gestisci le <strong>aziende affittuarie</strong>. Uffici e sale si creano e assegnano in
+                <a href="<?php echo e(accAppUrl('partner/spaces.php')); ?>">Spazi e totem</a>.
             <?php else: ?>
                 Dashboard canale: clienti, vendite, margini e preventivi in attesa.
                 Core-One fattura te; tu fatturi il cliente finale.
             <?php endif; ?>
         </p>
     </div>
+    <?php if ($isOfficeRent && $orStats): ?>
     <div class="hq-stat-grid">
-        <article class="hq-stat"><span>Clienti</span><strong><?php echo (int) $kpi['clients']; ?></strong></article>
-        <article class="hq-stat"><span>Codice</span><strong><?php echo e((string) $partner['referral_code']); ?></strong></article>
-        <article class="hq-stat"><span>Margine Core-One</span><strong><?php echo e(number_format((float) $kpi['commission_rate'], 1, ',', '.')); ?>%</strong></article>
-        <article class="hq-stat"><span>Tuo markup</span><strong><?php echo e(number_format((float) $kpi['markup_rate'], 1, ',', '.')); ?>%</strong></article>
+        <article class="hq-stat"><span>Affittuari</span><strong><?php echo (int) $orStats['tenants']; ?></strong></article>
+        <article class="hq-stat"><span>Spazi</span><strong><?php echo (int) $orStats['spaces']; ?></strong></article>
+        <article class="hq-stat"><span>Assegnati</span><strong><?php echo (int) $orStats['assigned']; ?></strong></article>
+        <article class="hq-stat"><span>Liberi</span><strong><?php echo (int) $orStats['free']; ?></strong></article>
     </div>
+    <?php else: ?>
+    <div class="hq-stat-grid">
+        <article class="hq-stat"><span>Clienti</span><strong><?php echo (int) ($kpi['clients'] ?? 0); ?></strong></article>
+        <article class="hq-stat"><span>Codice</span><strong><?php echo e((string) $partner['referral_code']); ?></strong></article>
+        <article class="hq-stat"><span>Margine Core-One</span><strong><?php echo e(number_format((float) ($kpi['commission_rate'] ?? 0), 1, ',', '.')); ?>%</strong></article>
+        <article class="hq-stat"><span>Tuo markup</span><strong><?php echo e(number_format((float) ($kpi['markup_rate'] ?? 0), 1, ',', '.')); ?>%</strong></article>
+    </div>
+    <?php endif; ?>
 </section>
 
+<?php if ($isOfficeRent): ?>
+<div class="hq-dash-grid">
+    <a class="hq-dash-card" href="#clienti">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Affittuari</span>
+                <div class="hq-dash-stat-value"><?php echo (int) $orStats['tenants']; ?></div>
+            </div>
+            <div class="hq-dash-icon is-green" aria-hidden="true">A</div>
+        </div>
+    </a>
+    <a class="hq-dash-card" href="<?php echo e(accAppUrl('partner/spaces.php')); ?>">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Spazi building</span>
+                <div class="hq-dash-stat-value"><?php echo (int) $orStats['spaces']; ?></div>
+            </div>
+            <div class="hq-dash-icon is-teal" aria-hidden="true">S</div>
+        </div>
+    </a>
+    <a class="hq-dash-card" href="<?php echo e(accAppUrl('partner/spaces.php')); ?>">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Spazi liberi</span>
+                <div class="hq-dash-stat-value <?php echo (int) $orStats['free'] > 0 ? 'is-warn' : 'is-ok'; ?>">
+                    <?php echo (int) $orStats['free']; ?>
+                </div>
+            </div>
+            <div class="hq-dash-icon is-amber" aria-hidden="true">○</div>
+        </div>
+    </a>
+    <a class="hq-dash-card" href="<?php echo e(accAppUrl('partner/spaces.php#totem')); ?>">
+        <div class="hq-dash-card-inner">
+            <div>
+                <span class="hq-dash-stat-label">Totem building</span>
+                <div class="hq-dash-stat-value"><?php echo (int) $orStats['gates']; ?></div>
+            </div>
+            <div class="hq-dash-icon is-sky" aria-hidden="true">▣</div>
+        </div>
+    </a>
+</div>
+
+<?php if ($orFreeSpaces): ?>
+<section class="hq-panel">
+    <header class="hq-panel-head hq-toolbar">
+        <div>
+            <h2>Spazi da assegnare</h2>
+            <p>Creati ma non ancora collegati a un affittuario.</p>
+        </div>
+        <a class="btn btn-primary" href="<?php echo e(accAppUrl('partner/spaces.php')); ?>">Assegna in Spazi</a>
+    </header>
+    <ul class="hq-muted" style="margin:0;padding-left:1.2rem">
+        <?php foreach ($orFreeSpaces as $fs): ?>
+            <li>
+                <strong><?php echo e((string) $fs['name']); ?></strong>
+                · <?php echo (($fs['space_kind'] ?? '') === 'meeting_room') ? 'Sala' : 'Ufficio'; ?>
+                <?php if (trim((string) ($fs['floor_label'] ?? '')) !== ''): ?>
+                    · <?php echo e((string) $fs['floor_label']); ?>
+                <?php endif; ?>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+</section>
+<?php endif; ?>
+
+<section class="hq-panel" id="clienti">
+    <header class="hq-panel-head hq-toolbar">
+        <div>
+            <h2>Affittuari</h2>
+            <p>Aziende del building. Dopo la creazione assegna uffici/sale da Spazi e totem.</p>
+        </div>
+        <div class="btn-row">
+            <a class="btn" href="<?php echo e(accAppUrl('partner/spaces.php')); ?>">Spazi e totem</a>
+            <a class="btn" href="<?php echo e(accAppUrl('legal/index.php')); ?>">Informative</a>
+            <a class="btn btn-primary" href="<?php echo e(accAppUrl('partner/index.php?new=1')); ?>">Nuovo affittuario</a>
+        </div>
+    </header>
+    <?php if (!$companies): ?>
+        <p class="note">Nessun affittuario. Crea la prima azienda, poi assegna gli spazi.</p>
+    <?php else: ?>
+        <div class="hq-table-wrap">
+            <table class="hq-table">
+                <thead><tr><th>Affittuario</th><th>Spazi assegnati</th><th>Stato</th><th>Billing</th><th></th></tr></thead>
+                <tbody>
+                <?php foreach ($companies as $c):
+                    $cid = (int) $c['id'];
+                    $assigned = $orByCompany[$cid] ?? [];
+                    ?>
+                    <tr>
+                        <td>
+                            <strong><?php echo e((string) $c['name']); ?></strong>
+                            <div class="hq-muted"><?php echo e((string) $c['slug']); ?></div>
+                        </td>
+                        <td>
+                            <?php if (!$assigned): ?>
+                                <span class="hq-muted">Nessuno — <a href="<?php echo e(accAppUrl('partner/spaces.php')); ?>">assegna</a></span>
+                            <?php else: ?>
+                                <?php
+                                $bits = [];
+                                foreach ($assigned as $sp) {
+                                    $kind = (($sp['space_kind'] ?? '') === 'meeting_room') ? 'Sala' : 'Ufficio';
+                                    $bits[] = $kind . ' «' . (string) $sp['name'] . '»';
+                                }
+                                echo e(implode(', ', $bits));
+                                ?>
+                            <?php endif; ?>
+                        </td>
+                        <td><?php echo e((string) $c['status']); ?></td>
+                        <td><?php echo e((string) $c['billing_status']); ?></td>
+                        <td class="btn-row">
+                            <a class="btn" href="<?php echo e(accAppUrl('legal/index.php?company_id=' . $cid)); ?>">Legale</a>
+                            <form method="post">
+                                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                                <input type="hidden" name="action" value="switch">
+                                <input type="hidden" name="company_id" value="<?php echo $cid; ?>">
+                                <button class="btn btn-primary" type="submit">Apri ambiente</button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</section>
+
+<?php else: ?>
 <div class="hq-dash-grid">
     <a class="hq-dash-card" href="#clienti">
         <div class="hq-dash-card-inner">
@@ -325,13 +478,16 @@ accLayoutStart('Console partner', 'partner/index.php');
         </div>
     <?php endif; ?>
 </section>
+<?php endif; ?>
 
 <div class="hq-glass-overlay" id="cliente-form" hidden data-hq-dialog<?php echo $wantNew ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="cliente-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
-                <h2 id="cliente-form-title">Nuovo cliente</h2>
-                <p class="hq-muted">Crea un tenant sotto il tuo canale. Poi apri l’ambiente per sedi, ingressi e brand.</p>
+                <h2 id="cliente-form-title"><?php echo $isOfficeRent ? 'Nuovo affittuario' : 'Nuovo cliente'; ?></h2>
+                <p class="hq-muted"><?php echo $isOfficeRent
+                    ? 'Crea il tenant dell’azienda che affitta. Poi assegna uffici/sale da Spazi e totem.'
+                    : 'Crea un tenant sotto il tuo canale. Poi apri l’ambiente per sedi, ingressi e brand.'; ?></p>
             </div>
             <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
         </header>
@@ -340,13 +496,13 @@ accLayoutStart('Console partner', 'partner/index.php');
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="create_company">
                 <div class="hq-form-grid">
-                    <label>Nome azienda<?php echo hqFieldHelp('Nome commerciale del nuovo tenant cliente.'); ?>
-                        <input name="name" required maxlength="160" placeholder="Es. Cliente SpA">
+                    <label><?php echo $isOfficeRent ? 'Nome affittuario' : 'Nome azienda'; ?><?php echo hqFieldHelp($isOfficeRent ? 'Ragione sociale / nome commerciale dell’azienda che affitta.' : 'Nome commerciale del nuovo tenant cliente.'); ?>
+                        <input name="name" required maxlength="160" placeholder="<?php echo $isOfficeRent ? 'Es. Alpha Srl' : 'Es. Cliente SpA'; ?>">
                     </label>
                     <label>Slug (opzionale)<?php echo hqFieldHelp('Identificativo URL-safe. Vuoto = generato dal nome.'); ?>
                         <input name="slug" maxlength="64" spellcheck="false" placeholder="auto">
                     </label>
-                    <label>Piano listino<?php echo hqFieldHelp('Piano commerciale iniziale del cliente.'); ?>
+                    <label>Piano listino<?php echo hqFieldHelp('Piano commerciale iniziale HostIQ.'); ?>
                         <select name="plan_id">
                             <option value="0">Default</option>
                             <?php foreach ($plans as $p): ?>
@@ -356,7 +512,7 @@ accLayoutStart('Console partner', 'partner/index.php');
                     </label>
                 </div>
                 <div class="btn-row">
-                    <button class="btn btn-primary" type="submit">Crea e apri onboarding</button>
+                    <button class="btn btn-primary" type="submit"><?php echo $isOfficeRent ? 'Crea e apri ambiente' : 'Crea e apri onboarding'; ?></button>
                     <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
                 </div>
             </form>
@@ -439,8 +595,8 @@ accLayoutStart('Console partner', 'partner/index.php');
 <section class="hq-panel hq-partner-compact" id="canoni">
     <header class="hq-panel-head hq-toolbar">
         <div>
-            <h2>Canoni e ordini</h2>
-            <p class="hq-muted">Importi = fattura Core-One→te · <a href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">Offerte canale</a></p>
+            <h2><?php echo $isOfficeRent ? 'Canoni HostIQ (Core-One → te)' : 'Canoni e ordini'; ?></h2>
+            <p class="hq-muted">Importi = fattura Core-One→te<?php if (!$isOfficeRent): ?> · <a href="<?php echo e(accAppUrl('partner/quotes.php')); ?>">Offerte canale</a><?php endif; ?></p>
         </div>
     </header>
     <div class="hq-partner-canoni-grid">
@@ -491,6 +647,7 @@ accLayoutStart('Console partner', 'partner/index.php');
     </div>
 </section>
 
+<?php if (!$isOfficeRent): ?>
 <script src="<?php echo e(accAppUrl('js/vendor/chart.umd.min.js')); ?>"></script>
 <script src="<?php echo e(accAppUrl('js/hq-charts.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/hq-charts.js')); ?>"></script>
 <script>
@@ -504,4 +661,6 @@ accLayoutStart('Console partner', 'partner/index.php');
     hqCharts.render('hqPartnerChartOrders', 'bar', orders, { legend: false, stepSize: 1 });
 })();
 </script>
+<?php endif; ?>
 <?php accLayoutEnd(); ?>
+
