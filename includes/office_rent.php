@@ -269,20 +269,28 @@ function hqOrSpaceAssign(PDO $pdo, int $partnerId, int $spaceId, int $companyId)
 }
 
 /**
+ * Prima sede tenant disponibile tra gli spazi assegnati del landlord.
+ */
+function hqOrFirstAssignedBranchId(PDO $pdo, int $partnerId): int
+{
+    if ($partnerId <= 0) {
+        return 0;
+    }
+    foreach (hqOrSpaces($pdo, $partnerId, true) as $s) {
+        $bid = (int) ($s['tenant_branch_id'] ?? 0);
+        if ($bid > 0) {
+            return $bid;
+        }
+    }
+    return 0;
+}
+
+/**
  * Collega i totem building senza sede alla prima sede tenant disponibile.
  */
 function hqOrSyncBuildingGateBranches(PDO $pdo, int $partnerId): void
 {
-    if ($partnerId <= 0) {
-        return;
-    }
-    $branchId = 0;
-    foreach (hqOrSpaces($pdo, $partnerId, true) as $s) {
-        if ((int) ($s['tenant_branch_id'] ?? 0) > 0) {
-            $branchId = (int) $s['tenant_branch_id'];
-            break;
-        }
-    }
+    $branchId = hqOrFirstAssignedBranchId($pdo, $partnerId);
     if ($branchId <= 0) {
         return;
     }
@@ -294,6 +302,69 @@ function hqOrSyncBuildingGateBranches(PDO $pdo, int $partnerId): void
     } catch (Throwable $e) {
         // ignore
     }
+}
+
+/**
+ * Sale/uffici di tutti gli spazi assegnati (walk-in totem building).
+ *
+ * @return list<array{id:int,name:string,location?:string}>
+ */
+function hqOrBuildingMeetingRooms(PDO $pdo, int $partnerId): array
+{
+    $out = [];
+    $seen = [];
+    foreach (hqOrSpaces($pdo, $partnerId, true) as $s) {
+        $bid = (int) ($s['tenant_branch_id'] ?? 0);
+        if ($bid <= 0 || !function_exists('accMeetingRooms')) {
+            continue;
+        }
+        $coName = trim((string) ($s['company_name'] ?? ''));
+        foreach (accMeetingRooms($bid) as $room) {
+            $rid = (int) ($room['id'] ?? 0);
+            if ($rid <= 0 || isset($seen[$rid])) {
+                continue;
+            }
+            $seen[$rid] = true;
+            $label = (string) ($room['name'] ?? '');
+            if ($coName !== '') {
+                $label .= ' · ' . $coName;
+            }
+            $out[] = [
+                'id' => $rid,
+                'name' => $label,
+                'location' => (string) ($room['location'] ?? ''),
+            ];
+        }
+    }
+    return $out;
+}
+
+/**
+ * @return list<array<string,mixed>>
+ */
+function hqOrBuildingOffices(PDO $pdo, int $partnerId): array
+{
+    $out = [];
+    $seen = [];
+    foreach (hqOrSpaces($pdo, $partnerId, true) as $s) {
+        $bid = (int) ($s['tenant_branch_id'] ?? 0);
+        if ($bid <= 0 || !function_exists('accOffices')) {
+            continue;
+        }
+        $coName = trim((string) ($s['company_name'] ?? ''));
+        foreach (accOffices($pdo, $bid) as $zone) {
+            $zid = (int) ($zone['id'] ?? 0);
+            if ($zid <= 0 || isset($seen[$zid])) {
+                continue;
+            }
+            $seen[$zid] = true;
+            if ($coName !== '' && empty($zone['company_label'])) {
+                $zone['name'] = (string) ($zone['name'] ?? '') . ' · ' . $coName;
+            }
+            $out[] = $zone;
+        }
+    }
+    return $out;
 }
 
 /**

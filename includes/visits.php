@@ -824,21 +824,34 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
         ]);
     }
 
+    $branchId = (int) ($gate['sd_branch_id'] ?? 0);
+    if ($branchId <= 0) {
+        $branchId = (int) ($in['sd_branch_id'] ?? 0);
+    }
+    // Totem building: sede tecnica dal partner se ancora 0
+    if (
+        $branchId <= 0
+        && function_exists('hqGateIsBuildingTotem')
+        && is_array($gate)
+        && hqGateIsBuildingTotem($gate)
+        && function_exists('hqOrFirstAssignedBranchId')
+    ) {
+        $branchId = hqOrFirstAssignedBranchId($pdo, (int) ($gate['partner_id'] ?? 0));
+    }
+    if (!accIsKnownBranch($branchId)) {
+        return ['ok' => false, 'error' => 'Indica la sede di questo ingresso.'];
+    }
+    $rfidCompanyId = function_exists('hqCompanyIdFromBranchId')
+        ? hqCompanyIdFromBranchId($pdo, $branchId)
+        : 0;
     $needsRfid = !$reuse; // ospiti senza badge personale prendono badge RFID dal pool
-    if ($needsRfid && !accRfidNextAvailable($pdo)) {
+    if ($needsRfid && !accRfidNextAvailable($pdo, $rfidCompanyId)) {
         return ['ok' => false, 'error' => 'Nessun badge fisico disponibile. Aggiungine in Impostazioni → Badge RFID.'];
     }
     // Badge permanente già emesso (anche sync da RFID dipendente/fornitore).
     $badge = $reuse
         ? $reuse
         : ['id' => null, 'code' => ''];
-    $branchId = (int) ($gate['sd_branch_id'] ?? 0);
-    if ($branchId <= 0) {
-        $branchId = (int) ($in['sd_branch_id'] ?? 0);
-    }
-    if (!accIsKnownBranch($branchId)) {
-        return ['ok' => false, 'error' => 'Indica la sede di questo ingresso.'];
-    }
     $token = accToken();
     $now = accNow();
     $until = trim((string) ($in['expected_until'] ?? ''));
@@ -885,7 +898,7 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
     $visitId = (int) $pdo->lastInsertId();
     $rfidBadge = null;
     if ($needsRfid) {
-        $assigned = accRfidAssignToVisit($pdo, $visitId);
+        $assigned = accRfidAssignToVisit($pdo, $visitId, $rfidCompanyId);
         if (empty($assigned['ok'])) {
             $pdo->prepare('DELETE FROM visits WHERE id = ?')->execute([$visitId]);
             return ['ok' => false, 'error' => (string) ($assigned['error'] ?? 'Badge RFID non assegnato.')];
