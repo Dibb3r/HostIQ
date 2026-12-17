@@ -93,9 +93,11 @@ Scegli **un solo** provider posta attivo:
 Serve per inviti riunione e **email responsabili emergenza**.  
 Stato «Attivo» + eventuale test (`MAIL_TEST_MODE` solo in lab).
 
-### 4.2 WhatsApp (allerta presenti)
+### 4.2 WhatsApp (allerta presenti + avviso referente)
 
 Tab **WhatsApp** in Autenticazione aziendale (Meta Cloud API):
+
+Con WhatsApp attivo, oltre alle allerte emergenza, all’ingresso ospite HostIQ può avvisare il **referente** anche su WhatsApp (se ha cellulare in anagrafica), insieme alla mail `notify_host`. Utile anche in building Office Rent.
 
 1. Phone Number ID + Access Token (system user) + nome template approvato Meta.  
 2. Template consigliato: header **immagine** + body con `{{1}}` = messaggio pericolo, `{{2}}` = punto di raccolta.  

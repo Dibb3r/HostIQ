@@ -16,6 +16,7 @@ if (!$partner) {
     http_response_code(403);
     exit('Partner non configurato.');
 }
+$isOfficeRent = hqPartnerIsOfficeRent($partner);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
     $action = (string) ($_POST['action'] ?? '');
@@ -87,11 +88,16 @@ accLayoutStart('Console partner', 'partner/index.php');
 ?>
 <section class="hq-hero">
     <div>
-        <p class="hq-kicker">Vendite indirette · HostIQ</p>
+        <p class="hq-kicker"><?php echo $isOfficeRent ? 'Office Rent · Landlord' : 'Vendite indirette · HostIQ'; ?></p>
         <h2 class="hq-title"><?php echo e((string) $partner['firm_name']); ?></h2>
         <p class="hq-lead">
-            Dashboard canale: clienti, vendite, margini e preventivi in attesa.
-            Core-One fattura te; tu fatturi il cliente finale.
+            <?php if ($isOfficeRent): ?>
+                Affittuari del building, spazi e totem. Core-One fattura te; tu gestisci contratti e assegnazioni.
+                <a href="<?php echo e(accAppUrl('partner/spaces.php')); ?>">Apri spazi e totem</a>.
+            <?php else: ?>
+                Dashboard canale: clienti, vendite, margini e preventivi in attesa.
+                Core-One fattura te; tu fatturi il cliente finale.
+            <?php endif; ?>
         </p>
     </div>
     <div class="hq-stat-grid">

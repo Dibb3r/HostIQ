@@ -92,6 +92,14 @@ function hqPartnersEnsureSchema(PDO $pdo): void
             // ignore
         }
     }
+
+    if (function_exists('hqOfficeRentEnsureSchema')) {
+        try {
+            hqOfficeRentEnsureSchema($pdo);
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
 }
 
 /** @return list<array<string,mixed>> */
@@ -179,6 +187,7 @@ function hqPartnerSave(PDO $pdo, array $in, int $id = 0): array
     if (!in_array($status, ['active', 'pending', 'inactive'], true)) {
         $status = 'active';
     }
+    $kind = (($in['kind'] ?? '') === 'office_rent') ? 'office_rent' : 'reseller';
     $notes = mb_substr(trim((string) ($in['notes'] ?? '')), 0, 500);
 
     foreach ([$pec, $inv, $priv] as $em) {
@@ -189,7 +198,7 @@ function hqPartnerSave(PDO $pdo, array $in, int $id = 0): array
 
     $fields = [
         $firm, $legal, $vat, $tax, $addr, $city, $postal, $country,
-        $pec, $inv, $priv, $phone, $iban, $bank, $code, $rate, $markup, $markupCap, $brand, $status, $notes,
+        $pec, $inv, $priv, $phone, $iban, $bank, $code, $rate, $markup, $markupCap, $brand, $status, $kind, $notes,
     ];
 
     try {
@@ -203,7 +212,7 @@ function hqPartnerSave(PDO $pdo, array $in, int $id = 0): array
                     legal_postal=?, legal_country=?, pec_email=?, invoice_email=?, privacy_email=?,
                     phone=?, iban=?, bank_name=?, referral_code=?, commission_rate=?,
                     reseller_markup_rate=?, reseller_markup_cap=?, brand_label=?,
-                    status=?, notes=?
+                    status=?, kind=?, notes=?
                  WHERE id=?'
             )->execute([...$fields, $id]);
             return ['ok' => true, 'id' => $id];
@@ -214,8 +223,8 @@ function hqPartnerSave(PDO $pdo, array $in, int $id = 0): array
                 legal_postal, legal_country, pec_email, invoice_email, privacy_email,
                 phone, iban, bank_name, referral_code, commission_rate,
                 reseller_markup_rate, reseller_markup_cap, brand_label,
-                status, notes
-             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+                status, kind, notes
+             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
         )->execute($fields);
         return ['ok' => true, 'id' => (int) $pdo->lastInsertId()];
     } catch (Throwable $e) {

@@ -11,9 +11,19 @@ if ($sd) {
 
 $token = urlencode((string) $gate['token']);
 
+$buildingPartner = (function_exists('hqGateIsBuildingTotem') && hqGateIsBuildingTotem($gate) && function_exists('hqPartnerForGate'))
+    ? hqPartnerForGate($pdo, $gate)
+    : null;
+$idleBrand = $buildingPartner && function_exists('hqOrPartnerDisplayName')
+    ? hqOrPartnerDisplayName($buildingPartner)
+    : '';
+
 accKioskStart($pdo, $gate, 'Benvenuto', false, true);
-$playlist = accKioskStageBegin($pdo, 'Schermo di benvenuto');
+$playlist = accKioskStageBegin($pdo, 'Schermo di benvenuto', $gate);
 ?>
+        <?php if ($idleBrand !== ''): ?>
+            <p class="stage-kicker welcome-or-brand"><?php echo e($idleBrand); ?></p>
+        <?php endif; ?>
         <div class="welcome-cta-row">
             <button type="button" class="welcome-cta welcome-cta-in" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/menu.php?g=' . $token)); ?>">
                 <?php echo accIcon('in'); ?>

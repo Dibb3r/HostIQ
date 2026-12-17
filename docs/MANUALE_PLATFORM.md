@@ -22,7 +22,7 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 |------|------|-----|
 | Dashboard | `platform/index.php` | Hub KPI + grafici (MRR, past due, preventivi, incassi, pipeline) · problematiche · ultimi pagamenti |
 | Tenant | `platform/tenants.php` | Crea/modifica aziende (filtri live), anagrafica fiscale, partner, Apri ambiente |
-| Vendite indirette | `platform/partners.php` | Partner/rivenditori (filtri), margine, login console partner |
+| Vendite indirette | `platform/partners.php` | Partner/rivenditori **o Office Rent** (`kind`), margine, login console partner |
 | Utenti | `platform/users.php` | Account platform / partner / tenant con **login**; filtri + raggruppo per azienda |
 | Simula utenti | `platform/impersonate.php` | Simula un login **oppure** Apri ambiente su tenant anche senza utenti |
 | Piani e listino | `platform/plans.php` | €/utente, antenna, badge, minimi |

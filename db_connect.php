@@ -24,6 +24,7 @@ require_once __DIR__ . '/includes/tenant_schema.php';
 require_once __DIR__ . '/includes/billing.php';
 require_once __DIR__ . '/includes/tenant.php';
 require_once __DIR__ . '/includes/partners.php';
+require_once __DIR__ . '/includes/office_rent.php';
 require_once __DIR__ . '/includes/stats.php';
 require_once __DIR__ . '/includes/platform_mail.php';
 require_once __DIR__ . '/includes/password_policy.php';
@@ -68,6 +69,13 @@ try {
             // ignore
         }
     }
+    if (function_exists('hqOfficeRentEnsureSchema')) {
+        try {
+            hqOfficeRentEnsureSchema($pdo);
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
     if (function_exists('hqMailLogEnsureSchema')) {
         try {
             hqMailLogEnsureSchema($pdo);
@@ -83,11 +91,19 @@ try {
         }
     }
     try {
-        $orphan = (int) $pdo->query('SELECT COUNT(*) FROM gates WHERE sd_branch_id = 0')->fetchColumn();
+        // Non riassegnare i totem building Office Rent (partner_id valorizzato).
+        $hasPartnerCol = (bool) $pdo->query("SHOW COLUMNS FROM gates LIKE 'partner_id'")->fetch();
+        $orphanSql = $hasPartnerCol
+            ? 'SELECT COUNT(*) FROM gates WHERE sd_branch_id = 0 AND (partner_id IS NULL OR partner_id = 0)'
+            : 'SELECT COUNT(*) FROM gates WHERE sd_branch_id = 0';
+        $orphan = (int) $pdo->query($orphanSql)->fetchColumn();
         if ($orphan > 0) {
             $branchId = accDefaultBranchId();
             if ($branchId > 0) {
-                $pdo->prepare('UPDATE gates SET sd_branch_id = ? WHERE sd_branch_id = 0')->execute([$branchId]);
+                $upd = $hasPartnerCol
+                    ? 'UPDATE gates SET sd_branch_id = ? WHERE sd_branch_id = 0 AND (partner_id IS NULL OR partner_id = 0)'
+                    : 'UPDATE gates SET sd_branch_id = ? WHERE sd_branch_id = 0';
+                $pdo->prepare($upd)->execute([$branchId]);
             }
         }
     } catch (Throwable $e) {

@@ -9,9 +9,13 @@ if (!$visit) {
     http_response_code(404);
     exit('Invito non trovato.');
 }
+$tenantCid = function_exists('hqTenantCompanyIdFromVisit') ? hqTenantCompanyIdFromVisit($pdo, $visit) : 0;
+if ($tenantCid > 0) {
+    $GLOBALS['hq_kiosk_tenant_company_id'] = $tenantCid;
+}
 $error = '';
 $warning = accVisitWindowWarning($visit);
-$nextBadge = accRfidNextAvailable($pdo);
+$nextBadge = accRfidNextAvailable($pdo, $tenantCid);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $result = accCheckInInvite($pdo, $visit, $gate, $_POST);
     if (!empty($result['ok']) && !empty($result['visit'])) {
@@ -22,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     $error = (string) ($result['error'] ?? 'Check-in non riuscito.');
-    $nextBadge = accRfidNextAvailable($pdo);
+    $nextBadge = accRfidNextAvailable($pdo, $tenantCid);
 }
 $g = urlencode((string) $gate['token']);
 $cta = $nextBadge
@@ -33,11 +37,23 @@ $nameValue = $displayName;
 if ($nameValue === '' && !empty($_POST['visitor_name']) && !accLooksLikeEmail((string) $_POST['visitor_name'])) {
     $nameValue = trim((string) $_POST['visitor_name']);
 }
+$tenantName = '';
+if ($tenantCid > 0 && function_exists('hqCompanyById')) {
+    $tenantName = (string) (hqCompanyById($pdo, $tenantCid)['name'] ?? '');
+}
 
-accKioskStart($pdo, $gate, 'Invito', false, true);
-$playlist = accKioskStageBegin($pdo, 'Invito');
+accKioskStart($pdo, $gate, 'Invito', false, true, $tenantCid > 0 ? $tenantCid : null);
+$playlist = accKioskStageBegin($pdo, 'Invito', $gate);
 ?>
         <div class="stage-panel">
+            <?php if ($tenantCid > 0): ?>
+                <div class="stage-tenant-brand" aria-label="Azienda ospite">
+                    <?php echo accBrandMarkHtml($pdo, 'brand-mark stage-tenant-mark', $tenantCid); ?>
+                    <?php if ($tenantName !== ''): ?>
+                        <p class="stage-kicker"><?php echo e($tenantName); ?></p>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
             <p class="stage-kicker">Invito</p>
             <h1 class="stage-title"><?php echo e($displayName !== '' ? $displayName : 'Check-in ospite'); ?></h1>
             <p class="stage-lead"><?php echo e((string) ($visit['title'] !== '' ? $visit['title'] : 'Appuntamento')); ?></p>

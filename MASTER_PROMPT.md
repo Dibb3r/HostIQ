@@ -2,9 +2,9 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 17/12/2026 — Compliance legale Fase 2 (privacy, ToS accept, rate limit, font OFL)
+> **Ultimo aggiornamento:** 17/12/2026 — Office Rent v1 shippato (§4.14); Eventi ancora roadmap (§4.13)
 
-**Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio e cantiere**  
+**Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; roadmap **eventi** + **office rent**  
 **Licenziante:** Core-One  
 **Repo:** https://github.com/Dibb3r/HostIQ.git (`main`)  
 **Cartella locale:** `C:\Docker\HostIQ`  
@@ -211,6 +211,45 @@ RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso
 | Log sistema | `platform/system_logs.php` su `audit_log` |
 | Filtri liste | `includes/list_filters.php` — utenti (per azienda), tenant, partner, log |
 
+### 4.13 Eventi (roadmap — non ancora in prodotto)
+
+**Caso:** accesso a un evento (fiera, convention, open day) tramite **invito + QR** (e badge se serve), con **emergenza / punti raccolta** sullo stesso perimetro.
+
+| Già c’è | Manca (v1 eventi) |
+|---------|-------------------|
+| Invito + `invite_code` + QR pass (`accCheckInInvite`, `pass.php`) | Entità **Evento** (data/ora, capacità, sede/gate, stato) |
+| Check-in totem + notify host | Lista invitati bulk / import CSV; contatore capienza |
+| Emergenza per `sd_branch_id` | Tipo sede `evento` (lessico/tema) o evento legato a sede temporanea |
+| | Report ingressi evento; eventuale badge “giornata” |
+
+**Direzione:** non un prodotto separato — verticale su sede/gate + inviti. Priorità dopo collaudi P1.
+
+### 4.14 Office Rent (v1 in prodotto — estensione canale partner)
+
+**Caso:** operatore che **affitta uffici/sale** mette HostIQ a disposizione degli affittuari. L’Office Rent è un **partner** (`partners.kind=office_rent`); sotto di lui i **tenant** (`companies.partner_id`) sono le aziende affittuarie.
+
+```text
+Core-One
+  └─ Partner «Office Rent SpA» (landlord)  ← crea building/sale/uffici; fattura listino canale
+       ├─ Tenant Alpha  ← affitto assegnato; invita ospiti; riceve mail/WA «vienilo a prendere»
+       └─ Tenant Beta
+```
+
+**Decisioni UX (17/12 — Giuseppe) — implementate v1:**
+
+1. **Totem building** — idle: media/brand **Office Rent** (`kiosk_media.partner_id` + brand_label). Al QR invito: **logo tenant** affittuario. Avviso → referente affittuario (**email** `accNotifyHost` + **WhatsApp** se Meta collegato e `host_phone`).
+2. **Spazi** — solo landlord: `or_spaces` + assign → sede/sala nel tenant (`partner/spaces.php`). Affittuario usa lo stock assegnato.
+
+| Pezzo | Dove |
+|-------|------|
+| `partners.kind` | Platform → Vendite indirette |
+| `or_spaces` + assign | `includes/office_rent.php`, `partner/spaces.php` |
+| Gate building `gates.partner_id` | Totem da console OR |
+| Idle brand OR / post-QR logo tenant | `kiosk/index.php`, `invito.php`, `taken.php` |
+| Notify email + WA | `accNotifyHost` + `hqWhatsAppSendHostAlert` |
+
+**Residuo:** storico rinnovi contratti; blocco UI sedi lato affittuario; DPA titolare=affittuario.
+
 ---
 
 ## 5. Stato attuale
@@ -289,6 +328,9 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | TODO-CANTIERE-V2 | DPI / media welcome per-sede |
 | TODO-WA-TEMPLATE | Collaudo template Meta + numeri reali (locale/cloud) |
 | TODO-PARTNER-REVIEW | Revisione canale partner (console, tenant, billing indiretto, MANUALE_PARTNER) — **16/12** |
+| TODO-EVENTS-V1 | Verticale eventi: entità evento + bulk inviti QR + capienza + sede/tema evento |
+| ~~TODO-OFFICE-RENT-V1~~ | Fatto (kind + or_spaces + totem building + notify email/WA) |
+| TODO-OFFICE-RENT-V2 | Storico rinnovi; lock sedi lato affittuario; DPA landlord |
 | TODO-SMS | Canale SMS opzionale dopo WhatsApp |
 | ~~TODO-STATS-HUB~~ | Fatto (Platform + Partner) |
 | ~~TODO-O365-CAL~~ | Fatto |
@@ -310,11 +352,13 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | **P2** | Google Calendar sale |
 | **P2** | Validazione legale + DPO/sub-processors |
 | **P2** | CSP / hardening residuo |
+| **P2** | **Eventi v1** — inviti QR + sicurezza su verticale evento (§4.13) |
+| **P2** | **Office Rent v2** — rinnovi / lock sedi affittuario / DPA (§4.14) |
 | **P3** | MFA o equivalenti |
 | **P3** | Cantiere v2 se richiesto RSPP |
 | Opz. | Multi-tenant DB; listino partner self-service |
 
-**Sessione 16/12:** dashboard Platform/Partner fatta (locale); poi collaudi emergenza mail/WA + security.
+**Vision 17/12:** Eventi ancora roadmap (§4.13). Office Rent **v1 shippato** dopo OK («Puoi partire») — §4.14.
 
 ---
 
@@ -376,6 +420,9 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 8. **Canale partner:** Cliente = Titolare; Partner = fornitore commerciale; Core-One = sub-responsabile  
 9. Pentest: solo report/remediation; **nessun** exploit/PoC in repo  
 10. **Cantiere:** tipo a livello **sede**; v1 = lessico + tema; DPI solo su richiesta  
+11. **Eventi / Office Rent:** verticali su inviti+QR+emergenza e su **canale partner** (non nuovi ruoli globali)  
+12. **Office Rent UX:** totem idle = brand landlord; post QR = logo affittuario; mail avviso → affittuario; **spazi creati/riassegnati solo dal landlord**  
+13. Feature serie (eventi, office rent, schema spazi): **concordare** prima di commit/prod (§1b) — decisioni UX Office Rent già fissate 17/12; manca OK avvio implementazione
 
 ---
 
@@ -385,7 +432,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 Leggi C:\Docker\HostIQ\MASTER_PROMPT.md (§1b git/deploy, §5 / §5b, docs/SECURITY.md).
 Continua HostIQ (Docker). Italiano. Non toccare Accoglienza salvo richiesta.
 Bugfix: commit+push+pull prod automatici (§1b). Feature serie: concordare prima. Non avviare XAMPP.
-Cantiere = branches.site_kind; platform mail/log/filtri già in v0.6.1.
+Cantiere = branches.site_kind. Eventi = roadmap §4.13. Office Rent v1 = §4.14 (shippato).
 ```
 
 ## 9. Allineamento Obsidian
@@ -398,6 +445,8 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 17/12/2026 | **Office Rent v1:** kind + `or_spaces` + totem building + notify email/WA affittuario (§4.14) |
+| 17/12/2026 | Office Rent UX fissata poi OK «Puoi partire»; Eventi resta roadmap §4.13 |
 | 17/12/2026 | Compliance Fase 2: privacy@, privacy.php, accept ToS/DPA, rate limit api/kiosk, emergency branch bind, password random, Source Sans 3, DSAR JSON admin, YouTube own-content check, IVA esclusa |
 | 16/12/2026 | Docs HARDWARE_RFID.md (link acquisto antenne/badge + testo offerta) |
 | 16/12/2026 | v0.6.9 Edge token per-sede + agent; stats hub Platform/Partner in prod |

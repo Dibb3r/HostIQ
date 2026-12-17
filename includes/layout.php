@@ -55,6 +55,18 @@ function accLayoutStart(string $title, string $active): void
             'partner/quotes.php' => ['Offerte canale', 'tag'],
             'legal/index.php' => ['Informative', 'settings'],
         ];
+        if (function_exists('hqCurrentPartnerId') && function_exists('hqPartnerById') && function_exists('hqPartnerIsOfficeRent')) {
+            $pidNav = hqCurrentPartnerId();
+            $pNav = $pidNav > 0 ? hqPartnerById($pdo, $pidNav) : null;
+            if ($pNav && hqPartnerIsOfficeRent($pNav)) {
+                $nav = [
+                    'partner/index.php' => ['Affittuari', 'building'],
+                    'partner/spaces.php' => ['Spazi e totem', 'warehouse'],
+                    'partner/quotes.php' => ['Offerte canale', 'tag'],
+                    'legal/index.php' => ['Informative', 'settings'],
+                ];
+            }
+        }
     } else {
         // Ambiente operativo (admin cliente, oppure platform dentro un tenant)
         $nav = [
@@ -338,10 +350,30 @@ function accKioskHeaders(): void
     }
 }
 
-function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = false, bool $stage = false): void
+function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = false, bool $stage = false, ?int $tenantCompanyId = null): void
 {
-    $company = accCompany($pdo);
-    $theme = accBrandTheme($pdo);
+    $buildingPartner = null;
+    if (function_exists('hqGateIsBuildingTotem') && hqGateIsBuildingTotem($gate) && function_exists('hqPartnerForGate')) {
+        $buildingPartner = hqPartnerForGate($pdo, $gate);
+    }
+    $tenantCid = $tenantCompanyId !== null ? (int) $tenantCompanyId : 0;
+    if ($tenantCid <= 0 && !empty($GLOBALS['hq_kiosk_tenant_company_id'])) {
+        $tenantCid = (int) $GLOBALS['hq_kiosk_tenant_company_id'];
+    }
+    $GLOBALS['hq_kiosk_building_partner'] = $buildingPartner;
+    $GLOBALS['hq_kiosk_tenant_company_id'] = $tenantCid;
+
+    if ($tenantCid > 0) {
+        $co = function_exists('hqCompanyById') ? hqCompanyById($pdo, $tenantCid) : null;
+        $company = $co ? (string) ($co['name'] ?? 'Azienda') : accCompany($pdo);
+    } elseif ($buildingPartner) {
+        $company = function_exists('hqOrPartnerDisplayName')
+            ? hqOrPartnerDisplayName($buildingPartner)
+            : (string) ($buildingPartner['firm_name'] ?? 'Office Rent');
+    } else {
+        $company = accCompany($pdo);
+    }
+    $theme = accBrandTheme($pdo, $tenantCid > 0 ? $tenantCid : null);
     $siteLex = function_exists('hqSiteLexiconForGate') ? hqSiteLexiconForGate($pdo, $gate) : hqSiteLexicon('office');
     $GLOBALS['hq_kiosk_site_lex'] = $siteLex;
     $bodyClass = 'kiosk';
@@ -352,6 +384,12 @@ function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = f
         $bodyClass .= ' is-site-warehouse';
     } else {
         $bodyClass .= ' is-site-office';
+    }
+    if ($buildingPartner) {
+        $bodyClass .= ' is-building-or';
+        if ($tenantCid > 0) {
+            $bodyClass .= ' is-tenant-brand';
+        }
     }
     if ($emergency) {
         $bodyClass .= ' is-emergency';
@@ -375,7 +413,7 @@ function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = f
     <link rel="preload" href="<?php echo e(accAppUrl('fonts/SourceSans3-Regular.woff2')); ?>" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="<?php echo e(accAppUrl('fonts/SourceSans3-Bold.woff2')); ?>" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="<?php echo e(accAppUrl('css/app.css')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/css/app.css')); ?>">
-    <?php echo accBrandThemeStyleHtml($pdo); ?>
+    <?php echo accBrandThemeStyleHtml($pdo, $tenantCid > 0 ? $tenantCid : null); ?>
     <?php echo accFaviconLinksHtml(); ?>
     <link rel="manifest" href="<?php echo e(accAppUrl('kiosk/manifest.php?g=' . urlencode((string) $gate['token']))); ?>">
 </head>
@@ -384,11 +422,21 @@ function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = f
 <?php if (!$stage): ?>
 <header class="kiosk-top">
     <button type="button" class="brand" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/index.php?g=' . urlencode((string) $gate['token']))); ?>">
-        <?php echo accBrandMarkHtml($pdo); ?>
+        <?php
+        if ($tenantCid > 0) {
+            echo accBrandMarkHtml($pdo, 'brand-mark', $tenantCid);
+        } elseif ($buildingPartner) {
+            echo '<span class="brand-mark" aria-hidden="true">OR</span>';
+        } else {
+            echo accBrandMarkHtml($pdo);
+        }
+        ?>
         <span>
             <strong><?php echo e($company); ?></strong>
             <small><?php echo e((string) $gate['name']); ?><?php
-                if (($siteLex['kind'] ?? '') === 'cantiere') {
+                if ($buildingPartner && $tenantCid <= 0) {
+                    echo ' · Building';
+                } elseif (($siteLex['kind'] ?? '') === 'cantiere') {
                     echo ' · Cantiere';
                 } elseif (($siteLex['kind'] ?? '') === 'warehouse') {
                     echo ' · Magazzino';
@@ -409,9 +457,14 @@ function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = f
  * Apre lo stage immersivo (media a pieno schermo + area contenuti).
  * @return array{mode:string,items:list<array<string,mixed>>}
  */
-function accKioskStageBegin(PDO $pdo, string $ariaLabel = 'HostIQ'): array
+function accKioskStageBegin(PDO $pdo, string $ariaLabel = 'HostIQ', ?array $gate = null): array
 {
-    $playlist = accKioskWelcomePlaylist($pdo);
+    $gate = $gate ?? ($GLOBALS['hq_kiosk_gate'] ?? null);
+    if (is_array($gate) && function_exists('hqOrKioskWelcomePlaylist')) {
+        $playlist = hqOrKioskWelcomePlaylist($pdo, $gate);
+    } else {
+        $playlist = accKioskWelcomePlaylist($pdo);
+    }
     ?>
 <section class="welcome-stage" aria-label="<?php echo e($ariaLabel); ?>">
     <?php accKioskRenderMediaLayer($playlist); ?>

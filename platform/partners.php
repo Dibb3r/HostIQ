@@ -163,7 +163,7 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
         <div class="hq-table-wrap">
             <table class="hq-table">
                 <thead>
-                <tr><th>Partner</th><th>P.IVA</th><th>Codice</th><th>Core-One %</th><th>Markup %</th><th>Clienti</th><th>Stato</th><th></th></tr>
+                <tr><th>Partner</th><th>Tipo</th><th>P.IVA</th><th>Codice</th><th>Core-One %</th><th>Markup %</th><th>Clienti</th><th>Stato</th><th></th></tr>
                 </thead>
                 <tbody>
                 <?php foreach ($partners as $p):
@@ -174,6 +174,7 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
                             <strong><?php echo e((string) $p['firm_name']); ?></strong>
                             <div class="hq-muted"><?php echo e((string) ($p['legal_name'] ?: '—')); ?></div>
                         </td>
+                        <td><?php echo (($p['kind'] ?? '') === 'office_rent') ? 'Office Rent' : 'Rivenditore'; ?></td>
                         <td><?php echo e((string) ($p['vat_number'] ?: '—')); ?></td>
                         <td><code><?php echo e((string) $p['referral_code']); ?></code></td>
                         <td><?php echo e(number_format((float) $p['commission_rate'], 2, ',', '.')); ?></td>
@@ -226,8 +227,14 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
                     <label>Ragione sociale (legale)<?php echo hqFieldHelp('Denominazione legale. Se vuota = nome commerciale.'); ?>
                         <input name="legal_name" maxlength="190" value="<?php echo e((string) ($edit['legal_name'] ?? '')); ?>" placeholder="Se vuoto = nome commerciale">
                     </label>
-                    <label>Brand in informative<?php echo hqFieldHelp('Testo brand usato nelle informative privacy / documenti canale.'); ?>
+                    <label>Brand in informative<?php echo hqFieldHelp('Testo brand usato nelle informative privacy / documenti canale / totem Office Rent.'); ?>
                         <input name="brand_label" maxlength="120" value="<?php echo e((string) ($edit['brand_label'] ?? '')); ?>" placeholder="Es. Studio Rossi Hosting">
+                    </label>
+                    <label>Tipo canale<?php echo hqFieldHelp('reseller = rivenditore HostIQ; office_rent = landlord che affitta spazi agli affittuari.'); ?>
+                        <select name="kind">
+                            <option value="reseller" <?php echo (($edit['kind'] ?? 'reseller') !== 'office_rent') ? 'selected' : ''; ?>>Rivenditore</option>
+                            <option value="office_rent" <?php echo (($edit['kind'] ?? '') === 'office_rent') ? 'selected' : ''; ?>>Office Rent (landlord)</option>
+                        </select>
                     </label>
                     <label>Codice partner<?php echo hqFieldHelp('Codice referral univoco. Vuoto = generato automaticamente.'); ?>
                         <input name="referral_code" maxlength="32" value="<?php echo e((string) ($edit['referral_code'] ?? '')); ?>" spellcheck="false" placeholder="auto">

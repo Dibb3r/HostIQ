@@ -44,6 +44,18 @@ Non far sparire Core-One: va citata come sub-responsabile.
 | **Offerte canale** | `partner/quotes.php` — preventivi ai tuoi prezzi (listino + markup) |
 | Anteprima legale | Link Legale / `legal/?company_id=…` |
 | Uscire dal tenant | Barra → **Esci → console partner** (o link in nav) |
+| **Office Rent** (se `kind=office_rent`) | `partner/spaces.php` — crea/riassegna spazi, totem building, media welcome landlord |
+
+### 3b. Office Rent (landlord)
+
+Se Platform ti ha impostato come **Office Rent**:
+
+1. Crea gli **affittuari** come clienti canale (tenant).  
+2. In **Spazi e totem** crea uffici/sale e **assegniali** all’affittuario (HostIQ crea sede/sala nel tenant).  
+3. Crea il **totem building**: in idle vedi brand/media tuoi; al QR invito compare il **logo del tenant**.  
+4. All’ingresso ospite, mail (e WhatsApp se collegato) vanno al **referente dell’affittuario**, non a te.
+
+L’affittuario invita ospiti dal proprio ambiente; non gestisce lo stock spazi del building.
 
 **Barre di contesto (non confonderle):**
 

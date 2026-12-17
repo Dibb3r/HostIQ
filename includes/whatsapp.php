@@ -274,3 +274,66 @@ function hqWhatsAppSendEmergencyTemplate(
     accSetSetting($pdo, 'whatsapp_last_error', '');
     return ['ok' => true, 'message_id' => $mid];
 }
+
+/**
+ * Avviso referente/host all’ingresso ospite (stesso template Meta a 2 body params).
+ * {{1}} = messaggio ospite, {{2}} = dove / contesto.
+ *
+ * @return array{ok:bool,error?:string,message_id?:string}
+ */
+function hqWhatsAppSendHostAlert(
+    PDO $pdo,
+    string $toPhone,
+    string $guestLine,
+    string $placeLine
+): array {
+    $cfg = hqWhatsAppConfig($pdo);
+    if (!$cfg['enabled'] || !$cfg['configured']) {
+        return ['ok' => false, 'error' => 'WhatsApp non attivo o incompleto'];
+    }
+    $to = hqWhatsAppNormalizePhone($toPhone);
+    if ($to === '') {
+        return ['ok' => false, 'error' => 'Numero non valido'];
+    }
+    $guestLine = trim($guestLine);
+    if ($guestLine === '') {
+        $guestLine = 'Un ospite è arrivato in reception.';
+    }
+    $placeLine = trim($placeLine);
+    if ($placeLine === '') {
+        $placeLine = 'Vai in reception a prenderlo.';
+    }
+    $guestLine = mb_substr(preg_replace("/\s+/u", ' ', $guestLine) ?? $guestLine, 0, 900);
+    $placeLine = mb_substr(preg_replace("/\s+/u", ' ', $placeLine) ?? $placeLine, 0, 900);
+
+    $payload = [
+        'messaging_product' => 'whatsapp',
+        'to' => $to,
+        'type' => 'template',
+        'template' => [
+            'name' => $cfg['template_name'],
+            'language' => ['code' => $cfg['template_lang']],
+            'components' => [
+                [
+                    'type' => 'body',
+                    'parameters' => [
+                        ['type' => 'text', 'text' => $guestLine],
+                        ['type' => 'text', 'text' => $placeLine],
+                    ],
+                ],
+            ],
+        ],
+    ];
+
+    $res = hqWhatsAppApi($pdo, 'POST', $cfg['phone_number_id'] . '/messages', $payload);
+    if (!$res['ok']) {
+        accSetSetting($pdo, 'whatsapp_last_error', mb_substr((string) ($res['error'] ?? ''), 0, 500));
+        return ['ok' => false, 'error' => (string) ($res['error'] ?? 'Invio WhatsApp fallito')];
+    }
+    $mid = '';
+    if (!empty($res['data']['messages'][0]['id'])) {
+        $mid = (string) $res['data']['messages'][0]['id'];
+    }
+    accSetSetting($pdo, 'whatsapp_last_ok_at', date('Y-m-d H:i:s'));
+    return ['ok' => true, 'message_id' => $mid];
+}

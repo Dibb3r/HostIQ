@@ -358,7 +358,7 @@ function accRfidNextAvailable(PDO $pdo, int $companyId = 0): ?array
 /**
  * @return array{ok:bool,error?:string,badge?:array}
  */
-function accRfidAssignToVisit(PDO $pdo, int $visitId): array
+function accRfidAssignToVisit(PDO $pdo, int $visitId, int $companyId = 0): array
 {
     if ($visitId <= 0) {
         return ['ok' => false, 'error' => 'Visita non valida.'];
@@ -368,7 +368,17 @@ function accRfidAssignToVisit(PDO $pdo, int $visitId): array
         $pdo->beginTransaction();
     }
     try {
-        $companyId = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+        if ($companyId <= 0) {
+            $companyId = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+        }
+        if ($companyId <= 0 && function_exists('hqTenantCompanyIdFromVisit')) {
+            $stVisit = $pdo->prepare('SELECT sd_branch_id FROM visits WHERE id = ? LIMIT 1');
+            $stVisit->execute([$visitId]);
+            $branchId = (int) ($stVisit->fetchColumn() ?: 0);
+            if ($branchId > 0 && function_exists('hqCompanyIdFromBranchId')) {
+                $companyId = hqCompanyIdFromBranchId($pdo, $branchId);
+            }
+        }
         $sql = "SELECT * FROM rfid_badges
                 WHERE status = 'available' AND holder_kind = 'pool'";
         $args = [];

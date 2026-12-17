@@ -8,6 +8,9 @@ accKioskHeaders();
 
 $gateToken = (string) ($_GET['g'] ?? '');
 $gate = $gateToken !== '' ? accGateByToken($pdo, $gateToken) : null;
+if ($gate) {
+    $GLOBALS['hq_kiosk_gate'] = $gate;
+}
 $visitToken = strtolower(trim((string) ($_GET['t'] ?? '')));
 $badgeToken = strtolower(trim((string) ($_GET['b'] ?? '')));
 $inviteCode = accNormalizeInviteCode((string) ($_GET['c'] ?? ''));

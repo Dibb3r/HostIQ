@@ -650,6 +650,25 @@ function accNotifyHost(PDO $pdo, array $visit): void
         ];
     }
     accSendMailRich($email, $subject, $text, $html, [], $inline);
+
+    // WhatsApp al referente se Meta è collegato e c’è un cellulare host.
+    if (function_exists('hqWhatsAppIsReady') && hqWhatsAppIsReady($pdo) && function_exists('hqWhatsAppSendHostAlert')) {
+        $hostPhone = trim((string) ($visit['host_phone'] ?? ''));
+        if ($hostPhone !== '') {
+            $waGuest = $name
+                . ($company !== '' ? ' (' . $company . ')' : '')
+                . ' è arrivato in reception.';
+            $waPlace = $area . ($where !== '' ? ' — ' . $where : '');
+            if ($badgeNo !== '') {
+                $waPlace .= ' · Badge n° ' . $badgeNo;
+            }
+            try {
+                hqWhatsAppSendHostAlert($pdo, $hostPhone, $waGuest, $waPlace !== '' ? $waPlace : 'Vai in reception.');
+            } catch (Throwable $e) {
+                // non bloccare il check-in
+            }
+        }
+    }
 }
 
 /**
@@ -964,7 +983,11 @@ function accCheckInInvite(PDO $pdo, array $visit, ?array $gate, array $in): arra
             return ['ok' => false, 'error' => $blockedMsg];
         }
     }
-    if (!accRfidNextAvailable($pdo)) {
+    $rfidCompanyId = 0;
+    if (function_exists('hqTenantCompanyIdFromVisit')) {
+        $rfidCompanyId = hqTenantCompanyIdFromVisit($pdo, $visit);
+    }
+    if (!accRfidNextAvailable($pdo, $rfidCompanyId)) {
         return ['ok' => false, 'error' => 'Nessun badge fisico disponibile. Aggiungine in Impostazioni → Badge RFID.'];
     }
     $now = accNow();
@@ -986,7 +1009,7 @@ function accCheckInInvite(PDO $pdo, array $visit, ?array $gate, array $in): arra
     if (!$fresh || ($fresh['status'] ?? '') !== 'in') {
         return ['ok' => false, 'error' => 'Check-in non riuscito.'];
     }
-    $assigned = accRfidAssignToVisit($pdo, (int) $fresh['id']);
+    $assigned = accRfidAssignToVisit($pdo, (int) $fresh['id'], $rfidCompanyId);
     if (empty($assigned['ok'])) {
         $pdo->prepare(
             "UPDATE visits SET status = 'expected', checked_in_at = NULL, person_id = NULL WHERE id = ?"

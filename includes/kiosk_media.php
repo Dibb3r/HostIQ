@@ -18,9 +18,23 @@ function accKioskMediaDir(): string
 /** @return list<array<string,mixed>> */
 function accKioskMediaList(PDO $pdo, bool $activeOnly = true): array
 {
+    // Media partner (Office Rent building) restano fuori dalla playlist tenant.
+    $hasPartner = false;
+    try {
+        $hasPartner = (bool) $pdo->query("SHOW COLUMNS FROM kiosk_media LIKE 'partner_id'")->fetch();
+    } catch (Throwable $e) {
+        $hasPartner = false;
+    }
     $sql = 'SELECT * FROM kiosk_media';
+    $where = [];
     if ($activeOnly) {
-        $sql .= ' WHERE active = 1';
+        $where[] = 'active = 1';
+    }
+    if ($hasPartner) {
+        $where[] = '(partner_id IS NULL OR partner_id = 0)';
+    }
+    if ($where) {
+        $sql .= ' WHERE ' . implode(' AND ', $where);
     }
     $sql .= ' ORDER BY sort_order, id';
     return $pdo->query($sql)->fetchAll() ?: [];
@@ -95,24 +109,34 @@ function accYoutubeEmbedUrl(string $videoId, bool $autoplay = false): string
 /**
  * @return array{ok:bool,error?:string,id?:int}
  */
-function accKioskMediaAddYoutube(PDO $pdo, string $url): array
+function accKioskMediaAddYoutube(PDO $pdo, string $url, int $partnerId = 0): array
 {
     $videoId = accYoutubeVideoId($url);
     if ($videoId === null) {
         return ['ok' => false, 'error' => 'Link YouTube non valido. Usa un URL tipo https://youtu.be/… o https://www.youtube.com/watch?v=…'];
     }
-    $stored = 'yt_' . $videoId;
+    $stored = 'yt_' . $videoId . ($partnerId > 0 ? ('_p' . $partnerId) : '');
     $exists = $pdo->prepare('SELECT id FROM kiosk_media WHERE stored_name = ? LIMIT 1');
     $exists->execute([$stored]);
     if ($exists->fetch()) {
         return ['ok' => false, 'error' => 'Questo video YouTube è già in elenco.'];
     }
+    if ($partnerId > 0 && function_exists('hqOrEnsureKioskMediaPartnerColumn')) {
+        hqOrEnsureKioskMediaPartnerColumn($pdo);
+    }
     $order = (int) $pdo->query('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM kiosk_media')->fetchColumn();
     $label = mb_substr(trim($url), 0, 180);
-    $pdo->prepare(
-        'INSERT INTO kiosk_media (kind, stored_name, original_name, mime, sort_order, active)
-         VALUES (\'youtube\', ?, ?, \'video/youtube\', ?, 1)'
-    )->execute([$stored, $label, $order]);
+    if ($partnerId > 0) {
+        $pdo->prepare(
+            'INSERT INTO kiosk_media (partner_id, kind, stored_name, original_name, mime, sort_order, active)
+             VALUES (?, \'youtube\', ?, ?, \'video/youtube\', ?, 1)'
+        )->execute([$partnerId, $stored, $label, $order]);
+    } else {
+        $pdo->prepare(
+            'INSERT INTO kiosk_media (kind, stored_name, original_name, mime, sort_order, active)
+             VALUES (\'youtube\', ?, ?, \'video/youtube\', ?, 1)'
+        )->execute([$stored, $label, $order]);
+    }
     return ['ok' => true, 'id' => (int) $pdo->lastInsertId()];
 }
 
@@ -120,7 +144,12 @@ function accKioskYoutubeIdFromRow(array $row): string
 {
     $stored = (string) ($row['stored_name'] ?? '');
     if (str_starts_with($stored, 'yt_')) {
-        return substr($stored, 3);
+        $rest = substr($stored, 3);
+        // partner-scoped: yt_{id}_p{partnerId}
+        if (preg_match('/^([a-zA-Z0-9_-]{11})(?:_p\d+)?$/', $rest, $m)) {
+            return $m[1];
+        }
+        return substr($rest, 0, 11);
     }
     return accYoutubeVideoId((string) ($row['original_name'] ?? '')) ?? '';
 }
@@ -154,7 +183,7 @@ function accUploadTooLargeMessage(): string
     return "Il file supera il limite del server ({$mb} MB). Riduci il video oppure alza upload_max_filesize e post_max_size in PHP.";
 }
 
-function accKioskMediaUpload(PDO $pdo, array $file): array
+function accKioskMediaUpload(PDO $pdo, array $file, int $partnerId = 0): array
 {
     $code = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
     if ($code !== UPLOAD_ERR_OK) {
@@ -196,12 +225,22 @@ function accKioskMediaUpload(PDO $pdo, array $file): array
     if ($kind === 'video' && $ext === 'mp4') {
         accKioskMediaFaststart($dest);
     }
+    if ($partnerId > 0 && function_exists('hqOrEnsureKioskMediaPartnerColumn')) {
+        hqOrEnsureKioskMediaPartnerColumn($pdo);
+    }
     $order = (int) $pdo->query('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM kiosk_media')->fetchColumn();
     $original = mb_substr(basename((string) ($file['name'] ?? 'media')), 0, 180);
-    $pdo->prepare(
-        'INSERT INTO kiosk_media (kind, stored_name, original_name, mime, sort_order, active)
-         VALUES (?, ?, ?, ?, ?, 1)'
-    )->execute([$kind, $stored, $original, $mime, $order]);
+    if ($partnerId > 0) {
+        $pdo->prepare(
+            'INSERT INTO kiosk_media (partner_id, kind, stored_name, original_name, mime, sort_order, active)
+             VALUES (?, ?, ?, ?, ?, ?, 1)'
+        )->execute([$partnerId, $kind, $stored, $original, $mime, $order]);
+    } else {
+        $pdo->prepare(
+            'INSERT INTO kiosk_media (kind, stored_name, original_name, mime, sort_order, active)
+             VALUES (?, ?, ?, ?, ?, 1)'
+        )->execute([$kind, $stored, $original, $mime, $order]);
+    }
     return ['ok' => true, 'id' => (int) $pdo->lastInsertId()];
 }
 
