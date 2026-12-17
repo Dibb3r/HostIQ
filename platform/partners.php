@@ -16,20 +16,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 throw new InvalidArgumentException((string) ($result['error'] ?? 'Salvataggio fallito.'));
             }
             $pid = (int) ($result['id'] ?? 0);
-            $userRes = hqPartnerEnsureUser(
-                $pdo,
-                $pid,
-                (string) ($_POST['login_username'] ?? ''),
-                (string) ($_POST['login_full_name'] ?? ''),
-                (string) ($_POST['login_email'] ?? ''),
-                (string) ($_POST['login_password'] ?? '')
-            );
-            if (!empty($_POST['login_username']) && empty($userRes['ok'])) {
-                accFlash('Partner salvato, ma utente login: ' . (string) ($userRes['error'] ?? 'errore'), 'err');
-            } else {
-                accFlash($id > 0 ? 'Partner aggiornato.' : 'Partner creato.');
+            $loginUserName = trim((string) ($_POST['login_username'] ?? ''));
+            $loginFullName = trim((string) ($_POST['login_full_name'] ?? ''));
+            $loginEmail = trim((string) ($_POST['login_email'] ?? ''));
+            $loginPassword = (string) ($_POST['login_password'] ?? '');
+            $wantsLogin = $loginUserName !== '' || $loginFullName !== '' || $loginEmail !== '' || $loginPassword !== '';
+            if ($wantsLogin) {
+                $userRes = hqPartnerEnsureUser(
+                    $pdo,
+                    $pid,
+                    $loginUserName,
+                    $loginFullName,
+                    $loginEmail,
+                    $loginPassword
+                );
+                if (empty($userRes['ok'])) {
+                    $_SESSION['hq_partner_form_draft'] = $_POST;
+                    $_SESSION['hq_partner_form_draft']['id'] = $pid;
+                    $_SESSION['hq_partner_form_error'] = 'Partner salvato, ma utente login: '
+                        . (string) ($userRes['error'] ?? 'errore');
+                    accRedirect('platform/partners.php?edit=' . $pid);
+                }
             }
-            accRedirect('platform/partners.php?edit=' . $pid);
+            unset($_SESSION['hq_partner_form_draft'], $_SESSION['hq_partner_form_error']);
+            accFlash($id > 0 ? 'Partner aggiornato.' : 'Partner creato.');
+            // Chiudi il popup: niente ?edit= / ?new= dopo un salvataggio ok.
+            accRedirect('platform/partners.php');
         }
         if ($action === 'assign_company') {
             $pid = (int) ($_POST['partner_id'] ?? 0);
@@ -89,6 +101,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             accRedirect('platform/partners.php');
         }
     } catch (Throwable $e) {
+        if ($action === 'save') {
+            $_SESSION['hq_partner_form_draft'] = $_POST;
+            $_SESSION['hq_partner_form_error'] = $e->getMessage();
+            $keepId = (int) ($_POST['id'] ?? 0);
+            accRedirect($keepId > 0
+                ? ('platform/partners.php?edit=' . $keepId)
+                : 'platform/partners.php?new=1');
+        }
         accFlash($e->getMessage(), 'err');
     }
     accRedirect('platform/partners.php');
@@ -119,16 +139,43 @@ foreach ($allPartners as $p) {
 $editId = (int) ($_GET['edit'] ?? 0);
 $wantNew = isset($_GET['new']);
 $edit = $editId > 0 ? hqPartnerById($pdo, $editId) : null;
+$formError = '';
+if (!empty($_SESSION['hq_partner_form_error']) && is_string($_SESSION['hq_partner_form_error'])) {
+    $formError = trim((string) $_SESSION['hq_partner_form_error']);
+    unset($_SESSION['hq_partner_form_error']);
+}
+$draft = null;
+if (!empty($_SESSION['hq_partner_form_draft']) && is_array($_SESSION['hq_partner_form_draft'])) {
+    $draft = $_SESSION['hq_partner_form_draft'];
+    unset($_SESSION['hq_partner_form_draft']);
+    $draftId = (int) ($draft['id'] ?? 0);
+    if ($draftId === $editId || ($editId <= 0 && $draftId <= 0 && $wantNew)) {
+        $edit = array_merge($edit ?: ['id' => $draftId], $draft);
+        if ($editId <= 0 && $draftId > 0) {
+            $editId = $draftId;
+            $wantNew = false;
+        }
+    }
+}
 $loginUser = null;
 $editCompanies = [];
 $unassignedCompanies = [];
-if ($edit) {
+if ($edit && (int) ($edit['id'] ?? 0) > 0) {
     $st = $pdo->prepare("SELECT id, username, full_name, email FROM users WHERE partner_id = ? AND role = 'partner' LIMIT 1");
     $st->execute([(int) $edit['id']]);
     $loginUser = $st->fetch() ?: null;
     $editCompanies = hqPartnerCompanies($pdo, (int) $edit['id']);
     $unassignedCompanies = hqCompaniesWithoutPartner($pdo);
 }
+if (is_array($draft)) {
+    $loginUser = [
+        'username' => (string) ($draft['login_username'] ?? ($loginUser['username'] ?? '')),
+        'full_name' => (string) ($draft['login_full_name'] ?? ($loginUser['full_name'] ?? '')),
+        'email' => (string) ($draft['login_email'] ?? ($loginUser['email'] ?? '')),
+    ];
+}
+$openPartnerForm = (bool) $edit || $wantNew || $formError !== '';
+$loginPasswordNeeded = is_array($draft) && trim((string) ($draft['login_password'] ?? '')) !== '';
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Vendite indirette', 'platform/partners.php');
@@ -207,15 +254,18 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
     <?php endif; ?>
 </section>
 
-<div class="hq-glass-overlay" id="partner-form" hidden data-hq-dialog<?php echo ($edit || $wantNew) ? ' data-hq-dialog-open-on-load' : ''; ?>>
+<div class="hq-glass-overlay" id="partner-form" hidden data-hq-dialog<?php echo $openPartnerForm ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="partner-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
-                <h2 id="partner-form-title"><?php echo $edit ? 'Modifica partner' : 'Nuovo partner di canale'; ?></h2>
+                <h2 id="partner-form-title"><?php echo ((int) ($edit['id'] ?? 0) > 0) ? 'Modifica partner' : 'Nuovo partner di canale'; ?></h2>
             </div>
             <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
         </header>
         <div class="hq-glass-body">
+            <?php if ($formError !== ''): ?>
+                <p class="banner is-err" role="alert" style="margin-top:0"><?php echo e($formError); ?></p>
+            <?php endif; ?>
             <form class="stack" method="post">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="save">
@@ -314,15 +364,19 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
                         <label>Email<?php echo hqFieldHelp('Email dell’account partner (notifiche e recupero).'); ?>
                             <input name="login_email" type="email" maxlength="190" value="<?php echo e((string) ($loginUser['email'] ?? '')); ?>">
                         </label>
-                        <label>Password <?php echo $loginUser ? '(lascia vuoto per non cambiare)' : ''; ?><?php echo hqFieldHelp('Password di accesso. In modifica, lascia vuoto per non cambiarla.'); ?>
-                            <input name="login_password" type="password" minlength="8" autocomplete="new-password">
+                        <label>Password <?php echo !empty($loginUser['username']) && !$loginPasswordNeeded ? '(lascia vuoto per non cambiare)' : ''; ?><?php echo hqFieldHelp('Password di accesso. In modifica, lascia vuoto per non cambiarla.'); ?>
+                            <input name="login_password" type="password" minlength="8" autocomplete="new-password"
+                                   <?php echo $loginPasswordNeeded ? ' required' : ''; ?>>
+                            <?php if ($loginPasswordNeeded): ?>
+                                <span class="hint">Per sicurezza va reinserita dopo l’errore.</span>
+                            <?php endif; ?>
                         </label>
                     </div>
                 </fieldset>
 
                 <div class="btn-row">
-                    <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva partner' : 'Crea partner'; ?></button>
-                    <?php if ($edit): ?>
+                    <button class="btn btn-primary" type="submit"><?php echo ((int) ($edit['id'] ?? 0) > 0) ? 'Salva partner' : 'Crea partner'; ?></button>
+                    <?php if ((int) ($edit['id'] ?? 0) > 0): ?>
                         <a class="btn" href="<?php echo e(accAppUrl('platform/partners.php')); ?>">Annulla</a>
                     <?php else: ?>
                         <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
@@ -333,7 +387,7 @@ accLayoutStart('Vendite indirette', 'platform/partners.php');
     </div>
 </div>
 
-<?php if ($edit): ?>
+<?php if ($edit && (int) ($edit['id'] ?? 0) > 0): ?>
 <section class="hq-panel" id="clienti">
     <header class="hq-panel-head hq-toolbar">
         <div>
