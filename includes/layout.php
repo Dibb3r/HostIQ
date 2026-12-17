@@ -144,10 +144,19 @@ function accLayoutStart(string $title, string $active): void
 <?php
 $impersonatingNow = function_exists('hqIsImpersonating') && hqIsImpersonating();
 $impersonatingPartner = $impersonatingNow && function_exists('accIsPartner') && accIsPartner($user);
-// Platform/partner in ambiente cliente (Apri ambiente), senza simulazione utente
-$tenantConsoleBar = $inTenant && !$impersonatingNow && ($isPlatform || $isPartner) && is_array($workingCo);
+$workingIsOfficeRent = false;
+if ($inTenant && is_array($workingCo) && function_exists('hqPartnerById') && function_exists('hqPartnerIsOfficeRent')) {
+    $wPid = (int) ($workingCo['partner_id'] ?? 0);
+    if ($wPid > 0) {
+        $wPartner = hqPartnerById($pdo, $wPid);
+        $workingIsOfficeRent = $wPartner ? hqPartnerIsOfficeRent($wPartner) : false;
+    }
+}
+// Apri ambiente: barra tenant anche se stai simulando il partner (altrimenti sembra “il tuo” admin)
+$tenantConsoleBar = $inTenant && ($isPlatform || $isPartner) && is_array($workingCo)
+    && (!$impersonatingNow || $impersonatingPartner);
 $tenantBarPartnerName = '';
-if ($tenantConsoleBar) {
+if ($tenantConsoleBar || ($impersonatingPartner && $inTenant && is_array($workingCo))) {
     $tPid = (int) ($workingCo['partner_id'] ?? 0);
     if ($tPid > 0 && function_exists('hqPartnerById')) {
         $tPartner = hqPartnerById($pdo, $tPid);
@@ -165,9 +174,12 @@ if ($platformHome) {
 if ($impersonatingPartner) {
     $bodyClasses[] = 'is-impersonating-partner';
 }
-if ($tenantConsoleBar) {
+if ($tenantConsoleBar && !$impersonatingNow) {
     $bodyClasses[] = 'is-tenant-console-bar';
     $bodyClasses[] = $isPartner ? 'is-tenant-bar-partner' : 'is-tenant-bar-platform';
+}
+if ($impersonatingPartner && $inTenant) {
+    $bodyClasses[] = 'is-impersonating-in-tenant';
 }
 ?>
 <body class="<?php echo e(implode(' ', $bodyClasses)); ?>"<?php
@@ -185,28 +197,43 @@ if ($tenantConsoleBar) {
     $impBannerName = (string) (($user['full_name'] ?? '') !== '' ? $user['full_name'] : ($user['username'] ?? ''));
     $impBannerUser = (string) ($user['username'] ?? '');
     $impFrom = hqGetImpersonator();
+    $envLabel = $workingIsOfficeRent ? 'Ambiente affittuario' : 'Ambiente cliente';
     ?>
-    <div class="hq-impersonate-banner<?php echo $impersonatingPartner ? ' is-partner' : ' is-user'; ?>" role="status">
+    <div class="hq-impersonate-banner<?php echo $impersonatingPartner ? ' is-partner' : ' is-user'; ?><?php echo ($impersonatingPartner && $inTenant) ? ' is-in-tenant' : ''; ?>" role="status">
         <div class="hq-impersonate-banner-text">
             <span><?php echo $impersonatingPartner ? 'Simulazione partner' : 'Simulazione utente'; ?>
                 <strong><?php echo e($impBannerName); ?></strong> (@<?php echo e($impBannerUser); ?>)<?php
             if ($impFrom && ($impFrom['username'] ?? '') !== ''):
                 ?> · da @<?php echo e((string) $impFrom['username']); ?><?php
-            endif; ?></span>
+            endif;
+            if ($impersonatingPartner && $inTenant && is_array($workingCo)):
+                ?> · <?php echo e($envLabel); ?> <strong><?php echo e((string) ($workingCo['name'] ?? '')); ?></strong><?php
+            endif;
+            ?></span>
         </div>
-        <form method="post" action="<?php echo e(accAppUrl('platform/impersonate.php')); ?>" class="hq-impersonate-banner-exit">
-            <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-            <input type="hidden" name="action" value="stop">
-            <button type="submit" class="hq-impersonate-exit-btn" title="Torna a platform">
-                Torna a platform
-            </button>
-        </form>
+        <div class="hq-impersonate-banner-actions">
+            <?php if ($impersonatingPartner && $inTenant): ?>
+                <a class="hq-impersonate-exit-btn" href="<?php echo e(accAppUrl('platform/exit_tenant.php')); ?>"
+                   title="Torna alla console partner (resta in simulazione)">
+                    Esci → console partner
+                </a>
+            <?php endif; ?>
+            <form method="post" action="<?php echo e(accAppUrl('platform/impersonate.php')); ?>" class="hq-impersonate-banner-exit">
+                <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
+                <input type="hidden" name="action" value="stop">
+                <button type="submit" class="hq-impersonate-exit-btn" title="Torna a platform">
+                    Torna a platform
+                </button>
+            </form>
+        </div>
     </div>
 <?php elseif ($tenantConsoleBar): ?>
     <div class="hq-tenant-console-banner<?php echo $isPartner ? ' is-partner' : ' is-platform'; ?>" role="status">
         <div class="hq-impersonate-banner-text">
             <span><?php
-                if ($isPartner) {
+                if ($isPartner && $workingIsOfficeRent) {
+                    echo 'Ambiente affittuario (landlord)';
+                } elseif ($isPartner) {
                     echo 'Ambiente cliente (partner)';
                 } else {
                     echo 'Ambiente cliente (supporto Core-One)';
@@ -238,7 +265,7 @@ if ($tenantConsoleBar) {
             <?php elseif ($partnerHome): ?>
                 <p class="nav-section-label">Canale partner</p>
             <?php elseif ($inTenant): ?>
-                <p class="nav-section-label">Ambiente cliente</p>
+                <p class="nav-section-label"><?php echo !empty($workingIsOfficeRent) ? 'Ambiente affittuario' : 'Ambiente cliente'; ?></p>
             <?php endif; ?>
             <?php foreach ($nav as $href => $item): ?>
                 <a class="<?php echo $active === $href ? 'is-on' : ''; ?>" href="<?php echo e(accAppUrl($href)); ?>">

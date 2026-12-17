@@ -203,7 +203,10 @@ accLayoutStart($isOfficeRent ? 'Affittuari' : 'Console partner', 'partner/index.
     <header class="hq-panel-head hq-toolbar">
         <div>
             <h2>Affittuari</h2>
-            <p>Aziende del building. Dopo la creazione assegna uffici/sale da Spazi e totem.</p>
+            <p>
+                Ogni riga è un’<strong>azienda</strong> (tenant). Le persone che usano l’ufficio (anche più di una)
+                si gestiscono dentro l’ambiente → Anagrafiche / utenti. Lo spazio si assegna da Spazi e totem.
+            </p>
         </div>
         <div class="btn-row">
             <a class="btn" href="<?php echo e(accAppUrl('partner/spaces.php')); ?>">Spazi e totem</a>
@@ -216,11 +219,19 @@ accLayoutStart($isOfficeRent ? 'Affittuari' : 'Console partner', 'partner/index.
     <?php else: ?>
         <div class="hq-table-wrap">
             <table class="hq-table">
-                <thead><tr><th>Affittuario</th><th>Spazi assegnati</th><th>Stato</th><th>Billing</th><th></th></tr></thead>
+                <thead><tr><th>Affittuario (azienda)</th><th>Spazi</th><th>Persone</th><th>Stato</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($companies as $c):
                     $cid = (int) $c['id'];
                     $assigned = $orByCompany[$cid] ?? [];
+                    $peopleN = 0;
+                    try {
+                        $stP = $pdo->prepare('SELECT COUNT(*) FROM people WHERE company_id = ?');
+                        $stP->execute([$cid]);
+                        $peopleN = (int) $stP->fetchColumn();
+                    } catch (Throwable $e) {
+                        $peopleN = 0;
+                    }
                     ?>
                     <tr>
                         <td>
@@ -241,15 +252,15 @@ accLayoutStart($isOfficeRent ? 'Affittuari' : 'Console partner', 'partner/index.
                                 ?>
                             <?php endif; ?>
                         </td>
+                        <td><?php echo $peopleN; ?></td>
                         <td><?php echo e((string) $c['status']); ?></td>
-                        <td><?php echo e((string) $c['billing_status']); ?></td>
                         <td class="btn-row">
                             <a class="btn" href="<?php echo e(accAppUrl('legal/index.php?company_id=' . $cid)); ?>">Legale</a>
                             <form method="post">
                                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                 <input type="hidden" name="action" value="switch">
                                 <input type="hidden" name="company_id" value="<?php echo $cid; ?>">
-                                <button class="btn btn-primary" type="submit">Apri ambiente</button>
+                                <button class="btn btn-primary" type="submit" title="Entra nella console dell’affittuario (brand, anagrafiche, inviti)">Apri console</button>
                             </form>
                         </td>
                     </tr>
@@ -257,6 +268,10 @@ accLayoutStart($isOfficeRent ? 'Affittuari' : 'Console partner', 'partner/index.
                 </tbody>
             </table>
         </div>
+        <p class="hint" style="margin-top:10px">
+            <strong>Apri console</strong> non è la Platform: è l’ambiente HostIQ di quell’azienda (come se fossi il loro admin).
+            In simulazione partner la barra indica «Ambiente affittuario»; usa <em>Esci → console partner</em> per tornare qui.
+        </p>
     <?php endif; ?>
 </section>
 

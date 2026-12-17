@@ -2095,6 +2095,12 @@ body.is-tenant-console-bar .side {
     color: #eef2ff;
     box-shadow: 0 2px 10px rgba(49, 46, 129, 0.4);
 }
+/* Simula partner + dentro tenant: indigo → cyan (stai nell’ambiente affittuario) */
+.hq-impersonate-banner.is-partner.is-in-tenant {
+    background: linear-gradient(90deg, #312e81 0%, #0e7490 55%, #06b6d4 100%);
+    color: #ecfeff;
+    box-shadow: 0 2px 10px rgba(14, 116, 144, 0.35);
+}
 .hq-impersonate-banner-text {
     min-width: 0;
     overflow: hidden;
@@ -2102,6 +2108,16 @@ body.is-tenant-console-bar .side {
     white-space: nowrap;
 }
 .hq-impersonate-banner-text strong { font-weight: 800; }
+.hq-impersonate-banner-actions {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.4rem;
+}
+.hq-impersonate-banner-exit {
+    display: inline;
+    margin: 0;
+}
 .hq-impersonate-exit-btn {
     flex-shrink: 0;
     border: 1px solid rgba(255, 247, 237, 0.55);
@@ -2112,12 +2128,19 @@ body.is-tenant-console-bar .side {
     font-size: 0.8rem;
     font-weight: 700;
     cursor: pointer;
+    text-decoration: none;
+    display: inline-flex;
+    align-items: center;
 }
 .hq-impersonate-banner.is-partner .hq-impersonate-exit-btn {
     border-color: rgba(238, 242, 255, 0.55);
 }
+.hq-impersonate-banner.is-partner.is-in-tenant .hq-impersonate-exit-btn {
+    border-color: rgba(236, 254, 255, 0.55);
+}
 .hq-impersonate-exit-btn:hover { background: rgba(0, 0, 0, 0.28); }
-body[data-impersonating="1"] .side {
+body[data-impersonating="1"] .side,
+body.is-impersonating-in-tenant .side {
     top: 0;
     height: calc(100vh - 2.65rem);
 }
