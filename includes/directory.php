@@ -169,6 +169,14 @@ function accIsKnownBranch(int $branchId): bool
             return true;
         }
     }
+    // Kiosk / senza tenant in sessione: accBranches() è vuoto — valida la sede in DB.
+    global $pdo;
+    if ($pdo instanceof PDO && function_exists('hqBranchById')) {
+        $row = hqBranchById($pdo, $branchId);
+        if ($row && (($row['status'] ?? 'active') === 'active')) {
+            return true;
+        }
+    }
     return false;
 }
 

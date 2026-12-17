@@ -6,15 +6,39 @@ require __DIR__ . '/_init.php';
 
 $branchId = (int) ($gate['sd_branch_id'] ?? 0);
 $token = urlencode((string) $gate['token']);
-$ready = $branchId > 0 && accIsKnownBranch($branchId);
+$isBuilding = function_exists('hqGateIsBuildingTotem') && hqGateIsBuildingTotem($gate);
+if ($isBuilding && $branchId <= 0 && function_exists('hqOrSyncBuildingGateBranches')) {
+    $pid = (int) ($gate['partner_id'] ?? 0);
+    if ($pid > 0) {
+        hqOrSyncBuildingGateBranches($pdo, $pid);
+        $gate = accGateByToken($pdo, (string) $gate['token']) ?: $gate;
+        $GLOBALS['hq_kiosk_gate'] = $gate;
+        $branchId = (int) ($gate['sd_branch_id'] ?? 0);
+    }
+}
+$branchReady = $branchId > 0 && accIsKnownBranch($branchId);
+// Totem Office Rent: check-in invito sempre ok (sede dall’invito); walk-in solo con sede tecnica.
+$ready = $isBuilding || $branchReady;
+$allowWalkIn = $branchReady;
+
+$welcomeLead = accKioskWelcomeLead($branchId);
+if ($isBuilding && function_exists('hqPartnerForGate')) {
+    $bp = hqPartnerForGate($pdo, $gate);
+    if ($bp) {
+        $orName = function_exists('hqOrPartnerDisplayName')
+            ? hqOrPartnerDisplayName($bp)
+            : (string) ($bp['firm_name'] ?? 'building');
+        $welcomeLead = 'Benvenuto in ' . $orName;
+    }
+}
 
 accKioskStart($pdo, $gate, 'Check in', false, true);
-$playlist = accKioskStageBegin($pdo, 'Check in');
+$playlist = accKioskStageBegin($pdo, 'Check in', $gate);
 ?>
         <div class="stage-chip">
             <p class="stage-kicker">Check-in</p>
             <?php if ($ready): ?>
-                <p class="stage-lead"><?php echo e(accKioskWelcomeLead($branchId)); ?></p>
+                <p class="stage-lead"><?php echo e($welcomeLead); ?></p>
                 <p class="stage-sub">Seleziona una modalità di ingresso</p>
             <?php endif; ?>
         </div>
@@ -29,6 +53,7 @@ $playlist = accKioskStageBegin($pdo, 'Check in');
                         <small>Inquadra il QR ricevuto per email</small>
                     </span>
                 </button>
+                <?php if ($allowWalkIn): ?>
                 <button type="button" class="welcome-cta welcome-cta-out stage-choice" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/walkin.php?g=' . $token)); ?>">
                     <span class="stage-choice-copy">
                         <strong>Non ho un invito</strong>
@@ -36,7 +61,11 @@ $playlist = accKioskStageBegin($pdo, 'Check in');
                     </span>
                     <?php echo accIcon('in'); ?>
                 </button>
+                <?php endif; ?>
             </div>
+            <?php if ($isBuilding && !$allowWalkIn): ?>
+                <p class="hint" style="margin-top:12px;text-align:center">Sul totem building serve un invito QR dell’affittuario.</p>
+            <?php endif; ?>
         <?php endif; ?>
         <button type="button" class="stage-back" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/index.php?g=' . $token)); ?>">Torna allo schermo welcome</button>
 <?php

@@ -261,9 +261,38 @@ function hqOrSpaceAssign(PDO $pdo, int $partnerId, int $spaceId, int $companyId)
             $spaceId,
             $partnerId,
         ]);
+        hqOrSyncBuildingGateBranches($pdo, $partnerId);
         return ['ok' => true];
     } catch (Throwable $e) {
         return ['ok' => false, 'error' => $e->getMessage()];
+    }
+}
+
+/**
+ * Collega i totem building senza sede alla prima sede tenant disponibile.
+ */
+function hqOrSyncBuildingGateBranches(PDO $pdo, int $partnerId): void
+{
+    if ($partnerId <= 0) {
+        return;
+    }
+    $branchId = 0;
+    foreach (hqOrSpaces($pdo, $partnerId, true) as $s) {
+        if ((int) ($s['tenant_branch_id'] ?? 0) > 0) {
+            $branchId = (int) $s['tenant_branch_id'];
+            break;
+        }
+    }
+    if ($branchId <= 0) {
+        return;
+    }
+    try {
+        $pdo->prepare(
+            'UPDATE gates SET sd_branch_id = ?
+             WHERE partner_id = ? AND (sd_branch_id IS NULL OR sd_branch_id = 0)'
+        )->execute([$branchId, $partnerId]);
+    } catch (Throwable $e) {
+        // ignore
     }
 }
 
@@ -299,7 +328,7 @@ function hqOrBuildingGateSave(PDO $pdo, int $partnerId, string $name, int $gateI
     if ($name === '') {
         $name = 'Reception building';
     }
-    // Sede tecnica: primo spazio assegnato, altrimenti 0 (building mode)
+    // Sede tecnica: primo spazio assegnato (opzionale: building resta usabile anche a 0)
     $branchId = 0;
     foreach (hqOrSpaces($pdo, $partnerId, true) as $s) {
         if ((int) ($s['tenant_branch_id'] ?? 0) > 0) {
@@ -315,9 +344,11 @@ function hqOrBuildingGateSave(PDO $pdo, int $partnerId, string $name, int $gateI
             if (!$row) {
                 return ['ok' => false, 'error' => 'Totem non trovato.'];
             }
+            // Non azzerare una sede già impostata se ancora non ci sono spazi assegnati
+            $useBranch = $branchId > 0 ? $branchId : (int) ($row['sd_branch_id'] ?? 0);
             $pdo->prepare(
                 'UPDATE gates SET name = ?, sd_branch_id = ?, partner_id = ?, active = 1 WHERE id = ?'
-            )->execute([$name, $branchId, $partnerId, $gateId]);
+            )->execute([$name, $useBranch, $partnerId, $gateId]);
             return ['ok' => true, 'id' => $gateId, 'token' => (string) $row['token']];
         }
         $token = function_exists('accToken') ? accToken() : bin2hex(random_bytes(24));

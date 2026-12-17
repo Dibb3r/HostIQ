@@ -26,6 +26,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $branchId = (int) $gate['sd_branch_id'];
 $token = urlencode((string) $gate['token']);
+$isBuilding = function_exists('hqGateIsBuildingTotem') && hqGateIsBuildingTotem($gate);
+if ($isBuilding && $branchId <= 0 && function_exists('hqOrSyncBuildingGateBranches')) {
+    $pid = (int) ($gate['partner_id'] ?? 0);
+    if ($pid > 0) {
+        hqOrSyncBuildingGateBranches($pdo, $pid);
+        $gate = accGateByToken($pdo, (string) $gate['token']) ?: $gate;
+        $GLOBALS['hq_kiosk_gate'] = $gate;
+        $branchId = (int) ($gate['sd_branch_id'] ?? 0);
+    }
+}
 $ready = $branchId > 0 && accIsKnownBranch($branchId);
 $nextBadge = accRfidNextAvailable($pdo);
 $walkCta = $nextBadge
@@ -39,7 +49,9 @@ $playlist = accKioskStageBegin($pdo, 'Registrazione');
             <p class="stage-kicker">Registrazione</p>
             <h1 class="stage-title">Registrati</h1>
             <?php if (!$ready): ?>
-                <p class="stage-banner is-err">Questo ingresso non ha una sede. Chiedi in portineria di assegnarla in Ingressi.</p>
+                <p class="stage-banner is-err"><?php echo $isBuilding
+                    ? 'Registrazione senza invito non disponibile sul totem building. Usa il QR ricevuto dall’affittuario.'
+                    : 'Questo ingresso non ha una sede. Chiedi in portineria di assegnarla in Ingressi.'; ?></p>
             <?php else: ?>
                 <p class="stage-lead"><?php echo e(accBranchName($branchId)); ?> — serve un referente interno. Indica ufficio/sala, magazzino o zona cantiere.</p>
                 <?php if ($error): ?><p class="stage-banner is-err" role="alert"><?php echo e($error); ?></p><?php endif; ?>
