@@ -232,13 +232,18 @@ accLayoutStart('Spazi e totem', 'partner/spaces.php');
             <table class="hq-table">
                 <thead><tr><th>Nome</th><th>Link kiosk</th><th></th></tr></thead>
                 <tbody>
-                <?php foreach ($gates as $g): ?>
+                <?php foreach ($gates as $g):
+                    $kioskUrl = accAppUrl('kiosk/index.php?g=' . (string) $g['token']);
+                    ?>
                     <tr>
                         <td><strong><?php echo e((string) $g['name']); ?></strong></td>
                         <td>
-                            <a href="<?php echo e(accAppUrl('kiosk/index.php?g=' . urlencode((string) $g['token']))); ?>" target="_blank" rel="noopener">
-                                <?php echo e(accAppUrl('kiosk/index.php?g=' . urlencode((string) $g['token']))); ?>
-                            </a>
+                            <div class="hq-kiosk-link">
+                                <a href="<?php echo e(accAppUrl('kiosk/index.php?g=' . urlencode((string) $g['token']))); ?>" target="_blank" rel="noopener">
+                                    <?php echo e($kioskUrl); ?>
+                                </a>
+                                <button type="button" class="btn" data-hq-copy="<?php echo e($kioskUrl); ?>">Copia link</button>
+                            </div>
                         </td>
                         <td>
                             <form method="post" class="btn-row" style="margin:0">
@@ -326,5 +331,30 @@ accLayoutStart('Spazi e totem', 'partner/spaces.php');
         </div>
     <?php endif; ?>
 </section>
-<?php
-accLayoutEnd();
+<script>
+document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('[data-hq-copy]');
+    if (!btn) return;
+    var url = btn.getAttribute('data-hq-copy') || '';
+    if (!url) return;
+    var label = btn.textContent;
+    function done(ok) {
+        btn.textContent = ok ? 'Copiato' : 'Errore';
+        window.setTimeout(function () { btn.textContent = label; }, 1600);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(function () { done(true); }).catch(function () { done(false); });
+        return;
+    }
+    var ta = document.createElement('textarea');
+    ta.value = url;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    document.body.appendChild(ta);
+    ta.select();
+    try { done(document.execCommand('copy')); } catch (e) { done(false); }
+    document.body.removeChild(ta);
+});
+</script>
+<?php accLayoutEnd(); ?>
