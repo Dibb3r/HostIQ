@@ -175,8 +175,11 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
                     <?php
                     $kind = (string) ($row['holder_kind'] ?? 'pool');
                     $who = trim((string) ($row['holder_name'] ?? ''));
-                    if ($who === '' && $kind === 'pool') {
-                        $who = (string) ($row['visitor_name'] ?? '');
+                    if ($kind === 'pool') {
+                        $who = trim((string) ($row['visitor_name'] ?? ''));
+                        if ($who === '' && ($row['status'] ?? '') === 'available') {
+                            $who = 'Pool libero';
+                        }
                     }
                     $digitalToken = trim((string) ($row['digital_token'] ?? ''));
                     $ref = trim((string) ($row['host_name'] ?? ''));
@@ -279,30 +282,13 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
                     </label>
                 </div>
 
-                <!-- Ospite: campi liberi titolare -->
+                <!-- Ospite: pool temporaneo, senza titolare fisso -->
                 <div class="js-kind-pool" <?php echo $formKind === 'pool' ? '' : 'hidden'; ?>>
-                    <div class="hq-form-grid hq-form-grid-3">
-                        <label>Titolare<?php echo hqFieldHelp('Ospite a cui è associato il badge.'); ?>
-                            <input name="holder_name" id="badge-holder-name-pool" maxlength="160"
-                                   value="<?php echo e($formKind === 'pool' ? $holderLabel : ''); ?>"
-                                   placeholder="Nome e cognome" autocomplete="off">
-                        </label>
-                        <label>Email
-                            <input name="holder_email" id="badge-holder-email-pool" type="email" maxlength="190"
-                                   value="<?php echo e($formKind === 'pool' ? (string) ($editing['holder_email'] ?? '') : ''); ?>"
-                                   placeholder="Opzionale" autocomplete="off">
-                        </label>
-                        <label>Telefono
-                            <input name="holder_phone" id="badge-holder-phone-pool" maxlength="60"
-                                   value="<?php echo e($formKind === 'pool' ? (string) ($editing['holder_phone'] ?? '') : ''); ?>"
-                                   placeholder="Opzionale" autocomplete="off">
-                        </label>
-                        <label>Azienda
-                            <input name="holder_company" id="badge-holder-company-pool" maxlength="160"
-                                   value="<?php echo e($formKind === 'pool' ? (string) ($editing['holder_company'] ?? '') : ''); ?>"
-                                   placeholder="Opzionale" autocomplete="off">
-                        </label>
-                    </div>
+                    <p class="note">
+                        Badge <strong>Ospite</strong> = pool visitatori. Servono solo numero e codice RFID.
+                        Al check-in il totem chiede nome/cognome e dice «Prendi il badge n° …».
+                        In uscita il badge torna disponibile.
+                    </p>
                 </div>
 
                 <!-- Dipendente / consulente / fornitore / cliente: menù anagrafica -->
@@ -333,8 +319,8 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
                     <input type="hidden" name="holder_name" id="badge-holder-name" value="<?php echo e($formKind !== 'pool' ? $holderLabel : ''); ?>">
                 </div>
 
-                <!-- Referente: menù solo dipendenti; obbligatorio tranne dipendente (opzionale) -->
-                <div class="js-kind-host">
+                <!-- Referente: menù solo dipendenti; obbligatorio per esterni; non per pool ospite -->
+                <div class="js-kind-host" <?php echo $formKind === 'pool' ? 'hidden' : ''; ?>>
                     <div class="hq-form-grid hq-form-grid-3">
                         <label>Filtra referente
                             <input type="search" id="badge-host-filter" maxlength="80" autocomplete="off"
@@ -508,7 +494,7 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
         );
         var k = kind();
         if (hostSelect) {
-            hostSelect.required = k !== 'employee';
+            hostSelect.required = k === 'consultant' || k === 'supplier' || k === 'client';
         }
         applyHost();
     }
@@ -518,18 +504,19 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
         var kindChanged = lastKind !== null && lastKind !== k;
         var pool = form.querySelector('.js-kind-pool');
         var person = form.querySelector('.js-kind-person');
+        var hostBox = form.querySelector('.js-kind-host');
         var hostOpt = form.querySelector('.js-host-optional');
         var hostLabelEl = document.getElementById('badge-host-label');
         if (pool) pool.hidden = k !== 'pool';
         if (person) person.hidden = k === 'pool';
+        if (hostBox) hostBox.hidden = k === 'pool';
         if (hostOpt) hostOpt.hidden = k !== 'employee';
         if (hostLabelEl) {
-            hostLabelEl.textContent = (k === 'pool')
-                ? 'Referente aziendale'
-                : (k === 'employee' ? 'Referente interno (opzionale)' : 'Referente interno');
+            hostLabelEl.textContent = k === 'employee' ? 'Referente interno (opzionale)' : 'Referente interno';
         }
         setDisabled(pool);
         setDisabled(person);
+        setDisabled(hostBox);
         if (kindChanged && personFilter) personFilter.value = '';
         var preservePerson = kindChanged || k === 'pool'
             ? ''

@@ -433,7 +433,10 @@ function accRfidReleaseFromVisit(PDO $pdo, int $visitId): void
     }
     if ($rfidId > 0) {
         $pdo->prepare(
-            "UPDATE rfid_badges SET status = 'available', visit_id = NULL WHERE id = ? AND holder_kind = 'pool'"
+            "UPDATE rfid_badges SET status = 'available', visit_id = NULL,
+                person_id = NULL, holder_name = '', holder_email = '', holder_phone = '', holder_company = '',
+                host_person_id = NULL, host_name = '', host_email = '', host_phone = ''
+             WHERE id = ? AND holder_kind = 'pool'"
         )->execute([$rfidId]);
     }
     $pdo->prepare('UPDATE visits SET rfid_badge_id = NULL WHERE id = ?')->execute([$visitId]);
@@ -667,13 +670,17 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
         return ['ok' => false, 'error' => 'Indica il codice RFID del badge.'];
     }
     if ($kind === 'pool') {
-        // Ospite: anagrafica/titolare richiesti in creazione (come da UX)
-        if ($holderName === '') {
-            return ['ok' => false, 'error' => 'Per l’ospite indica nome e cognome del titolare.'];
-        }
-        if ($hostName === '') {
-            return ['ok' => false, 'error' => 'Per l’ospite indica il referente aziendale.'];
-        }
+        // Pool visitatori: badge riutilizzabile, senza titolare.
+        // Nome/referente dell’ospite si registrano al check-in sulla visita.
+        $personId = 0;
+        $holderName = '';
+        $holderEmail = '';
+        $holderPhone = '';
+        $holderCompany = '';
+        $hostPersonId = 0;
+        $hostName = '';
+        $hostEmail = '';
+        $hostPhone = '';
     } elseif ($kind === 'employee') {
         if ($holderName === '' && $personId <= 0) {
             return ['ok' => false, 'error' => 'Seleziona un dipendente dall’anagrafica.'];
@@ -810,9 +817,9 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
     }
 
     $statusIn = (string) ($in['status'] ?? '');
-    $storeHost = ($kind !== 'employee') || $hostName !== '';
-    // Dipendente: referente opzionale; ospite e esterni: sì
-    if ($kind === 'employee' && $hostName === '') {
+    $storeHost = ($kind !== 'employee' && $kind !== 'pool') || $hostName !== '';
+    // Dipendente: referente opzionale; pool ospite: nessuno (check-in); esterni: sì
+    if (($kind === 'employee' || $kind === 'pool') && $hostName === '') {
         $storeHost = false;
         $hostPersonId = 0;
     }

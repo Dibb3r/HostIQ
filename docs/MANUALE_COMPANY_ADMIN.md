@@ -113,12 +113,12 @@ Senza template Meta approvato l’invio business-initiated non parte.
 - Walk-in / invito QR: check-in ospite con **ack informativa privacy** obbligatorio.  
 - RFID **consulente/fornitore/cliente**: ingresso permanente (**referente interno obbligatorio**, scelto da menù dipendenti; email/telefono dal referente).  
 - RFID **dipendente**: bloccato al totem ospiti (timbratura aziendale); selezioni il dipendente dall’anagrafica; **referente interno opzionale** (H&S / sicurezza).  
-- RFID **ospite**: nome e cognome titolare, email, telefono, azienda + **referente aziendale** (menù referenti).  
-- RFID **pool** già in uso: uscita visita.  
+- RFID **ospite (pool)**: badge temporanei da lasciare in reception. In **Nuovo** scegli tipo Ospite e inserisci solo **numero** + **codice RFID** (niente nome/cognome). Al check-in walk-in/invito il visitatore si identifica e il totem dice **Prendi il badge n° X**.  
+- RFID **pool** già in uso: scansione = uscita visita; il badge torna libero.  
 - Pulsante **Usa**: codice a mano anche senza fotocamera.
 
 In **Badge** vedi: **acquistati** (billing) · **registrati** · **liberi** (acquistati − registrati) · pool ospiti disponibili.  
-Crea badge fisici fino agli slot liberi; associali a dipendenti / ospiti / consulenti / fornitori / clienti e al referente.  
+Crea badge fisici fino agli slot liberi. **Ospite** = pool senza titolare; dipendenti / consulenti / fornitori / clienti si associano all’anagrafica (referente interno dove previsto).  
 **Unicità in azienda:** numero badge, codice RFID e QR non si ripetono nello stesso tenant (vale per tutte le sedi, filiali e cantieri). Una persona = un solo badge RFID attivo.
 
 ---
@@ -228,7 +228,7 @@ Non sono contratti firmati finché non validati legalmente.
 - Lo **stock commerciale** (Preventivi / Segna pagato) alza `badges_qty` sull’azienda.  
 - Al totem un badge è **disponibile** solo se esiste in magazzino RFID **e** non è già assegnato.  
 - Se il cliente non ha pagato, o i badge non sono stati creati/assegnati, il kiosk può mostrare «nessun badge disponibile» anche con stock > 0 in preventivo.  
-- Assegna i badge da **Badge** (pool ospiti o permanenti) dopo il pagamento.
+- Registra i badge da **Badge** dopo il pagamento: **Ospite** = pool (solo n° + RFID); permanenti = anagrafica.
 
 ## 11. Buone pratiche
 

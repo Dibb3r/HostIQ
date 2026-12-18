@@ -149,11 +149,11 @@ Seed demo: `tools/seed_demo_company.php` → **Demo SpA**.
 | Invito / QR | Check-in ospite (+ ack privacy) |
 | RFID consulente / fornitore / cliente | Ingresso permanente (referente interno obbligatorio) |
 | RFID dipendente | Bloccato: timbratura aziendale; referente H&S opzionale |
-| RFID ospite (pool) | Temporaneo; titolare + referente aziendale in anagrafica badge |
+| RFID ospite (pool) | Temporaneo riutilizzabile: in Badge solo n° + RFID; titolare/referente al check-in visita |
 | RFID pool in uso | Uscita visita |
 | Manuale «Usa» | RFID + invito anche senza fotocamera |
 
-**Stock:** `companies.badges_qty` (acquistati) − badge registrati = **liberi**. Form Nuovo: ospite (campi liberi) · dipendente/consulente/fornitore/cliente (picker anagrafica) · referente sempre da menù dipendenti (email/tel dal referente).  
+**Stock:** `companies.badges_qty` (acquistati) − badge registrati = **liberi**. Form Nuovo: ospite/pool (solo n° + RFID) · dipendente/consulente/fornitore/cliente (picker anagrafica) · referente da menù dipendenti dove previsto.  
 **Unicità per azienda:** `badge_number` / `rfid_code` unici su `(company_id, …)`; QR token univoco; una persona → un RFID attivo (tutte le sedi/cantieri).
 
 ### 4.6 Emergenza
