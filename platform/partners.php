@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             }
             $name = (string) (hqCompanyById($pdo, $cid)['name'] ?? '');
             accFlash('Cliente collegato al partner: ' . $name . '.');
-            accRedirect('platform/partners.php?edit=' . $pid . '#clienti');
+            accRedirect('platform/partners.php?id=' . $pid . '#clienti');
         }
         if ($action === 'unassign_company') {
             $pid = (int) ($_POST['partner_id'] ?? 0);
@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 throw new InvalidArgumentException((string) ($result['error'] ?? 'Scollegamento non riuscito.'));
             }
             accFlash('Cliente scollegato (ora vendita diretta Core-One).');
-            accRedirect('platform/partners.php?edit=' . $pid . '#clienti');
+            accRedirect('platform/partners.php?id=' . $pid . '#clienti');
         }
         if ($action === 'anonymize') {
             $pid = (int) ($_POST['partner_id'] ?? 0);
@@ -79,7 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 ]);
             }
             accFlash('Partner anonimizzato e disattivato. I clienti restano collegati allo storico canale.');
-            accRedirect('platform/partners.php?edit=' . $pid);
+            accRedirect('platform/partners.php');
         }
         if ($action === 'delete') {
             $pid = (int) ($_POST['partner_id'] ?? 0);
@@ -137,8 +137,11 @@ foreach ($allPartners as $p) {
     $partners[] = $p;
 }
 $editId = (int) ($_GET['edit'] ?? 0);
+$viewId = (int) ($_GET['id'] ?? 0);
 $wantNew = isset($_GET['new']);
-$edit = $editId > 0 ? hqPartnerById($pdo, $editId) : null;
+$wantEditForm = $editId > 0;
+$partnerIdView = $editId > 0 ? $editId : $viewId;
+$edit = $partnerIdView > 0 ? hqPartnerById($pdo, $partnerIdView) : null;
 $formError = '';
 if (!empty($_SESSION['hq_partner_form_error']) && is_string($_SESSION['hq_partner_form_error'])) {
     $formError = trim((string) $_SESSION['hq_partner_form_error']);
@@ -149,11 +152,15 @@ if (!empty($_SESSION['hq_partner_form_draft']) && is_array($_SESSION['hq_partner
     $draft = $_SESSION['hq_partner_form_draft'];
     unset($_SESSION['hq_partner_form_draft']);
     $draftId = (int) ($draft['id'] ?? 0);
-    if ($draftId === $editId || ($editId <= 0 && $draftId <= 0 && $wantNew)) {
+    if ($draftId === $partnerIdView || ($partnerIdView <= 0 && $draftId <= 0 && $wantNew) || $formError !== '') {
         $edit = array_merge($edit ?: ['id' => $draftId], $draft);
-        if ($editId <= 0 && $draftId > 0) {
+        if ($draftId > 0) {
             $editId = $draftId;
+            $partnerIdView = $draftId;
+            $wantEditForm = true;
             $wantNew = false;
+        } elseif ($wantNew || $formError !== '') {
+            $wantEditForm = true;
         }
     }
 }
@@ -174,7 +181,7 @@ if (is_array($draft)) {
         'email' => (string) ($draft['login_email'] ?? ($loginUser['email'] ?? '')),
     ];
 }
-$openPartnerForm = (bool) $edit || $wantNew || $formError !== '';
+$openPartnerForm = $wantEditForm || $wantNew || $formError !== '';
 $loginPasswordNeeded = is_array($draft) && trim((string) ($draft['login_password'] ?? '')) !== '';
 
 require dirname(__DIR__) . '/includes/layout.php';

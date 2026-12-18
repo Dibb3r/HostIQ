@@ -19,7 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             }
             if ($id) {
                 accFlash('Azienda aggiornata.');
-                accRedirect('platform/tenants.php?edit=' . $cid);
+                // Chiudi il popup: niente ?edit= dopo un salvataggio ok.
+                accRedirect('platform/tenants.php');
             }
             // Prima cosa dopo un nuovo tenant: offerta iniziale in Billing.
             accFlash(
@@ -211,7 +212,7 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
             <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
         </header>
         <div class="hq-glass-body">
-            <form class="stack" method="post" id="tenant-save-form">
+            <form class="stack" method="post" id="tenant-save-form" action="<?php echo e(accAppUrl('platform/tenants.php')); ?>">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo e((string) ($form['id'] ?? 0)); ?>">

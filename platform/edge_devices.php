@@ -69,6 +69,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
+        if ($action === 'save') {
+            accRedirect($id > 0 ? ('platform/edge_devices.php?edit=' . $id) : 'platform/edge_devices.php?new=1');
+        }
     }
     accRedirect('platform/edge_devices.php');
 }

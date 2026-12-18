@@ -163,7 +163,7 @@ $videoMaxMb = min(250, $phpUploadMb > 0 ? $phpUploadMb : 250);
     <?php endif; ?>
 </section>
 
-<div class="hq-glass-overlay" id="welcome-form" hidden data-hq-dialog>
+<div class="hq-glass-overlay" id="welcome-form" hidden data-hq-dialog<?php echo isset($_GET['new']) ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="welcome-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>

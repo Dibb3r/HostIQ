@@ -100,6 +100,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
+        if ($action === 'save_space') {
+            $failId = (int) ($_POST['id'] ?? 0);
+            accRedirect($failId > 0 ? ('partner/spaces.php?edit=' . $failId) : 'partner/spaces.php?new=1');
+        }
     }
     accRedirect('partner/spaces.php');
 }

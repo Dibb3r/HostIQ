@@ -40,6 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 $plans = hqBillingPlans($pdo, false);
 $editId = (int) ($_GET['edit'] ?? 0);
 $edit = $editId > 0 ? hqBillingPlanById($pdo, $editId) : null;
+$openPlanForm = (bool) $edit || isset($_GET['new']);
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Piani e listino', 'platform/plans.php');
@@ -106,7 +107,7 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
     </div>
 </section>
 
-<div class="hq-glass-overlay" id="plan-form" hidden data-hq-dialog<?php echo $edit ? ' data-hq-dialog-open-on-load' : ''; ?>>
+<div class="hq-glass-overlay" id="plan-form" hidden data-hq-dialog<?php echo $openPlanForm ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="plan-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>

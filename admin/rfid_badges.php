@@ -75,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
-        accRedirect('admin/rfid_badges.php' . ($id > 0 ? '?edit=' . $id : ''));
+        accRedirect('admin/rfid_badges.php' . ($id > 0 ? '?edit=' . $id : '?new=1'));
     }
 }
 

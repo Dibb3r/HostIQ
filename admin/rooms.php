@@ -26,6 +26,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         accFlash($id ? 'Sala aggiornata.' : 'Sala creata.');
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
+        $failId = (int) ($_POST['id'] ?? 0);
+        accRedirect($failId > 0 ? ('admin/rooms.php?edit=' . $failId) : 'admin/rooms.php?new=1');
     }
     accRedirect('admin/rooms.php');
 }
@@ -33,6 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 $rooms = hqRooms($pdo, 0, false);
 $editId = (int) ($_GET['edit'] ?? 0);
 $edit = $editId > 0 ? hqRoomById($pdo, $editId) : null;
+$openRoomForm = (bool) $edit || isset($_GET['new']);
 $o365 = hqO365Config($pdo);
 $graphRooms = [];
 if ($o365['enabled'] && $o365['configured'] && isset($_GET['sync_o365'])) {
@@ -96,7 +99,7 @@ accLayoutStart('Sale riunioni', 'admin/rooms.php');
 </section>
 
 <?php if ($branches): ?>
-<div class="hq-glass-overlay" id="room-form" hidden data-hq-dialog<?php echo $edit ? ' data-hq-dialog-open-on-load' : ''; ?>>
+<div class="hq-glass-overlay" id="room-form" hidden data-hq-dialog<?php echo $openRoomForm ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="room-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>

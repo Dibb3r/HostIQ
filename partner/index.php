@@ -66,6 +66,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
+        if ($action === 'create_company') {
+            accRedirect('partner/index.php?new=1');
+        }
     }
     accRedirect('partner/index.php');
 }

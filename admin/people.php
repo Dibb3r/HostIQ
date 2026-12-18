@@ -94,6 +94,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         accFlash($msg);
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
+        if ($action === 'save') {
+            $failId = (int) ($_POST['id'] ?? 0);
+            accRedirect($failId > 0 ? ('admin/people.php?edit=' . $failId) : 'admin/people.php?new=1');
+        }
     }
     accRedirect('admin/people.php');
 }

@@ -150,6 +150,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
+        $back = hqListFilterQuery($filterKeys, $_GET);
+        if ($action === 'save') {
+            $failId = (int) ($_POST['id'] ?? 0);
+            $qs = $failId > 0 ? ('edit=' . $failId) : 'new=1';
+            if ($back !== '') {
+                $qs .= '&' . $back;
+            }
+            accRedirect('platform/users.php?' . $qs);
+        }
     }
     $back = hqListFilterQuery($filterKeys, $_GET);
     accRedirect('platform/users.php' . ($back !== '' ? '?' . $back : ''));

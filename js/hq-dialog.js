@@ -219,13 +219,10 @@
     document.addEventListener('touchmove', moveDrag, { passive: false });
     document.addEventListener('touchend', endDrag);
 
-    var params = new URLSearchParams(window.location.search);
-    var edit = params.get('edit');
-    var isNew = params.get('new') === '1';
+    // Apri solo se la pagina lo chiede esplicitamente (dopo un salvataggio ok
+    // il redirect non deve lasciare ?edit= / ?new= e riaprire il popup).
     var force = qs('[data-hq-dialog][data-hq-dialog-open-on-load]');
-    var target = force
-      || (edit && edit !== '0' ? qs('[data-hq-dialog]') : null)
-      || (isNew ? qs('[data-hq-dialog]') : null);
+    var target = force;
     if (target) {
       openDialog(target, qs('[data-hq-dialog-open="' + target.id + '"]') || qs('a[href*="new=1"]') || qs('[data-hq-dialog-open]'));
     }

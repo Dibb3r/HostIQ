@@ -42,8 +42,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
-        if ($action === 'save' && $id > 0) {
-            accRedirect('admin/gates.php?edit=' . $id);
+        if ($action === 'save') {
+            accRedirect($id > 0 ? ('admin/gates.php?edit=' . $id) : 'admin/gates.php?new=1');
         }
     }
     accRedirect('admin/gates.php');
@@ -127,7 +127,7 @@ $gates = accGates($pdo);
 </section>
 
 <?php if ($branches): ?>
-<div class="hq-glass-overlay" id="gate-form" hidden data-hq-dialog<?php echo $editing ? ' data-hq-dialog-open-on-load' : ''; ?>>
+<div class="hq-glass-overlay" id="gate-form" hidden data-hq-dialog<?php echo ($editing || isset($_GET['new'])) ? ' data-hq-dialog-open-on-load' : ''; ?>>
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="gate-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>

@@ -155,6 +155,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         }
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
+        if ($action === 'save_offer') {
+            $failOid = (int) ($_POST['order_id'] ?? 0);
+            $failCid = (int) ($_POST['company_id'] ?? $companyId);
+            $qs = 'company_id=' . $failCid;
+            $qs .= $failOid > 0 ? ('&edit=' . $failOid) : '&new=1';
+            accRedirect('partner/quotes.php?' . $qs);
+        }
     }
     accRedirect('partner/quotes.php?company_id=' . $companyId);
 }
