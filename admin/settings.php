@@ -8,6 +8,7 @@ if (!accIsAdmin() && !accCan('company')) {
     exit('Permesso identità aziendale / admin richiesto.');
 }
 hqRequireTenantOps();
+hqEnsureTenantSchema($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
     $action = (string) ($_POST['action'] ?? '');
@@ -98,7 +99,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     $email !== '' ? $email : null,
                     $companyId > 0 ? $companyId : null,
                 ]);
-                accAudit($pdo, 'user.create', 'user', (int) $pdo->lastInsertId(), [
+                $newId = (int) $pdo->lastInsertId();
+                if ($newId > 0 && function_exists('hqSyncPersonFromUser')) {
+                    hqSyncPersonFromUser($pdo, $newId);
+                }
+                accAudit($pdo, 'user.create', 'user', $newId, [
                     'username' => $username,
                     'role' => 'reception',
                     'source' => 'settings',

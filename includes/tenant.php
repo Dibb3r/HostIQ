@@ -13,6 +13,9 @@ function hqEnsureTenantSchema(PDO $pdo): void
     if (function_exists('hqPartnersEnsureSchema')) {
         hqPartnersEnsureSchema($pdo);
     }
+    if (function_exists('hqReconcilePersonUserLinks')) {
+        hqReconcilePersonUserLinks($pdo);
+    }
 }
 
 /** @return list<array<string,mixed>> */
@@ -607,6 +610,7 @@ function hqSavePerson(PDO $pdo, array $in, ?int $id = null): int
         )->execute([$companyId ?: null, $name, $company, $email, $phone, $cat, $safetyCsv]);
         $savedId = (int) $pdo->lastInsertId();
     }
+    hqSyncUserFromPerson($pdo, $savedId);
     if ($companyId > 0 && function_exists('hqNotifyUsersOverageIfNeeded')) {
         try {
             hqNotifyUsersOverageIfNeeded($pdo, $companyId);
@@ -821,9 +825,107 @@ function hqPersonAppAccessFromUser(?array $user): string
     return '';
 }
 
-/** Utente login della stessa azienda con la stessa email dell’anagrafica. */
-function hqPersonLinkedUser(PDO $pdo, int $companyId, string $email): ?array
+function hqPersonIsCompanyLoginRole(string $role): bool
 {
+    $role = function_exists('accNormalizeRole') ? accNormalizeRole($role) : strtolower(trim($role));
+    return in_array($role, ['company_admin', 'admin', 'reception'], true);
+}
+
+/**
+ * @return array<string,mixed>|null
+ */
+function hqLoadCompanyLoginUser(PDO $pdo, int $userId): ?array
+{
+    if ($userId <= 0) {
+        return null;
+    }
+    $st = $pdo->prepare(
+        "SELECT id, username, full_name, email, role, privileges, status, company_id
+         FROM users WHERE id = ? LIMIT 1"
+    );
+    $st->execute([$userId]);
+    $row = $st->fetch();
+    if (!$row || !hqPersonIsCompanyLoginRole((string) ($row['role'] ?? ''))) {
+        return null;
+    }
+    return $row;
+}
+
+function hqPersonIdLinkedToUser(PDO $pdo, int $userId): int
+{
+    if ($userId <= 0) {
+        return 0;
+    }
+    try {
+        $st = $pdo->prepare('SELECT id FROM people WHERE user_id = ? LIMIT 1');
+        $st->execute([$userId]);
+        return (int) ($st->fetchColumn() ?: 0);
+    } catch (Throwable $e) {
+        return 0;
+    }
+}
+
+function hqLinkPersonToUser(PDO $pdo, int $personId, int $userId): void
+{
+    if ($personId <= 0 || $userId <= 0) {
+        return;
+    }
+    $other = hqPersonIdLinkedToUser($pdo, $userId);
+    if ($other > 0 && $other !== $personId) {
+        return;
+    }
+    try {
+        $pdo->prepare('UPDATE people SET user_id = ? WHERE id = ?')->execute([$userId, $personId]);
+    } catch (Throwable $e) {
+        // colonna assente su installazioni non ancora migrate
+    }
+}
+
+function hqUnlinkPersonFromUser(PDO $pdo, int $userId): void
+{
+    if ($userId <= 0) {
+        return;
+    }
+    try {
+        $pdo->prepare('UPDATE people SET user_id = NULL WHERE user_id = ?')->execute([$userId]);
+    } catch (Throwable $e) {
+        // ignore
+    }
+}
+
+/**
+ * Utente login collegato all’anagrafica: prima per user_id, poi per email.
+ *
+ * @return array<string,mixed>|null
+ */
+function hqPersonLinkedUser(PDO $pdo, int $companyId, string $email, int $personId = 0): ?array
+{
+    if ($personId > 0) {
+        try {
+            $st = $pdo->prepare('SELECT user_id, company_id, email FROM people WHERE id = ? LIMIT 1');
+            $st->execute([$personId]);
+            $person = $st->fetch() ?: null;
+        } catch (Throwable $e) {
+            $person = null;
+        }
+        if ($person) {
+            $linkedId = (int) ($person['user_id'] ?? 0);
+            $user = $linkedId > 0 ? hqLoadCompanyLoginUser($pdo, $linkedId) : null;
+            if ($user) {
+                $userCompany = (int) ($user['company_id'] ?? 0);
+                if ($companyId <= 0 || $userCompany === $companyId || $userCompany === 0) {
+                    return $user;
+                }
+            }
+            if ($companyId <= 0) {
+                $companyId = (int) ($person['company_id'] ?? 0);
+            }
+            if ($email === '') {
+                $email = (string) ($person['email'] ?? '');
+            }
+        }
+    }
+
     $email = strtolower(trim($email));
     if ($companyId <= 0 || $email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         return null;
@@ -836,7 +938,192 @@ function hqPersonLinkedUser(PDO $pdo, int $companyId, string $email): ?array
     );
     $st->execute([$companyId, $email]);
     $row = $st->fetch();
-    return $row ?: null;
+    if (!$row) {
+        return null;
+    }
+    if ($personId > 0) {
+        hqLinkPersonToUser($pdo, $personId, (int) $row['id']);
+    }
+    return $row;
+}
+
+/** Copia nome ed email dell’anagrafica sull’account login collegato. */
+function hqSyncUserFromPerson(PDO $pdo, int $personId): void
+{
+    if ($personId <= 0) {
+        return;
+    }
+    try {
+        $st = $pdo->prepare('SELECT id, user_id, company_id, full_name, email FROM people WHERE id = ? LIMIT 1');
+        $st->execute([$personId]);
+        $person = $st->fetch();
+    } catch (Throwable $e) {
+        return;
+    }
+    if (!$person) {
+        return;
+    }
+    $name = trim((string) ($person['full_name'] ?? ''));
+    if ($name === '' || str_starts_with($name, 'Anonimizzato #')) {
+        return;
+    }
+    $companyId = (int) ($person['company_id'] ?? 0);
+    $email = strtolower(trim((string) ($person['email'] ?? '')));
+    $user = hqPersonLinkedUser($pdo, $companyId, $email, $personId);
+    if (!$user) {
+        return;
+    }
+    $userId = (int) $user['id'];
+    hqLinkPersonToUser($pdo, $personId, $userId);
+    $pdo->prepare('UPDATE users SET full_name = ?, email = ? WHERE id = ?')->execute([
+        $name,
+        $email !== '' ? $email : null,
+        $userId,
+    ]);
+}
+
+/** Copia nome, email e azienda dell’account login sull’anagrafica collegata. */
+function hqSyncPersonFromUser(PDO $pdo, int $userId): void
+{
+    $user = hqLoadCompanyLoginUser($pdo, $userId);
+    if (!$user) {
+        return;
+    }
+    $companyId = (int) ($user['company_id'] ?? 0);
+    $name = trim((string) ($user['full_name'] ?? ''));
+    $email = strtolower(trim((string) ($user['email'] ?? '')));
+    if ($name === '') {
+        $name = (string) ($user['username'] ?? '');
+    }
+    $personId = hqPersonIdLinkedToUser($pdo, $userId);
+    if ($personId <= 0 && $companyId > 0 && $email !== '') {
+        $st = $pdo->prepare(
+            'SELECT id FROM people
+             WHERE company_id = ? AND LOWER(email) = ? AND (user_id IS NULL OR user_id = 0)
+             ORDER BY id ASC LIMIT 1'
+        );
+        $st->execute([$companyId, $email]);
+        $personId = (int) ($st->fetchColumn() ?: 0);
+    }
+    if ($personId <= 0) {
+        return;
+    }
+    hqLinkPersonToUser($pdo, $personId, $userId);
+    $pdo->prepare(
+        'UPDATE people SET full_name = ?, email = ?, company_id = COALESCE(?, company_id) WHERE id = ?'
+    )->execute([
+        $name,
+        $email,
+        $companyId > 0 ? $companyId : null,
+        $personId,
+    ]);
+}
+
+/**
+ * Ricollega login e anagrafiche già esistenti e riallinea nome/email.
+ * Il nome salvato sull’account login è quello mostrato ovunque.
+ */
+function hqReconcilePersonUserLinks(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM people LIKE 'user_id'")->fetch();
+        if (!$col) {
+            return;
+        }
+    } catch (Throwable $e) {
+        return;
+    }
+    $done = true;
+
+    try {
+        $pdo->exec(
+            'UPDATE people p
+             LEFT JOIN users u ON u.id = p.user_id
+             SET p.user_id = NULL
+             WHERE p.user_id IS NOT NULL AND u.id IS NULL'
+        );
+    } catch (Throwable $e) {
+        // ignore
+    }
+
+    try {
+        $people = $pdo->query(
+            "SELECT id, company_id, email FROM people
+             WHERE (user_id IS NULL OR user_id = 0)
+               AND company_id IS NOT NULL AND company_id > 0
+               AND email <> ''
+               AND full_name NOT LIKE 'Anonimizzato #%'"
+        )->fetchAll() ?: [];
+        foreach ($people as $person) {
+            $companyId = (int) ($person['company_id'] ?? 0);
+            $email = strtolower(trim((string) ($person['email'] ?? '')));
+            if ($companyId <= 0 || $email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                continue;
+            }
+            $st = $pdo->prepare(
+                "SELECT id FROM users
+                 WHERE company_id = ? AND LOWER(email) = ? AND role IN ('company_admin','admin','reception')
+                 ORDER BY id ASC LIMIT 1"
+            );
+            $st->execute([$companyId, $email]);
+            $userId = (int) ($st->fetchColumn() ?: 0);
+            if ($userId > 0) {
+                hqLinkPersonToUser($pdo, (int) $person['id'], $userId);
+            }
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+
+    try {
+        $rows = $pdo->query(
+            "SELECT entity_id, meta_json FROM audit_log
+             WHERE action = 'user.create' AND entity = 'user' AND meta_json LIKE '%person_id%'"
+        )->fetchAll() ?: [];
+        foreach ($rows as $row) {
+            $meta = json_decode((string) ($row['meta_json'] ?? ''), true);
+            if (!is_array($meta)) {
+                continue;
+            }
+            $personId = (int) ($meta['person_id'] ?? 0);
+            $userId = (int) ($row['entity_id'] ?? 0);
+            if ($personId <= 0 || $userId <= 0) {
+                continue;
+            }
+            $pst = $pdo->prepare('SELECT id, user_id, full_name FROM people WHERE id = ? LIMIT 1');
+            $pst->execute([$personId]);
+            $person = $pst->fetch();
+            if (!$person || str_starts_with((string) ($person['full_name'] ?? ''), 'Anonimizzato #')) {
+                continue;
+            }
+            if ((int) ($person['user_id'] ?? 0) > 0) {
+                continue;
+            }
+            if (!hqLoadCompanyLoginUser($pdo, $userId)) {
+                continue;
+            }
+            hqLinkPersonToUser($pdo, $personId, $userId);
+        }
+    } catch (Throwable $e) {
+        // audit assente
+    }
+
+    try {
+        $linked = $pdo->query(
+            'SELECT p.id AS person_id, u.id AS user_id
+             FROM people p
+             INNER JOIN users u ON u.id = p.user_id'
+        )->fetchAll() ?: [];
+        foreach ($linked as $row) {
+            hqSyncPersonFromUser($pdo, (int) $row['user_id']);
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
 }
 
 function hqSuggestUsernameFromEmail(PDO $pdo, string $email): string
@@ -880,7 +1167,7 @@ function hqPersonSyncAppAccess(PDO $pdo, int $personId, string $appAccess, int $
     if ($companyId <= 0) {
         return ['ok' => false, 'error' => 'Azienda non valida per l’accesso app.'];
     }
-    $st = $pdo->prepare('SELECT id, full_name, email, company_id FROM people WHERE id = ? LIMIT 1');
+    $st = $pdo->prepare('SELECT id, user_id, full_name, email, company_id FROM people WHERE id = ? LIMIT 1');
     $st->execute([$personId]);
     $person = $st->fetch();
     if (!$person) {
@@ -916,11 +1203,12 @@ function hqPersonSyncAppAccess(PDO $pdo, int $personId, string $appAccess, int $
         $name = $email;
     }
 
-    $existing = hqPersonLinkedUser($pdo, $companyId, $email);
+    $existing = hqPersonLinkedUser($pdo, $companyId, $email, $personId);
     if ($existing) {
         $pdo->prepare(
-            'UPDATE users SET full_name = ?, role = ?, privileges = ?, status = \'active\' WHERE id = ?'
-        )->execute([$name, $role, $privCsv, (int) $existing['id']]);
+            'UPDATE users SET full_name = ?, email = ?, role = ?, privileges = ?, status = \'active\' WHERE id = ?'
+        )->execute([$name, $email, $role, $privCsv, (int) $existing['id']]);
+        hqLinkPersonToUser($pdo, $personId, (int) $existing['id']);
         if (function_exists('accAudit')) {
             accAudit($pdo, 'user.update', 'user', (int) $existing['id'], [
                 'source' => 'people',
@@ -967,6 +1255,7 @@ function hqPersonSyncAppAccess(PDO $pdo, int $personId, string $appAccess, int $
         return ['ok' => false, 'error' => 'Impossibile creare l’utente login (username già usato?).'];
     }
     $newId = (int) $pdo->lastInsertId();
+    hqLinkPersonToUser($pdo, $personId, $newId);
     if (function_exists('accAudit')) {
         accAudit($pdo, 'user.create', 'user', $newId, [
             'username' => $username,

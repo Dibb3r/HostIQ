@@ -285,6 +285,17 @@ function migrateHostIqTenantSchema(PDO $pdo): void
         // ignore
     }
 
+    // Un login e la sua anagrafica restano la stessa identità anche se cambia l’email.
+    try {
+        $uidCol = $pdo->query("SHOW COLUMNS FROM people LIKE 'user_id'")->fetch();
+        if (!$uidCol) {
+            $pdo->exec('ALTER TABLE people ADD COLUMN user_id INT UNSIGNED NULL AFTER company_id');
+            $pdo->exec('ALTER TABLE people ADD UNIQUE KEY uq_people_user (user_id)');
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+
     // Bootstrap legacy mono-tenant: crea un’azienda solo se non c’è già platform SaaS.
     // Altrimenti un wipe lascia companies=0 e settings.company_name ricreerebbe il tenant fantasma.
     $count = (int) $pdo->query('SELECT COUNT(*) FROM companies')->fetchColumn();

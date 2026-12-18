@@ -36,6 +36,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     throw new InvalidArgumentException('Non puoi eliminare l’ultimo account platform.');
                 }
             }
+            if (function_exists('hqUnlinkPersonFromUser')) {
+                hqUnlinkPersonFromUser($pdo, $id);
+            }
             $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
             if (function_exists('accAudit')) {
                 accAudit($pdo, 'user.delete', 'user', $id, [
@@ -87,6 +90,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     $companyId > 0 ? $companyId : null,
                     $status,
                 ]);
+                $newId = (int) $pdo->lastInsertId();
+                if ($newId > 0 && function_exists('hqSyncPersonFromUser')) {
+                    hqSyncPersonFromUser($pdo, $newId);
+                }
                 $msg = 'Utente creato. Password temporanea: ' . $creds['password'];
                 $mail = hqNotifyNewAccountCredentials(
                     $pdo,
@@ -145,6 +152,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                         $companyId > 0 ? $companyId : null, $status, $id,
                     ]);
                     accFlash('Utente aggiornato.');
+                }
+                if ($id > 0 && function_exists('hqSyncPersonFromUser')) {
+                    hqSyncPersonFromUser($pdo, $id);
                 }
             }
         }

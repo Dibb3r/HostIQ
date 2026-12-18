@@ -143,6 +143,9 @@ function accAnonymizePerson(PDO $pdo, int $personId): array
     if ($personId <= 0) {
         return ['ok' => false, 'error' => 'Persona non valida.'];
     }
+    if (function_exists('hqEnsureTenantSchema')) {
+        hqEnsureTenantSchema($pdo);
+    }
     $st = $pdo->prepare('SELECT * FROM people WHERE id = ?');
     $st->execute([$personId]);
     $person = $st->fetch();
@@ -157,7 +160,7 @@ function accAnonymizePerson(PDO $pdo, int $personId): array
     }
 
     $pdo->prepare(
-        "UPDATE people SET full_name = ?, company = '', email = '', phone = ? WHERE id = ?"
+        "UPDATE people SET full_name = ?, company = '', email = '', phone = ?, user_id = NULL WHERE id = ?"
     )->execute(['Anonimizzato #' . $personId, '', $personId]);
 
     $ids = $pdo->prepare(

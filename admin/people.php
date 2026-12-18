@@ -5,6 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/db_connect.php';
 hqRequireCompanyAdmin();
 hqRequireTenantOps();
+hqEnsureTenantSchema($pdo);
 
 $companyId = accWorkingCompanyId();
 if ($companyId <= 0 && !accIsPlatform()) {
@@ -163,7 +164,7 @@ $editAppAccess = '';
 $editPrivs = [];
 $linked = null;
 if ($edit && $companyId > 0) {
-    $linked = hqPersonLinkedUser($pdo, $companyId, (string) ($edit['email'] ?? ''));
+    $linked = hqPersonLinkedUser($pdo, $companyId, (string) ($edit['email'] ?? ''), (int) ($edit['id'] ?? 0));
     $editAppAccess = hqPersonAppAccessFromUser($linked);
     if ($linked) {
         $editPrivs = accParsePrivileges((string) ($linked['privileges'] ?? ''));
@@ -188,6 +189,7 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                 <?php echo count($people); ?> record.
                 <strong>Utenti</strong> (Console) e <strong>Simula utenti</strong> mostrano solo chi ha un
                 <em>accesso app</em> (login), non le sole anagrafiche.
+                Nome ed email di chi ha un login restano gli stessi in anagrafica e nell’account.
             </p>
         </div>
         <div class="btn-row">
@@ -215,8 +217,8 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                     <?php
                     $isBlocked = (($p['status'] ?? 'active') === 'blocked');
                     $roles = hqParseSafetyRoles((string) ($p['safety_roles'] ?? ''));
-                    $linkedUser = ($companyId > 0 && !empty($p['email']))
-                        ? hqPersonLinkedUser($pdo, $companyId, (string) $p['email'])
+                    $linkedUser = $companyId > 0
+                        ? hqPersonLinkedUser($pdo, $companyId, (string) ($p['email'] ?? ''), (int) ($p['id'] ?? 0))
                         : null;
                     $appProfile = hqPersonAppAccessFromUser($linkedUser);
                     $rowPrivs = $linkedUser ? accParsePrivileges((string) ($linkedUser['privileges'] ?? '')) : [];

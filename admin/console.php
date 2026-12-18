@@ -8,6 +8,7 @@ if (!accIsAdmin()) {
     exit('Solo un amministratore può aprire la console HostIQ.');
 }
 hqRequireTenantOps();
+hqEnsureTenantSchema($pdo);
 hqOnboardingRedirectIfNeeded($pdo);
 
 $workingCid = accWorkingCompanyId();
@@ -57,6 +58,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     $companyId > 0 ? $companyId : null,
                 ]);
                 $newId = (int) $pdo->lastInsertId();
+                if ($newId > 0 && function_exists('hqSyncPersonFromUser')) {
+                    hqSyncPersonFromUser($pdo, $newId);
+                }
                 accAudit($pdo, 'user.create', 'user', $newId, [
                     'username' => $username,
                     'role' => $role,
@@ -97,6 +101,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 if ($cid > 0 && $targetCid > 0 && $targetCid !== $cid && !accIsPlatform()) {
                     accFlash('Utente non appartenente a questa azienda.', 'err');
                 } else {
+                    if (function_exists('hqUnlinkPersonFromUser')) {
+                        hqUnlinkPersonFromUser($pdo, $id);
+                    }
                     $pdo->prepare('DELETE FROM users WHERE id = ?')->execute([$id]);
                     accAudit($pdo, 'user.delete', 'user', $id, [
                         'username' => (string) ($target['username'] ?? ''),
@@ -187,6 +194,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 $pdo->prepare(
                     'UPDATE users SET full_name = ?, email = ?, role = ?, privileges = ?, status = ? WHERE id = ?'
                 )->execute([$name, $email !== '' ? $email : null, $role, $privCsv, $status, $id]);
+            }
+            if (function_exists('hqSyncPersonFromUser')) {
+                hqSyncPersonFromUser($pdo, $id);
             }
             accAudit($pdo, 'user.update', 'user', $id, [
                 'role' => $role,
