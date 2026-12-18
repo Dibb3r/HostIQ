@@ -145,7 +145,7 @@ try {
         $result = accEmergencyNotifyManagers($pdo, $branchId, $actor);
         if (!empty($result['ok'])) {
             $result['state'] = accEmergencyState($pdo, $branchId);
-            if (empty($result['warning'])) {
+            if (empty($result['warning']) && empty($result['message'])) {
                 $n = (int) ($result['sent'] ?? 0);
                 $result['message'] = $n === 1
                     ? 'Email inviata a 1 responsabile.'

@@ -193,7 +193,7 @@
         if (msg) {
             setTimeout(function () {
                 if (el.textContent === msg) el.hidden = true;
-            }, 3200);
+            }, err ? 9000 : 4500);
         }
     }
 

@@ -124,7 +124,9 @@ function accSendMailRich(
     string $text,
     string $html,
     array $attachments = [],
-    array $inline = []
+    array $inline = [],
+    ?int $companyId = null,
+    string $context = 'accSendMailRich'
 ): array {
     $to = strtolower(trim($to));
     if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
@@ -142,10 +144,10 @@ function accSendMailRich(
     global $pdo;
     $merged = array_merge($attachments, $inline);
     $logResult = null;
-    if ($pdo instanceof PDO && function_exists('hqMailProvider') && hqMailProvider($pdo) !== '') {
+    if ($pdo instanceof PDO && function_exists('hqMailProvider') && hqMailProvider($pdo, $companyId) !== '') {
         // Graph/Gmail/SMTP: niente CID inline come Mailgun — allegati normali + HTML.
         // hqMailSend già scrive email_logs.
-        return hqMailSend($pdo, $to, $subject, $text, $html, $merged, 'accSendMailRich');
+        return hqMailSend($pdo, $to, $subject, $text, $html, $merged, $context !== '' ? $context : 'accSendMailRich', $companyId);
     }
     if ($pdo instanceof PDO && function_exists('hqO365Config') && function_exists('hqO365SendMail')) {
         $o365 = hqO365Config($pdo);

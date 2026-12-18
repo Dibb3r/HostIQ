@@ -44,6 +44,7 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 5. Controlla **Log email** (`platform/email_logs.php`) per stato/orario invio; **Log sistema** per audit login/azioni.
 
 Da lì HostIQ ti avvisa su preventivi HW, alert piano, ecc.  
+Le mail **emergenza** del tenant usano la posta aziendale se Attiva, altrimenti questa Posta Core-One; gli esiti sono in **Log email** (`emergency_managers`).  
 La **ricezione** resta su Aruba/Outlook: HostIQ non ha inbox.
 
 **Flash in Billing / Offerte:** se alcune mail non partono, in UI vedi solo un conteggio («N notifiche non consegnate») — il dettaglio SMTP è in **Log email**, non nel banner verde.

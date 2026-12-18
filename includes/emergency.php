@@ -592,17 +592,53 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
         return ['ok' => false, 'error' => 'Nessuna raccolta attiva.'];
     }
 
+    $mailCompanyId = 0;
+    try {
+        $stCid = $pdo->prepare('SELECT company_id FROM branches WHERE id = ? LIMIT 1');
+        $stCid->execute([$branchId]);
+        $mailCompanyId = (int) ($stCid->fetchColumn() ?: 0);
+    } catch (Throwable $e) {
+        $mailCompanyId = 0;
+    }
+    if ($mailCompanyId <= 0 && function_exists('hqCompanyIdFromBranchId')) {
+        $mailCompanyId = hqCompanyIdFromBranchId($pdo, $branchId);
+    }
+    if ($mailCompanyId <= 0 && function_exists('accWorkingCompanyId')) {
+        $mailCompanyId = (int) accWorkingCompanyId();
+    }
+
+    // Preferisci posta del tenant; se non attiva, fallback Posta Core-One (SaaS senza SMTP cliente).
+    $mailScope = $mailCompanyId > 0 ? $mailCompanyId : 0;
+    $usedFallback = false;
+    if ($mailCompanyId > 0 && function_exists('hqMailIsReady') && !hqMailIsReady($pdo, $mailCompanyId)) {
+        if (hqMailIsReady($pdo, 0)) {
+            $mailScope = 0;
+            $usedFallback = true;
+        }
+    }
+
     $providerStatus = function_exists('hqMailProviderStatus')
-        ? hqMailProviderStatus($pdo)
+        ? hqMailProviderStatus($pdo, $mailScope)
         : ['provider' => '', 'label' => '', 'ready' => false];
-    if (!function_exists('hqMailIsReady') || !hqMailIsReady($pdo)) {
+    if (!function_exists('hqMailIsReady') || !hqMailIsReady($pdo, $mailScope)) {
         $msg = function_exists('hqMailNotReadyMessage')
-            ? hqMailNotReadyMessage($pdo)
+            ? hqMailNotReadyMessage($pdo, $mailCompanyId > 0 ? $mailCompanyId : null)
             : 'Posta non configurata: apri Console → Autenticazione aziendale.';
+        if (function_exists('hqMailLogWrite')) {
+            hqMailLogWrite(
+                $pdo,
+                'responsabili@hostiq.local',
+                'Emergenza — invio non partito',
+                ['ok' => false, 'error' => $msg],
+                (string) ($providerStatus['provider'] ?? ''),
+                'emergency_managers',
+                $mailCompanyId > 0 ? $mailCompanyId : null
+            );
+        }
         return [
             'ok' => false,
             'error' => $msg,
-            'last_error' => function_exists('hqMailLastError') ? hqMailLastError($pdo) : '',
+            'last_error' => function_exists('hqMailLastError') ? hqMailLastError($pdo, $mailScope) : '',
             'provider' => (string) ($providerStatus['provider'] ?? ''),
         ];
     }
@@ -706,17 +742,6 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
         ['label' => 'Al sicuro', 'value' => (string) $nSafe],
     ];
 
-    $mailCompanyId = 0;
-    try {
-        $stCid = $pdo->prepare('SELECT company_id FROM branches WHERE id = ? LIMIT 1');
-        $stCid->execute([$branchId]);
-        $mailCompanyId = (int) ($stCid->fetchColumn() ?: 0);
-    } catch (Throwable $e) {
-        $mailCompanyId = 0;
-    }
-    if ($mailCompanyId <= 0 && function_exists('accWorkingCompanyId')) {
-        $mailCompanyId = (int) accWorkingCompanyId();
-    }
     $html = accMailBrandedHtml(
         'Raccolta emergenza',
         $intro,
@@ -746,7 +771,16 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
     $lastSendError = '';
     foreach ($recipients as $r) {
         // accSendMailRich applica MAIL_TEST_MODE e instrada a hqMailSend (provider aziendale).
-        $result = accSendMailRich($r['email'], $subject, $text, $html, [], $inline);
+        $result = accSendMailRich(
+            $r['email'],
+            $subject,
+            $text,
+            $html,
+            [],
+            $inline,
+            $mailScope,
+            'emergency_managers'
+        );
         if (!empty($result['ok'])) {
             $sent++;
             $sentTo[] = $r['email'];
@@ -759,7 +793,7 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
         }
     }
 
-    $storedLast = function_exists('hqMailLastError') ? hqMailLastError($pdo) : '';
+    $storedLast = function_exists('hqMailLastError') ? hqMailLastError($pdo, $mailScope) : '';
     if ($storedLast !== '') {
         $lastSendError = $storedLast;
     }
@@ -787,6 +821,7 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
         'sent' => $sent,
         'recipients' => $sentTo,
         'provider' => $providerId,
+        'mail_fallback' => $usedFallback,
     ];
     if ($failed > 0) {
         $warn = "Inviate {$sent} email; {$failed} destinazioni non riuscite.";
@@ -795,6 +830,10 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
         }
         $out['warning'] = $warn;
         $out['last_error'] = $lastSendError;
+    } elseif ($usedFallback) {
+        $out['message'] = 'Email inviata a ' . $sent . ' responsabil'
+            . ($sent === 1 ? 'e' : 'i')
+            . ' via Posta Core-One (posta aziendale del cliente non attiva).';
     }
     return $out;
 }

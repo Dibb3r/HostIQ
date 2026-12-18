@@ -175,7 +175,7 @@ Lo schermo welcome resta quello aziendale (Schermo welcome); in idle compare anc
 1. Configura WhatsApp (se usi l’allerta) e, per la sede, messaggio + foto + modalità (§5c).  
 2. Avvia raccolta sulla sede corretta.  
 3. Segna presenti al sicuro / da recuperare.  
-4. **Invia e-mail ai responsabili** → admin azienda + privilegio `emergency` (posta aziendale).  
+4. **Invia e-mail ai responsabili** → admin azienda + privilegio `emergency` + anagrafiche con ruolo H&S e email. Usa la **posta aziendale** se Attiva; altrimenti **Posta Core-One**. Ogni tentativo compare in Platform → **Log email** (contesto `emergency_managers`). Se la board mostra un errore, la mail **non** è partita.  
 5. **Invia allerta WhatsApp ai presenti** (se modalità *Con tasto*) → cellulare dei presenti nello snapshot.  
    Se la sede è in modalità *Automatico*, il broadcast parte già all’avvio (soft-fail: la raccolta resta attiva anche se WhatsApp fallisce).
 
