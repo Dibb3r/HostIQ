@@ -310,8 +310,9 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                 <?php
                 $uid = (int) $u['id'];
                 $privs = accParsePrivileges((string) $u['privileges']);
+                $isAdminRow = accNormalizeRole((string) ($u['role'] ?? '')) === 'company_admin';
                 ?>
-                <tr>
+                <tr class="<?php echo $isAdminRow ? 'is-admin-user' : ''; ?>">
                     <td>
                         <strong><?php echo e((string) $u['full_name']); ?></strong>
                         <div class="hq-muted"><?php echo e((string) $u['username']); ?><?php echo !empty($u['email']) ? ' · ' . e((string) $u['email']) : ''; ?></div>

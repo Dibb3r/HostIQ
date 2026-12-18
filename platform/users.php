@@ -301,13 +301,16 @@ accLayoutStart('Utenti platform', 'platform/users.php');
                     <table class="hq-table">
                         <thead><tr><th>Persona</th><th>Ruolo</th><th>Stato</th><th></th></tr></thead>
                         <tbody>
-                        <?php foreach ($group['users'] as $u): ?>
-                            <tr>
+                        <?php foreach ($group['users'] as $u):
+                            $roleNorm = accNormalizeRole((string) ($u['role'] ?? ''));
+                            $isAdminRow = in_array($roleNorm, ['company_admin', 'platform', 'admin'], true);
+                            ?>
+                            <tr class="<?php echo $isAdminRow ? 'is-admin-user' : ''; ?>">
                                 <td>
                                     <strong class="hq-person-name"><?php echo e((string) $u['full_name']); ?></strong>
                                     <div class="hq-muted"><?php echo e((string) $u['username']); ?><?php echo !empty($u['email']) ? ' · ' . e((string) $u['email']) : ''; ?></div>
                                 </td>
-                                <td><span class="hq-role-pill"><?php echo e(accRoleLabel((string) $u['role'])); ?></span></td>
+                                <td><span class="hq-role-pill<?php echo $isAdminRow ? ' is-admin' : ''; ?>"><?php echo e(accRoleLabel((string) $u['role'])); ?></span></td>
                                 <td>
                                     <span class="hq-status-pill is-<?php echo e((string) $u['status']); ?>"><?php echo e((string) $u['status']); ?></span>
                                     <?php if (!empty($u['must_change_password'])): ?>

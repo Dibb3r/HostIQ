@@ -548,6 +548,17 @@ body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
     color: var(--brand-gray);
     border: 1px solid var(--line);
 }
+.hq-table tbody tr.is-admin-user td {
+    background: color-mix(in srgb, var(--brand-green, #52ae32) 9%, #ffffff);
+}
+.hq-table tbody tr.is-admin-user td:first-child {
+    box-shadow: inset 3px 0 0 var(--brand-green, #52ae32);
+}
+.hq-role-pill.is-admin {
+    background: color-mix(in srgb, var(--brand-green, #52ae32) 16%, #ffffff);
+    color: #245c16;
+    border-color: color-mix(in srgb, var(--brand-green, #52ae32) 35%, var(--line));
+}
 .hq-status-pill.is-active {
     background: #ecfdf5;
     color: var(--ok);
