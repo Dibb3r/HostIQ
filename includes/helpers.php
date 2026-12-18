@@ -13,7 +13,7 @@ function hqFieldHelp(string $text): string
         return '';
     }
     return '<button type="button" class="hq-help" tabindex="-1" data-hq-help="' . e($text) . '"'
-        . ' aria-label="' . e($text) . '" title="' . e($text) . '">'
+        . ' aria-label="' . e($text) . '">'
         . '<span aria-hidden="true">?</span>'
         . '</button>';
 }

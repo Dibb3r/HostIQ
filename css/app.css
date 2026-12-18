@@ -2016,6 +2016,7 @@ body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    justify-self: start;
     width: 1.15rem;
     height: 1.15rem;
     margin-left: 0.35rem;
