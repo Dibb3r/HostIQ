@@ -50,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             accAudit($pdo, 'auth.login', 'user', (int) $row['id'], [
                 'username' => (string) $row['username'],
             ]);
-            // Stile PrascoSD: prima il cambio password obbligatorio
+            // Prima il cambio password obbligatorio
             if (function_exists('accMustForcePasswordChange') && accMustForcePasswordChange($_SESSION['acc_user'])) {
                 accRedirect('profile.php?required=1');
             }

@@ -2,14 +2,13 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 17/12/2026 — Eventi v1 shippato (§4.13); Office Rent v1 (§4.14)
+> **Ultimo aggiornamento:** 19/12/2026 — De-branding: riferimenti a sviluppi precedenti rimossi dal codice
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
 **Repo:** https://github.com/Dibb3r/HostIQ.git (`main`)  
 **Cartella locale:** `C:\Docker\HostIQ`  
-**Cloud:** https://hostiq.core-one.eu/ (Docker su server Core-Ledger / proxy NPM)  
-**App sorella (non mescolare commit):** `C:\xampp\htdocs\Accoglienza` — le patch si valutano caso per caso
+**Cloud:** https://hostiq.core-one.eu/ (Docker su server Core-Ledger / proxy NPM)
 
 **Manuali:** `docs/MANUALE_PLATFORM.md` · `docs/MANUALE_COMPANY_ADMIN.md` · `docs/MANUALE_PARTNER.md`  
 **HW RFID / acquisti:** `docs/HARDWARE_RFID.md`  
@@ -26,7 +25,7 @@ Devi:
 - Comunicare in **italiano**
 - Non avviare XAMPP; usare **Docker Compose**
 - Seguire la **policy git/deploy** (§1b): bugfix → commit+push+pull prod in automatico; modifiche serie → concordare prima
-- Non portare automaticamente ogni fix di Accoglienza: **valutare** prima
+- Lavorare solo su questo repo HostIQ
 
 ---
 
@@ -79,7 +78,7 @@ Rispondi in chat con: hash commit, conferma push, hash in produzione.
 
 Un’unica web app vendibile a più aziende: totem immersivo, desk reception, badge, raccolta emergenza, brand cliente.  
 Canale **diretto** (Core-One) e **indiretto** (partner rivende; Core-One fattura il partner).  
-**Autenticazione aziendale:** UI `admin/auth_mail.php` — posta (Microsoft / Google / SMTP, un provider attivo) + **WhatsApp Business** (Meta Cloud API) per allerte emergenza. Sale ancora legate a Microsoft Graph; Google Calendar = TODO. **Non** Mailgun/PrascoSD in console.
+**Autenticazione aziendale:** UI `admin/auth_mail.php` — posta (Microsoft / Google / SMTP, un provider attivo) + **WhatsApp Business** (Meta Cloud API) per allerte emergenza. Sale ancora legate a Microsoft Graph; Google Calendar = TODO. **Non** Mailgun in console.
 
 ---
 
@@ -88,7 +87,7 @@ Canale **diretto** (Core-One) e **indiretto** (partner rivende; Core-One fattura
 | Area | Scelta |
 |------|--------|
 | Runtime | PHP 8.2 Apache (Docker) + MariaDB 10.11 |
-| Codice | PHP procedurale PDO (mirror Accoglienza) |
+| Codice | PHP procedurale PDO |
 | Frontend | `css/app.css` + JS vanilla kiosk |
 | Brand prodotto | HostIQ — `img/hostiq-*`, favicon |
 | Brand cliente | Admin → Identità (+ logo tenant in UI/mail) |
@@ -108,9 +107,9 @@ Canale **diretto** (Core-One) e **indiretto** (partner rivende; Core-One fattura
 
 ## 4. Funzionale
 
-### 4.1 Da Accoglienza (già in tree)
+### 4.1 Funzioni base (già in tree)
 
-Totem soft-nav, walk-in/invito, badge RFID, emergenza, media welcome, identità Pantone/hex, soft-fail integrazioni SD/Formazione se DB assenti.
+Totem soft-nav, walk-in/invito, badge RFID, emergenza, media welcome, identità Pantone/hex. Ponti opzionali verso DB sale/formazione esterni: soft-fail se assenti (`SD_DB`, `FORMAZIONE_DB`).
 
 ### 4.2 Console HostIQ (`admin/console.php`)
 
@@ -274,7 +273,7 @@ Core-One
 | Area | Dettaglio |
 |------|-----------|
 | Dashboard Platform/Partner | Hub stile RepairTracker: KPI cliccabili, grafici billing/incassi/pipeline, code preventivi; Chart.js 4.4 |
-| Mirror / Docker / Cloud | Accoglienza→HostIQ; locale `:8090`; prod Hetzner + NPM SSL |
+| Docker / Cloud | HostIQ; locale `:8090`; prod Hetzner + NPM SSL |
 | Git | `main` → github.com/Dibb3r/HostIQ · policy §1b |
 | Ruoli | platform / partner / company_admin / reception |
 | Mail tenant | Microsoft / Google / SMTP (`admin/auth_mail.php`) |
@@ -327,7 +326,6 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | TODO-LEGAL-REVIEW | Avvocato su `legal/` + DPA canale |
 | TODO-PENTEST | Pentest staging; smoke SECURITY §5 |
 | TODO-CSP | Content-Security-Policy |
-| TODO-SYNC-ACCOGLIENZA | Valutare backport Accoglienza |
 | TODO-CANTIERE-V2 | DPI / media welcome per-sede |
 | TODO-WA-TEMPLATE | Collaudo template Meta + numeri reali (locale/cloud) |
 | TODO-PARTNER-REVIEW | Revisione canale partner (console, tenant, billing indiretto, MANUALE_PARTNER) — **16/12** |
@@ -415,8 +413,8 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 
 ## 7. Decisioni
 
-1. HostIQ è il **prodotto**; Accoglienza resta installazione storica Prasco  
-2. Patch Accoglienza ≠ merge automatico  
+1. HostIQ è il **prodotto** Core-One  
+2. Questo repo contiene solo HostIQ  
 3. Cloud e on-prem: stesso codice, env diversi  
 4. O365/Graph sale: soft-fail se non configurato  
 5. **Git:** bugfix → commit+push+pull prod (§1b); feature serie → concordare  
@@ -435,7 +433,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 
 ```
 Leggi C:\Docker\HostIQ\MASTER_PROMPT.md (§1b git/deploy, §5 / §5b, docs/SECURITY.md).
-Continua HostIQ (Docker). Italiano. Non toccare Accoglienza salvo richiesta.
+Continua HostIQ (Docker). Italiano. Lavora solo su questo repo.
 Bugfix: commit+push+pull prod automatici (§1b). Feature serie: concordare prima. Non avviare XAMPP.
 Cantiere = branches.site_kind. Eventi v1 = §4.13. Office Rent v1 = §4.14.
 ```
@@ -450,6 +448,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 19/12/2026 | De-branding: riferimenti a sviluppi precedenti rimossi da codice, commenti, asset e docs |
 | 17/12/2026 | **Eventi v1:** `events` + inviti CSV/QR + totem invite-only + report + soft capienza (§4.13) |
 | 17/12/2026 | **Office Rent v1:** kind + `or_spaces` + totem building + notify email/WA affittuario (§4.14) |
 | 17/12/2026 | Office Rent UX fissata poi OK «Puoi partire»; Eventi v1 implementato stesso giorno |

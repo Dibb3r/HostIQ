@@ -3,11 +3,11 @@
 declare(strict_types=1);
 
 /**
- * Chiamato da PrascoSD quando parte (o si reinvia) l'invito di una sala.
- * Se invite_badge è attivo, (ri)invia anche la mail Accoglienza con QR agli esterni.
+ * Hook sale: quando parte (o si reinvia) l'invito di una riunione,
+ * se invite_badge è attivo (ri)invia la mail HostIQ con QR agli esterni.
  * Non deve interrompere l'invio del calendario.
  */
-function accoglienzaOnMeetingInvites(PDO $sd, array $booking, array $attendees, bool $cancelled): void
+function hostiqOnMeetingInvites(PDO $sd, array $booking, array $attendees, bool $cancelled): void
 {
     $root = dirname(__DIR__);
     require_once $root . '/includes/config_load.php';
@@ -18,7 +18,7 @@ function accoglienzaOnMeetingInvites(PDO $sd, array $booking, array $attendees, 
     require_once $root . '/includes/visits.php';
 
     $pdo = new PDO(
-        'mysql:host=' . accCfg('DB_HOST', 'localhost') . ';dbname=' . accCfg('DB_NAME', 'prasco_accoglienza') . ';charset=utf8mb4',
+        'mysql:host=' . accCfg('DB_HOST', 'localhost') . ';dbname=' . accCfg('DB_NAME', 'hostiq') . ';charset=utf8mb4',
         accCfg('DB_USER', 'root'),
         accCfg('DB_PASS', ''),
         [
@@ -27,7 +27,7 @@ function accoglienzaOnMeetingInvites(PDO $sd, array $booking, array $attendees, 
             PDO::ATTR_EMULATE_PREPARES => false,
         ]
     );
-    migrateAccoglienzaSchema($pdo);
+    migrateHostIqSchema($pdo);
     if ($cancelled) {
         $booking['status'] = 'cancelled';
     }

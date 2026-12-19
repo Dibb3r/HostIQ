@@ -5,12 +5,12 @@ declare(strict_types=1);
 /** @return array<string,string> */
 function accMailSettings(): array
 {
-    return accoglienzaIsolatedConfig();
+    return hostiqIsolatedConfig();
 }
 
 /**
  * Invio posta: provider aziendale (Microsoft / Google / SMTP), poi Mailgun solo se
- * configurato esplicitamente in HostIQ. Nessun riuso chiavi PrascoSD/Mailgun.
+ * configurato esplicitamente in HostIQ. Nessun riuso di chiavi esterne.
  *
  * @param list<array{path:string,name:string,mime:string}> $attachments
  * @return array{ok:bool,error?:string}

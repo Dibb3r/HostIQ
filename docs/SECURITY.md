@@ -9,14 +9,14 @@ Documento **difensivo**: hardening, controlli, ambito di un penetration test est
 
 | Area | Cosa c’è oggi |
 |------|----------------|
-| Sessioni | Cookie `HOSTIQSESSID`, path `/`, helper `prascoSecureSession` |
+| Sessioni | Cookie `HOSTIQSESSID`, path `/`, helper `hqSecureSession` |
 | Header | `X-Frame-Options`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS se HTTPS |
 | CSRF | Token su form POST (`accVerifyCsrf`) |
 | Login | Rate limit tentativi (`login_attempts`, blocco temporaneo) |
-| Password | Hash `password_hash`; policy cambio obbligatorio / reinvio (stile PrascoSD) |
+| Password | Hash `password_hash`; policy cambio obbligatorio / reinvio |
 | Ruoli | `platform` / `partner` / `company_admin` / `reception` + `accCan()` |
 | Isolation | Partner vede solo `companies.partner_id`; platform entra in tenant con banner |
-| Install | `prascoDenyRemoteInstall` su install remoto |
+| Install | `hqDenyRemoteInstall` su install remoto |
 | Privacy | Ack kiosk, retention, anonymize, audit_log su azioni chiave |
 | Kiosk | Token gate; API pubbliche limitate a path allowlist in `db_connect.php` |
 
@@ -66,7 +66,7 @@ Da affrontare o accettare consapevolmente:
 | CSP / security headers avanzati | Baseline presente; Content-Security-Policy ancora da calibrare |
 | MFA nativo in-app | Non c’è; mitigare con password policy + rete |
 | Multi-tenant DB vero | Oggi più `companies` sullo stesso DB: isolamento logico, non fisico |
-| WAF / rate limit API kiosk | Login sì; rate limit IP su `api/` / `kiosk/` / badge-pass-muster via `prascoPublicRateLimitOrExit` (WAF esterno ancora consigliato) |
+| WAF / rate limit API kiosk | Login sì; rate limit IP su `api/` / `kiosk/` / badge-pass-muster via `hqPublicRateLimitOrExit` (WAF esterno ancora consigliato) |
 | Secrets rotation | Procedura manuale da documentare |
 | Bug bounty / monitoring | Non strutturato |
 | Collaudo mail emergenza cloud | Ancora test manuale |

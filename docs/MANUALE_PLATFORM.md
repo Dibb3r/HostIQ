@@ -30,7 +30,7 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 | Antenne Edge | `platform/edge_devices.php` | Token per-sede per reader outdoor → HTTPS cloud (no VPN) |
 | Dashboard | `platform/index.php` | KPI / grafici hub (`includes/stats.php`) |
 | **Posta Core-One** | `platform/mail.php` | **Tua** email notifiche (`support@…`) + SMTP invio (Aruba). Non è la posta del cliente. |
-| Log email | `platform/email_logs.php` | Invii ok/errore (stile PrascoSD) |
+| Log email | `platform/email_logs.php` | Invii ok/errore |
 | Log sistema | `platform/system_logs.php` | Audit azioni (login, utenti, settings, …) |
 
 ---

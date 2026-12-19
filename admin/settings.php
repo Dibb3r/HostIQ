@@ -13,7 +13,7 @@ hqEnsureTenantSchema($pdo);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
     $action = (string) ($_POST['action'] ?? '');
     if ($action === 'settings') {
-        accSetSetting($pdo, 'company_name', trim((string) ($_POST['company_name'] ?? 'Prasco')) ?: 'Prasco');
+        accSetSetting($pdo, 'company_name', trim((string) ($_POST['company_name'] ?? 'Azienda')) ?: 'Azienda');
         accSetSetting($pdo, 'assembly_point', trim((string) ($_POST['assembly_point'] ?? '')));
         accSetSetting($pdo, 'notify_host', isset($_POST['notify_host']) ? '1' : '0');
         $colors = accSaveBrandColors($pdo, $_POST);
@@ -231,7 +231,7 @@ accLayoutStart('Identità aziendale', 'admin/settings.php');
 </form>
 
 <h2>Password account</h2>
-<p class="hint">Gestione password (cambio obbligatorio al primo accesso / dopo reset) come in PrascoSD.</p>
+<p class="hint">Gestione password: cambio obbligatorio al primo accesso e dopo un reset.</p>
 <p><a class="btn" href="<?php echo e(accAppUrl('profile.php')); ?>">Apri Profilo</a></p>
 
 <h2>Utente reception</h2>

@@ -19,7 +19,7 @@ if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
 }
 // Rate limit già su db_connect; qui evita enumerazione massiva per IP+email.
 $rlKey = 'shift:' . (string) ($_SERVER['REMOTE_ADDR'] ?? 'unknown') . ':' . $email;
-if (!prascoRateLimit($rlKey, 20, 60)) {
+if (!hqRateLimit($rlKey, 20, 60)) {
     http_response_code(429);
     echo json_encode(['note' => '', 'warn' => false, 'error' => 'Troppe richieste'], JSON_UNESCAPED_UNICODE);
     exit;

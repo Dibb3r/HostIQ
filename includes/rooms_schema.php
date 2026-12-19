@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-/** Schema nativo HostIQ: sedi, sale, prenotazioni (sostituisce il ponte PrascoSD). */
+/** Schema nativo HostIQ: sedi, sale, prenotazioni. */
 function migrateHostIqRoomsSchema(PDO $pdo): void
 {
     static $done = false;

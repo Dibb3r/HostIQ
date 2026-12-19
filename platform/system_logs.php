@@ -5,8 +5,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/db_connect.php';
 hqRequirePlatform();
 
-// Assicura tabella audit (schema Accoglienza / HostIQ)
-if (function_exists('migrateAccoglienzaSchema')) {
+// Schema HostIQ già allineato in db_connect.
+if (function_exists('migrateHostIqSchema')) {
     // già migrato in db_connect; noop sicuro
 }
 
@@ -50,7 +50,7 @@ accLayoutStart('Log di sistema', 'platform/system_logs.php');
     <header class="hq-panel-head">
         <div>
             <h2>Log di sistema</h2>
-            <p>Azioni rilevanti (login, utenti, settings, badge, export, billing…). Stesso concetto dei system log PrascoSD, su tabella <code>audit_log</code>.</p>
+            <p>Azioni rilevanti (login, utenti, settings, badge, export, billing…) registrate su <code>audit_log</code>.</p>
         </div>
         <div class="btn-row">
             <a class="btn" href="<?php echo e(accAppUrl('platform/email_logs.php')); ?>">Log email</a>

@@ -51,11 +51,6 @@ docker compose -f docker-compose.prod.yml up -d --build
 Imposta `.env` con `DB_PASSWORD`, `DB_ROOT_PASSWORD`, `APP_BASE_URL` SaaS, rete proxy esterna (`PROXY_NETWORK`).  
 Non usare `docker-compose.prod.yml` sul server del cliente.
 
-## Relazione con Accoglienza
-
-Il codice nasce come mirror di `C:\xampp\htdocs\Accoglienza`.  
-Le evolutive su Accoglienza si valutano caso per caso prima di portarle qui.
-
 Vedi `MASTER_PROMPT.md` per roadmap e stato prodotto.
 
 ## Documentazione

@@ -3,8 +3,8 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/includes/security/bootstrap.php';
-prascoSecurityHeaders();
-prascoSecureSession('HOSTIQSESSID', '/');
+hqSecurityHeaders();
+hqSecureSession('HOSTIQSESSID', '/');
 
 require_once __DIR__ . '/includes/config_load.php';
 require_once __DIR__ . '/includes/helpers.php';
@@ -62,7 +62,7 @@ try {
     } catch (Throwable $e) {
         // ignore
     }
-    migrateAccoglienzaSchema($pdo);
+    migrateHostIqSchema($pdo);
     if (function_exists('hqPartnersEnsureSchema')) {
         try {
             hqPartnersEnsureSchema($pdo);
@@ -118,11 +118,11 @@ try {
         // ignore
     }
 } catch (Throwable $e) {
-    if (PHP_SAPI === 'cli' || (function_exists('prascoIsLoopback') && prascoIsLoopback())) {
+    if (PHP_SAPI === 'cli' || (function_exists('hqIsLoopback') && hqIsLoopback())) {
         http_response_code(503);
         exit('Database HostIQ non pronto. Apri install.php da questo PC oppure avvia docker compose.');
     }
-    prascoSafeDbError();
+    hqSafeDbError();
 }
 
 $script = basename($_SERVER['SCRIPT_NAME'] ?? '');
@@ -132,8 +132,8 @@ $public = in_array($script, ['login.php', 'qr.php', 'pass.php', 'badge.php', 'me
     || $dir === 'api'
     || $dir === 'legal';
 
-if (PHP_SAPI !== 'cli' && $public && function_exists('prascoPublicRateLimitOrExit')) {
-    prascoPublicRateLimitOrExit($script, $dir);
+if (PHP_SAPI !== 'cli' && $public && function_exists('hqPublicRateLimitOrExit')) {
+    hqPublicRateLimitOrExit($script, $dir);
 }
 
 if (PHP_SAPI !== 'cli' && isset($pdo) && $pdo instanceof PDO && function_exists('hqEnsurePasswordPolicySchema')) {
@@ -151,7 +151,7 @@ if (PHP_SAPI !== 'cli' && !$public && !accUser()) {
     exit;
 }
 
-// Stile PrascoSD: ricarica utente e forza cambio password se richiesto.
+// Ricarica utente e forza cambio password se richiesto.
 if (
     PHP_SAPI !== 'cli'
     && !$public

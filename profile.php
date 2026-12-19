@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Profilo: cambio password (obbligatorio al primo accesso / dopo reset — stile PrascoSD).
+ * Profilo: cambio password (obbligatorio al primo accesso / dopo reset).
  */
 require_once __DIR__ . '/db_connect.php';
 

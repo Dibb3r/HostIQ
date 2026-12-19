@@ -200,7 +200,7 @@ function gitPullResolveSshKey(string $repo, ?array $owner): array
     }
     $homeCandidates = array_values(array_unique($homeCandidates));
 
-    $names = ['id_ed25519_prascosd', 'id_ed25519_github', 'id_ed25519', 'id_rsa_github', 'id_rsa'];
+    $names = ['id_ed25519_github', 'id_ed25519', 'id_rsa_github', 'id_rsa'];
     $triedReadable = [];
     foreach ($homeCandidates as $sshDir) {
         foreach ($names as $name) {
@@ -310,8 +310,7 @@ function gitPullBuildInvocation(string $repo, array $gitArgs, bool $forRemote): 
         $env['GIT_SSH_COMMAND'] = 'ssh -i ' . escapeshellarg($ssh['key'])
             . ' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes';
     } elseif ($forRemote && $ssh['key'] === '') {
-        $hints[] = 'Nessuna chiave SSH risolta. Esegui: bash /var/www/html/PrascoSD/scripts/setup-web-git-pull-all.sh'
-            . ' e imposta git_ssh_key=/var/www/git-ssh/github in config.local.php.';
+        $hints[] = 'Nessuna chiave SSH risolta. Imposta git_ssh_key=/var/www/git-ssh/github in config.local.php.';
     }
 
     $cmd = array_merge(
@@ -601,25 +600,24 @@ function gitPullRunDirect(string $repo, array $gitArgs, int $timeoutSec): array
 function gitPullTreePermHint(): array
 {
     return [
-        'Apache legge il sito ma non può sostituire i file: le cartelle sono 755 di prasco.',
-        'Una tantum da SSH, come prasco, dentro /var/www/html/Accoglienza:',
+        'Apache legge il sito ma non può sostituire i file: le cartelle sono 755 dell’utente di deploy.',
+        'Una tantum da SSH, dentro la cartella HostIQ:',
         'bash scripts/fix-web-tree-perms.sh',
         'Poi: git checkout -- . && git pull --ff-only origin main',
         'I file restano 644. Non usare chmod -R 2775: l’altra volta ha reso il sito Forbidden.',
     ];
 }
 
-/** Permessi .git per fetch/pull da www-data (come Formazione/PrascoSD). */
+/** Permessi .git per fetch/pull da www-data. */
 function gitPullGitDirPermHint(): array
 {
     $repo = gitPullRepoRoot();
     return [
         'www-data non può scrivere in .git (FETCH_HEAD Permission denied).',
-        'Una tantum da SSH, come prasco:',
+        'Una tantum da SSH, con l’utente di deploy:',
         'sudo chgrp -R www-data ' . $repo . '/.git',
         'sudo chmod -R g+rwX ' . $repo . '/.git',
         'sudo find ' . $repo . '/.git -type d -exec chmod g+s {} +',
-        'Oppure: bash /var/www/html/PrascoSD/scripts/setup-web-git-pull-all.sh',
         'Poi riprova Git pull da questa pagina.',
     ];
 }
@@ -628,7 +626,7 @@ function gitPullSudoersHint(?string $asUser): array
 {
     return array_merge(
         [
-            'Accoglienza non può usare sudo come ' . ($asUser ?: 'prasco') . ': www-data non è autorizzato.',
+            'HostIQ non può usare sudo come ' . ($asUser ?: 'deploy') . ': www-data non è autorizzato.',
             'Le altre app aggiornano da Apache perché .git è scrivibile dal gruppo www-data e la chiave è in /var/www/git-ssh/github.',
         ],
         gitPullGitDirPermHint()

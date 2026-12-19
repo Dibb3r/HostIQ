@@ -3,12 +3,12 @@
 declare(strict_types=1);
 
 /**
- * Dati di esempio generici per Accoglienza (locale).
+ * Dati di esempio generici per HostIQ (locale).
  * Uso: php tools/seed_examples.php
  *      php tools/seed_examples.php --reset   (cancella solo i dati di esempio e li ricrea)
  */
-require_once dirname(__DIR__, 2) . '/_security/bootstrap.php';
-prascoRequireCli();
+require_once dirname(__DIR__) . '/includes/security/bootstrap.php';
+hqRequireCli();
 
 require_once dirname(__DIR__) . '/db_connect.php';
 

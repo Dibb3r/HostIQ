@@ -1,11 +1,11 @@
 <?php
 /**
- * Hardening condiviso per le app su apps.prasco.net.
- * Incluso da db_connect / install di ogni applicazione.
+ * Hardening HostIQ (Core-One).
+ * Incluso da db_connect / install.
  */
 declare(strict_types=1);
 
-function prascoIsHttps(): bool
+function hqIsHttps(): bool
 {
     if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
         return true;
@@ -17,13 +17,13 @@ function prascoIsHttps(): bool
     return $fwd === 'https';
 }
 
-function prascoIsLoopback(): bool
+function hqIsLoopback(): bool
 {
     $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
     return in_array($ip, ['127.0.0.1', '::1'], true);
 }
 
-function prascoSecurityHeaders(): void
+function hqSecurityHeaders(): void
 {
     if (PHP_SAPI === 'cli' || headers_sent()) {
         return;
@@ -33,12 +33,12 @@ function prascoSecurityHeaders(): void
     header('Referrer-Policy: strict-origin-when-cross-origin');
     header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
     header('X-Robots-Tag: noindex, nofollow');
-    if (prascoIsHttps()) {
+    if (hqIsHttps()) {
         header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
     }
 }
 
-function prascoSecureSession(string $sessionName, string $cookiePath = '/'): void
+function hqSecureSession(string $sessionName, string $cookiePath = '/'): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
@@ -47,30 +47,30 @@ function prascoSecureSession(string $sessionName, string $cookiePath = '/'): voi
     session_set_cookie_params([
         'lifetime' => 0,
         'path' => $cookiePath,
-        'secure' => prascoIsHttps(),
+        'secure' => hqIsHttps(),
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
     session_start();
 }
 
-function prascoSafeDbError(): void
+function hqSafeDbError(): void
 {
     http_response_code(503);
     exit('Servizio temporaneamente non disponibile.');
 }
 
 /** Blocca install/seed da Internet e dalla LAN. Solo CLI o loopback sul server. */
-function prascoDenyRemoteInstall(): void
+function hqDenyRemoteInstall(): void
 {
-    if (PHP_SAPI === 'cli' || prascoIsLoopback()) {
+    if (PHP_SAPI === 'cli' || hqIsLoopback()) {
         return;
     }
     http_response_code(403);
     exit('Installazione disabilitata.');
 }
 
-function prascoRequireCli(): void
+function hqRequireCli(): void
 {
     if (PHP_SAPI === 'cli') {
         return;
@@ -80,9 +80,9 @@ function prascoRequireCli(): void
 }
 
 /** True se la richiesta può ancora procedere; false se il limite è superato. */
-function prascoRateLimit(string $key, int $max, int $windowSec): bool
+function hqRateLimit(string $key, int $max, int $windowSec): bool
 {
-    $dir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'prasco_rl';
+    $dir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'hostiq_rl';
     if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
         return true;
     }
@@ -108,7 +108,7 @@ function prascoRateLimit(string $key, int $max, int $windowSec): bool
  * Rate limit superfici pubbliche (kiosk, api, badge/pass/muster).
  * Bucket per IP + area; limiti più stretti sulle API.
  */
-function prascoPublicRateLimitOrExit(string $script, string $dir): void
+function hqPublicRateLimitOrExit(string $script, string $dir): void
 {
     if (PHP_SAPI === 'cli') {
         return;
@@ -129,7 +129,7 @@ function prascoPublicRateLimitOrExit(string $script, string $dir): void
     } else {
         return;
     }
-    if (prascoRateLimit($area . ':' . $ip, $max, $window)) {
+    if (hqRateLimit($area . ':' . $ip, $max, $window)) {
         return;
     }
     http_response_code(429);

@@ -11,7 +11,7 @@ require_once dirname(__DIR__) . '/includes/layout.php';
 
 $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
 $ok = in_array($ip, ['127.0.0.1', '::1'], true)
-    || (function_exists('prascoIsLoopback') && prascoIsLoopback());
+    || (function_exists('hqIsLoopback') && hqIsLoopback());
 if (!$ok) {
     http_response_code(403);
     exit('Solo anteprima locale.');

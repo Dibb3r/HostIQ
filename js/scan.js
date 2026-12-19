@@ -122,9 +122,9 @@
 
     function failMessage() {
         if (isTouch) {
-            return 'Fotocamera non disponibile. Usa il codice RFID o invito qui sotto, oppure cambia la fotocamera in Accoglienza → Ingressi.';
+            return 'Fotocamera non disponibile. Usa il codice RFID o invito qui sotto, oppure cambia la fotocamera in HostIQ → Ingressi.';
         }
-        return 'Fotocamera non disponibile. Digita il codice RFID o invito qui sotto, oppure imposta «Frontale» in Accoglienza → Ingressi.';
+        return 'Fotocamera non disponibile. Digita il codice RFID o invito qui sotto, oppure imposta «Frontale» in HostIQ → Ingressi.';
     }
 
     function startScanner() {

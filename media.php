@@ -13,7 +13,7 @@ require_once __DIR__ . '/includes/directory.php';
 require_once __DIR__ . '/includes/kiosk_media.php';
 
 if (session_status() === PHP_SESSION_NONE) {
-    prascoSecureSession('HOSTIQSESSID', '/');
+    hqSecureSession('HOSTIQSESSID', '/');
 }
 if (session_status() === PHP_SESSION_ACTIVE) {
     session_write_close();

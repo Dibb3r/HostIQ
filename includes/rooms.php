@@ -761,7 +761,7 @@ function hqSendBookingInvites(PDO $pdo, array $booking): void
         if ($cfg['enabled'] && $cfg['configured']) {
             hqO365SendMail($pdo, $email, $subject, $text, $html);
         } else {
-            // Fallback solo se Mailgun è esplicitamente configurato in HostIQ (no Prasco).
+            // Fallback solo se Mailgun è esplicitamente configurato in HostIQ.
             accSendMail($email, $subject, $text, $html);
         }
     }

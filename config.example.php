@@ -12,7 +12,7 @@ $APP_NAME = getenv('APP_NAME') ?: 'HostIQ';
 $APP_TIMEZONE = getenv('APP_TIMEZONE') ?: 'Europe/Rome';
 $APP_DEPLOY_MODE = getenv('APP_DEPLOY_MODE') ?: 'cloud'; // cloud | onprem
 
-$PRASCO_SD_DB = ''; // opzionale: ponte sale (soft-fail se assente)
+$SD_DB = ''; // opzionale: ponte sale esterno (soft-fail se assente)
 $FORMAZIONE_DB = '';
 
 $MAIL_TEST_MODE = '1';
@@ -30,7 +30,7 @@ $APP_CONFIG = [
     'APP_NAME' => $APP_NAME,
     'APP_TIMEZONE' => $APP_TIMEZONE,
     'APP_DEPLOY_MODE' => $APP_DEPLOY_MODE,
-    'PRASCO_SD_DB' => $PRASCO_SD_DB,
+    'SD_DB' => $SD_DB,
     'FORMAZIONE_DB' => $FORMAZIONE_DB,
     'MAIL_TEST_MODE' => $MAIL_TEST_MODE,
     'MAIL_TEST_ADMIN_EMAIL' => $MAIL_TEST_ADMIN_EMAIL,

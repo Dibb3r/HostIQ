@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Log invii email (stile PrascoSD email_logs).
+ * Log invii email.
  */
 
 function hqMailLogEnsureSchema(PDO $pdo): void

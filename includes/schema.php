@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-function migrateAccoglienzaSchema(PDO $pdo): void
+function migrateHostIqSchema(PDO $pdo): void
 {
     static $done = false;
     if ($done) {
@@ -52,7 +52,7 @@ function migrateAccoglienzaSchema(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
 
-    // Default brand cliente (Prasco) — override da Admin → Identità aziendale
+    // Default brand tenant — override da Admin → Identità aziendale
     $brandDefaults = [
         'company_name' => 'Azienda',
         'brand_primary_hex' => '#52ae32',

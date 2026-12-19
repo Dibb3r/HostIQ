@@ -34,7 +34,7 @@ function accSdPdo(): ?PDO
 {
     static $pdo = false;
     if ($pdo === false) {
-        $pdo = accTryPdo(accCfg('PRASCO_SD_DB', 'prasco_sd'));
+        $pdo = accTryPdo(accCfg('SD_DB', ''));
     }
     return $pdo instanceof PDO ? $pdo : null;
 }
@@ -43,7 +43,7 @@ function accFormazionePdo(): ?PDO
 {
     static $pdo = false;
     if ($pdo === false) {
-        $pdo = accTryPdo(accCfg('FORMAZIONE_DB', 'prasco_formazione'));
+        $pdo = accTryPdo(accCfg('FORMAZIONE_DB', ''));
     }
     return $pdo instanceof PDO ? $pdo : null;
 }

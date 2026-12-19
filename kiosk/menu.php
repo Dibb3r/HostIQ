@@ -50,7 +50,7 @@ $playlist = accKioskStageBegin($pdo, 'Check in', $gate);
             <?php endif; ?>
         </div>
         <?php if (!$ready): ?>
-            <p class="stage-banner is-err">Questo ingresso non ha una sede. Un amministratore deve assegnarla in Accoglienza → Ingressi.</p>
+            <p class="stage-banner is-err">Questo ingresso non ha una sede. Un amministratore deve assegnarla in HostIQ → Ingressi.</p>
         <?php else: ?>
             <div class="welcome-cta-row stage-choice-row">
                 <button type="button" class="welcome-cta welcome-cta-in stage-choice" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/scan.php?g=' . $token)); ?>">

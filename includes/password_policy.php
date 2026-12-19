@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /**
- * Policy password stile PrascoSD:
+ * Policy password HostIQ:
  * - iniziale automatica casuale (accGenerateTemporaryPassword) + must_change=1
  * - must_change_password=1 al primo accesso / reset
  * - redirect forzato a profile.php fino al cambio
@@ -87,7 +87,7 @@ function accPasswordChangeRequiredUrl(): string
 }
 
 /**
- * Credenziali per nuovo utente locale (stile PrascoSD).
+ * Credenziali per nuovo utente locale.
  * Se $passwordInput è vuoto → password iniziale automatica + must_change=1.
  *
  * @return array{password:string,hash:string,must_change:int}
@@ -160,7 +160,7 @@ function hqCompanyUserCount(PDO $pdo, int $companyId): int
 }
 
 /**
- * Email credenziali (welcome / reset) stile PrascoSD.
+ * Email credenziali (welcome / reset).
  *
  * Per il primo utente di un tenant senza posta configurata (creazione o reinvio),
  * usa Posta Core-One (scope 0) se pronta. Gli altri utenti richiedono la posta del cliente.

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-function accoglienzaIsolatedConfig(): array
+function hostiqIsolatedConfig(): array
 {
     static $cfg = null;
     if ($cfg !== null) {
@@ -43,7 +43,7 @@ function accoglienzaIsolatedConfig(): array
 
 function accCfg(string $key, string $default = ''): string
 {
-    $cfg = accoglienzaIsolatedConfig();
+    $cfg = hostiqIsolatedConfig();
     if (!array_key_exists($key, $cfg) || $cfg[$key] === null || $cfg[$key] === '') {
         return $default;
     }

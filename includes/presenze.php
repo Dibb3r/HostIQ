@@ -344,7 +344,7 @@ function accPresenzeHttpGet(string $url, int $timeout): array
         CURLOPT_CONNECTTIMEOUT => $timeout,
         CURLOPT_TIMEOUT => $timeout,
         CURLOPT_HTTPHEADER => $headers,
-        CURLOPT_USERAGENT => 'Accoglienza-Presenze/1.0',
+        CURLOPT_USERAGENT => 'HostIQ-Presenze/1.0',
     ];
     if ($auth === 'basic' && ($user !== '' || $token !== '')) {
         $opts[CURLOPT_USERPWD] = $user . ':' . $token;

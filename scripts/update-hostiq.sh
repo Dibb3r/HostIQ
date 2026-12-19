@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Aggiornamento HostIQ in produzione (come prasco).
+# Aggiornamento HostIQ in produzione.
 # Symlink tipico: ln -sf /var/www/html/HostIQ/scripts/update-HostIQ.sh ~/bin/update-HostIQ.sh
 set -euo pipefail
 ROOT="/var/www/html/HostIQ"

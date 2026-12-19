@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/includes/security/bootstrap.php';
-prascoDenyRemoteInstall();
+hqDenyRemoteInstall();
 
 require_once __DIR__ . '/includes/config_load.php';
 require_once __DIR__ . '/includes/schema.php';
@@ -41,7 +41,7 @@ function accInstallPdo(): PDO
         accCfg('DB_PASS', accCfg('DB_PASSWORD', 'hostiq_dev')),
         accPdoOptions()
     );
-    migrateAccoglienzaSchema($pdo);
+    migrateHostIqSchema($pdo);
     return $pdo;
 }
 

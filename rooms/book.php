@@ -62,7 +62,7 @@ accLayoutStart('Nuova riunione', 'rooms/book.php');
     <header class="hq-panel-head">
         <div>
             <h2>Nuova riunione</h2>
-            <p>Gli esterni con «Crea badge di invito» riceverono il pass QR come in Accoglienza.</p>
+            <p>Gli esterni con «Crea badge di invito» ricevono il pass QR con il codice d’ingresso.</p>
         </div>
         <a class="btn" href="<?php echo e(accAppUrl('rooms/index.php')); ?>">Torna all’agenda</a>
     </header>
