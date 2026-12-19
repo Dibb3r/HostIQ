@@ -73,7 +73,7 @@ accLayoutStart('Prenotazione sale', 'rooms/index.php');
                 <?php foreach ($bookings as $b): ?>
                     <tr>
                         <td><?php echo e(accFormatWhen((string) $b['starts_at'])); ?><div class="hq-muted">fino alle <?php echo e(accFormatTime((string) $b['ends_at'])); ?></div></td>
-                        <td><strong><?php echo e((string) $b['title']); ?></strong><?php if (!empty($b['invite_badge'])): ?> <span class="hq-chip">badge</span><?php endif; ?></td>
+                        <td><strong><?php echo e((string) $b['title']); ?></strong><?php if (!empty($b['invite_badge'])): ?> <span class="hq-chip">badge</span><?php endif; ?><?php if (!empty($b['teams_enabled'])): ?> <span class="hq-chip"><?php echo hqOnlineMeetingKind($pdo) === 'meet' ? 'Meet' : 'Teams'; ?></span><?php endif; ?></td>
                         <td><?php echo e((string) $b['room_name']); ?></td>
                         <td><?php echo e((string) $b['branch_name']); ?></td>
                         <td><?php echo e((string) $b['creator_name']); ?></td>

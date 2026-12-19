@@ -15,14 +15,20 @@ $branches = hqLocalBranches($pdo, true);
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? null)) {
     try {
         $id = (int) ($_POST['id'] ?? 0) ?: null;
-        hqSaveRoom($pdo, [
+        $save = [
             'branch_id' => $_POST['branch_id'] ?? 0,
             'name' => $_POST['name'] ?? '',
             'location' => $_POST['location'] ?? '',
             'capacity' => $_POST['capacity'] ?? 0,
-            'o365_email' => $_POST['o365_email'] ?? '',
             'is_active' => !empty($_POST['is_active']),
-        ], $id);
+        ];
+        if (array_key_exists('o365_email', $_POST)) {
+            $save['o365_email'] = $_POST['o365_email'];
+        }
+        if (array_key_exists('google_email', $_POST)) {
+            $save['google_email'] = $_POST['google_email'];
+        }
+        hqSaveRoom($pdo, $save, $id);
         accFlash($id ? 'Sala aggiornata.' : 'Sala creata.');
     } catch (Throwable $e) {
         accFlash($e->getMessage(), 'err');
@@ -37,8 +43,11 @@ $editId = (int) ($_GET['edit'] ?? 0);
 $edit = $editId > 0 ? hqRoomById($pdo, $editId) : null;
 $openRoomForm = (bool) $edit || isset($_GET['new']);
 $o365 = hqO365Config($pdo);
+$provider = hqMailProvider($pdo);
+$showO365Cal = $provider === 'microsoft' || $provider === '' || $provider === 'smtp';
+$showGoogleCal = $provider === 'google' || $provider === '' || $provider === 'smtp';
 $graphRooms = [];
-if ($o365['enabled'] && $o365['configured'] && isset($_GET['sync_o365'])) {
+if ($showO365Cal && $o365['enabled'] && $o365['configured'] && isset($_GET['sync_o365'])) {
     $graphRooms = hqO365ListRoomResources($pdo);
 }
 
@@ -60,7 +69,15 @@ accLayoutStart('Sale riunioni', 'admin/rooms.php');
     <header class="hq-panel-head hq-toolbar">
         <div>
             <h2>Sale</h2>
-            <p>Collega l’email della resource mailbox Office 365 se la sala esiste già in Microsoft 365.</p>
+            <p><?php
+            if ($provider === 'google') {
+                echo 'Collega l’email del calendario risorsa Google se la sala esiste già in Workspace.';
+            } elseif ($provider === 'microsoft') {
+                echo 'Collega l’email della resource mailbox Office 365 se la sala esiste già in Microsoft 365.';
+            } else {
+                echo 'Collega il calendario della sala (Microsoft 365 o Google) se esiste già sul provider posta.';
+            }
+            ?></p>
         </div>
         <div class="btn-row">
             <a class="btn" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Sedi</a>
@@ -77,7 +94,7 @@ accLayoutStart('Sale riunioni', 'admin/rooms.php');
     <?php else: ?>
         <div class="hq-table-wrap">
             <table class="hq-table">
-                <thead><tr><th>Sala</th><th>Sede</th><th>Capienza</th><th>O365</th><th>Stato</th><th></th></tr></thead>
+                <thead><tr><th>Sala</th><th>Sede</th><th>Capienza</th><th>Calendario</th><th>Stato</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($rooms as $r): ?>
                     <tr>
@@ -87,7 +104,21 @@ accLayoutStart('Sale riunioni', 'admin/rooms.php');
                         </td>
                         <td><?php echo e((string) $r['branch_name']); ?></td>
                         <td><?php echo !empty($r['capacity']) ? e((string) $r['capacity']) : '—'; ?></td>
-                        <td><?php echo !empty($r['o365_email']) ? e((string) $r['o365_email']) : '—'; ?></td>
+                        <td><?php
+                            $cal = '';
+                            if ($provider === 'google') {
+                                $cal = trim((string) ($r['google_email'] ?? ''));
+                            } elseif ($provider === 'microsoft') {
+                                $cal = trim((string) ($r['o365_email'] ?? ''));
+                            } else {
+                                $bits = array_filter([
+                                    trim((string) ($r['o365_email'] ?? '')),
+                                    trim((string) ($r['google_email'] ?? '')),
+                                ]);
+                                $cal = implode(' · ', $bits);
+                            }
+                            echo $cal !== '' ? e($cal) : '—';
+                        ?></td>
                         <td><?php echo !empty($r['is_active']) ? 'Attiva' : 'Off'; ?></td>
                         <td><a class="btn" href="<?php echo e(accAppUrl('admin/rooms.php?edit=' . (int) $r['id'])); ?>">Modifica</a></td>
                     </tr>
@@ -130,9 +161,16 @@ accLayoutStart('Sale riunioni', 'admin/rooms.php');
                     <label>Capienza<?php echo hqFieldHelp('Numero massimo di posti (opzionale).'); ?>
                         <input name="capacity" type="number" min="0" max="500" value="<?php echo e((string) ($edit['capacity'] ?? '')); ?>" placeholder="Opzionale">
                     </label>
+                    <?php if ($showO365Cal): ?>
                     <label>Email calendario O365<?php echo hqFieldHelp('Casella della resource room su Microsoft 365, per sincronizzare il calendario.'); ?>
                         <input name="o365_email" type="email" maxlength="191" value="<?php echo e((string) ($edit['o365_email'] ?? '')); ?>" placeholder="sala.board@azienda.it">
                     </label>
+                    <?php endif; ?>
+                    <?php if ($showGoogleCal): ?>
+                    <label>Email calendario Google<?php echo hqFieldHelp('Calendario risorsa Google Workspace della sala. Se vuoto, l’evento va sul calendario dell’organizzatore.'); ?>
+                        <input name="google_email" type="email" maxlength="191" value="<?php echo e((string) ($edit['google_email'] ?? '')); ?>" placeholder="sala.board@azienda.it">
+                    </label>
+                    <?php endif; ?>
                 </div>
                 <label class="choice">
                     <input type="checkbox" name="is_active" value="1" <?php echo !isset($edit['is_active']) || !empty($edit['is_active']) ? 'checked' : ''; ?>>
@@ -145,7 +183,7 @@ accLayoutStart('Sale riunioni', 'admin/rooms.php');
                     <?php else: ?>
                         <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
                     <?php endif; ?>
-                    <?php if ($o365['enabled']): ?>
+                    <?php if ($showO365Cal && $o365['enabled']): ?>
                         <a class="btn" href="<?php echo e(accAppUrl('admin/rooms.php?sync_o365=1')); ?>">Elenca sale da Microsoft 365</a>
                     <?php endif; ?>
                 </div>

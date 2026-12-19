@@ -74,6 +74,7 @@ function migrateHostIqRoomsSchema(PDO $pdo): void
           location VARCHAR(255) NOT NULL DEFAULT '',
           capacity INT UNSIGNED NULL,
           o365_email VARCHAR(191) NULL,
+          google_email VARCHAR(191) NULL,
           is_active TINYINT(1) NOT NULL DEFAULT 1,
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -97,6 +98,8 @@ function migrateHostIqRoomsSchema(PDO $pdo): void
           invite_badge TINYINT(1) NOT NULL DEFAULT 0,
           teams_join_url VARCHAR(512) NULL,
           o365_event_id VARCHAR(191) NULL,
+          google_event_id VARCHAR(191) NULL,
+          google_calendar_id VARCHAR(191) NULL,
           notes TEXT NULL,
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
           updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -123,6 +126,23 @@ function migrateHostIqRoomsSchema(PDO $pdo): void
           CONSTRAINT fk_hq_mba_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
+
+    $roomCalCols = [
+        'google_email' => "ALTER TABLE meeting_rooms ADD COLUMN google_email VARCHAR(191) NULL AFTER o365_email",
+        'google_event_id' => "ALTER TABLE meeting_bookings ADD COLUMN google_event_id VARCHAR(191) NULL AFTER o365_event_id",
+        'google_calendar_id' => "ALTER TABLE meeting_bookings ADD COLUMN google_calendar_id VARCHAR(191) NULL AFTER google_event_id",
+    ];
+    foreach ($roomCalCols as $col => $sql) {
+        try {
+            $table = $col === 'google_email' ? 'meeting_rooms' : 'meeting_bookings';
+            $exists = $pdo->query('SHOW COLUMNS FROM ' . $table . ' LIKE ' . $pdo->quote($col))->fetch();
+            if (!$exists) {
+                $pdo->exec($sql);
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
 
     $defaults = [
         'o365_tenant_id' => '',

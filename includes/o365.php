@@ -299,7 +299,6 @@ function hqO365ListRoomResources(PDO $pdo): array
  * Crea evento sul calendario della resource mailbox sala (meeting_rooms.o365_email).
  * Soft-fail: se O365 non attivo/configurato o Graph fallisce, non lancia eccezioni.
  *
- * Follow-up (non implementato): sync analogo su Google Calendar sale (TODO-GOOGLE-CAL).
  *
  * @param array{
  *   subject:string,
@@ -307,9 +306,10 @@ function hqO365ListRoomResources(PDO $pdo): array
  *   ends_at:string,
  *   body?:string,
  *   location?:string,
- *   attendees?:list<array{email:string,name?:string}>
+ *   attendees?:list<array{email:string,name?:string}>,
+ *   online_meeting?:bool
  * } $event
- * @return array{ok:bool,skipped?:bool,id?:string,error?:string}
+ * @return array{ok:bool,skipped?:bool,id?:string,join_url?:string,error?:string}
  */
 function hqO365CreateRoomCalendarEvent(PDO $pdo, string $roomEmail, array $event): array
 {
@@ -383,9 +383,17 @@ function hqO365CreateRoomCalendarEvent(PDO $pdo, string $roomEmail, array $event
     if ($graphAttendees) {
         $payload['attendees'] = $graphAttendees;
     }
+    if (!empty($event['online_meeting'])) {
+        $payload['isOnlineMeeting'] = true;
+        $payload['onlineMeetingProvider'] = 'teamsForBusiness';
+    }
 
     $mailbox = rawurlencode($roomEmail);
     $res = hqO365Graph($pdo, 'POST', 'users/' . $mailbox . '/calendar/events', $payload);
+    if (!$res['ok'] && !empty($event['online_meeting'])) {
+        unset($payload['isOnlineMeeting'], $payload['onlineMeetingProvider']);
+        $res = hqO365Graph($pdo, 'POST', 'users/' . $mailbox . '/calendar/events', $payload);
+    }
     if (!$res['ok']) {
         $msg = (string) ($res['error'] ?? 'Creazione evento Graph fallita');
         hqMailSetSetting($pdo, 'o365_last_error', mb_substr('Calendar: ' . $msg, 0, 500));
@@ -395,7 +403,96 @@ function hqO365CreateRoomCalendarEvent(PDO $pdo, string $roomEmail, array $event
     if ($id === '') {
         return ['ok' => false, 'error' => 'Graph non ha restituito id evento'];
     }
-    return ['ok' => true, 'id' => $id];
+    $join = trim((string) (($res['data']['onlineMeeting']['joinUrl'] ?? '') ?: ''));
+    if ($join === '' && !empty($event['online_meeting'])) {
+        $got = hqO365Graph($pdo, 'GET', 'users/' . $mailbox . '/events/' . rawurlencode($id) . '?$select=onlineMeeting');
+        if (!empty($got['ok'])) {
+            $join = trim((string) (($got['data']['onlineMeeting']['joinUrl'] ?? '') ?: ''));
+        }
+    }
+    $out = ['ok' => true, 'id' => $id];
+    if ($join !== '') {
+        $out['join_url'] = $join;
+    }
+    return $out;
+}
+
+/**
+ * Crea riunione Teams (onlineMeetings, poi evento calendario sull'organizzatore).
+ *
+ * @param array{title?:string,starts_at?:string,ends_at?:string} $meta
+ * @return array{ok:bool,join_url?:string,event_id?:string,error?:string}
+ */
+function hqO365CreateTeamsMeeting(PDO $pdo, string $mailbox, array $meta): array
+{
+    $cfg = hqO365Config($pdo);
+    if (!$cfg['enabled'] || !$cfg['configured']) {
+        return ['ok' => false, 'error' => 'Office 365 non attivo'];
+    }
+    $mailbox = strtolower(trim($mailbox));
+    if ($mailbox === '' || !filter_var($mailbox, FILTER_VALIDATE_EMAIL)) {
+        $mailbox = strtolower(trim((string) $cfg['mail_from']));
+    }
+    if ($mailbox === '' || !filter_var($mailbox, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'error' => 'Nessuna casella per creare la riunione Teams'];
+    }
+    $starts = trim((string) ($meta['starts_at'] ?? ''));
+    $ends = trim((string) ($meta['ends_at'] ?? ''));
+    $title = trim((string) ($meta['title'] ?? 'Riunione'));
+    $startIso = '';
+    $endIso = '';
+    try {
+        $tz = accTimezone();
+        $startIso = (new DateTimeImmutable($starts, $tz))->format('c');
+        $endIso = (new DateTimeImmutable($ends, $tz))->format('c');
+    } catch (Throwable $e) {
+        return ['ok' => false, 'error' => 'Orario Teams non valido'];
+    }
+
+    $box = rawurlencode($mailbox);
+    $res = hqO365Graph($pdo, 'POST', 'users/' . $box . '/onlineMeetings', [
+        'subject' => $title !== '' ? $title : 'Riunione',
+        'startDateTime' => $startIso,
+        'endDateTime' => $endIso,
+    ]);
+    if (!empty($res['ok'])) {
+        $join = trim((string) (($res['data']['joinUrl'] ?? '') ?: ($res['data']['joinWebUrl'] ?? '')));
+        $id = trim((string) (($res['data']['id'] ?? '') ?: ''));
+        if ($join !== '') {
+            return ['ok' => true, 'join_url' => $join, 'event_id' => $id !== '' ? $id : null];
+        }
+    }
+
+    $tzName = accTimezone()->getName();
+    $startDt = hqO365NormalizeGraphDateTime($starts);
+    $endDt = hqO365NormalizeGraphDateTime($ends);
+    if ($startDt === null || $endDt === null) {
+        return ['ok' => false, 'error' => (string) ($res['error'] ?? 'Teams non creato')];
+    }
+    $res2 = hqO365Graph($pdo, 'POST', 'users/' . $box . '/calendar/events', [
+        'subject' => $title !== '' ? $title : 'Riunione',
+        'start' => ['dateTime' => $startDt, 'timeZone' => $tzName],
+        'end' => ['dateTime' => $endDt, 'timeZone' => $tzName],
+        'isOnlineMeeting' => true,
+        'onlineMeetingProvider' => 'teamsForBusiness',
+    ]);
+    if (!empty($res2['ok'])) {
+        $join = trim((string) (($res2['data']['onlineMeeting']['joinUrl'] ?? '') ?: ''));
+        $id = trim((string) (($res2['data']['id'] ?? '') ?: ''));
+        if ($join === '' && $id !== '') {
+            $got = hqO365Graph($pdo, 'GET', 'users/' . $box . '/events/' . rawurlencode($id) . '?$select=onlineMeeting');
+            if (!empty($got['ok'])) {
+                $join = trim((string) (($got['data']['onlineMeeting']['joinUrl'] ?? '') ?: ''));
+            }
+        }
+        if ($join !== '') {
+            return ['ok' => true, 'join_url' => $join, 'event_id' => $id !== '' ? $id : null];
+        }
+        return ['ok' => true, 'event_id' => $id !== '' ? $id : null];
+    }
+    $err = (string) (($res2['error'] ?? '') ?: ($res['error'] ?? 'Creazione Teams fallita'));
+    hqMailSetSetting($pdo, 'o365_last_error', mb_substr('Teams: ' . $err, 0, 500));
+    return ['ok' => false, 'error' => $err];
 }
 
 /**

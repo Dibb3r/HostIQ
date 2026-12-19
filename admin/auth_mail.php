@@ -332,7 +332,7 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
     <header class="hq-panel-head">
         <div>
             <h2>Microsoft 365 / Entra ID</h2>
-            <p>App registration (client credentials). Permission Application: <code>Mail.Send</code>, <code>Calendars.ReadWrite</code>, <code>User.Read.All</code> — poi Admin consent. Abilita anche calendari sale.</p>
+            <p>App registration (client credentials). Permission Application: <code>Mail.Send</code>, <code>Calendars.ReadWrite</code>, <code>OnlineMeetings.ReadWrite.All</code>, <code>User.Read.All</code> — poi Admin consent. Abilita calendari sale e link Teams.</p>
         </div>
     </header>
     <form class="stack o365-form" method="post" autocomplete="off">
@@ -368,7 +368,7 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
     <header class="hq-panel-head">
         <div>
             <h2>Google Workspace</h2>
-            <p>Crea un service account in Google Cloud, abilita <strong>domain-wide delegation</strong>, in Admin Console autorizza gli scope <code>https://www.googleapis.com/auth/gmail.send</code> e <code>…/gmail.readonly</code>. La casella mittente è l’utente impersonato.</p>
+            <p>Crea un service account in Google Cloud, abilita <strong>domain-wide delegation</strong>, in Admin Console autorizza gli scope <code>https://www.googleapis.com/auth/gmail.send</code>, <code>…/gmail.readonly</code> e <code>https://www.googleapis.com/auth/calendar</code> (sale + Meet). La casella mittente è l’utente impersonato. Senza lo scope Calendar la posta resta attiva.</p>
         </div>
     </header>
     <form class="stack o365-form" method="post" autocomplete="off">
@@ -476,8 +476,8 @@ accLayoutStart('Autenticazione aziendale', 'admin/auth_mail.php');
         <?php endif; ?>
     </header>
     <ul class="o365-list">
-        <li><strong>Microsoft 365</strong> — mail Graph + (futuro) eventi calendario sulle resource mailbox.</li>
-        <li><strong>Google Workspace</strong> — mail Gmail API; sync Calendar sale in un secondo step.</li>
+        <li><strong>Microsoft 365</strong> — mail Graph, calendario sala e link Teams.</li>
+        <li><strong>Google Workspace</strong> — mail Gmail API, calendario sala e link Meet (scope Calendar in domain-wide delegation).</li>
         <li><strong>SMTP</strong> — solo consegna messaggi (inviti, emergenza, notifiche host).</li>
         <li><strong>WhatsApp</strong> — allerta presenti in sede (template Meta + foto punto raccolta per sede).</li>
         <li>Mailgun resta eventuale fallback da env HostIQ, non dalla console cliente.</li>

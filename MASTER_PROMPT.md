@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 19/12/2026 — De-branding: riferimenti a sviluppi precedenti rimossi dal codice
+> **Ultimo aggiornamento:** 19/12/2026 — Sale: Teams / Google Meet in base al provider posta
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -78,7 +78,7 @@ Rispondi in chat con: hash commit, conferma push, hash in produzione.
 
 Un’unica web app vendibile a più aziende: totem immersivo, desk reception, badge, raccolta emergenza, brand cliente.  
 Canale **diretto** (Core-One) e **indiretto** (partner rivende; Core-One fattura il partner).  
-**Autenticazione aziendale:** UI `admin/auth_mail.php` — posta (Microsoft / Google / SMTP, un provider attivo) + **WhatsApp Business** (Meta Cloud API) per allerte emergenza. Sale ancora legate a Microsoft Graph; Google Calendar = TODO. **Non** Mailgun in console.
+**Autenticazione aziendale:** UI `admin/auth_mail.php` — posta (Microsoft / Google / SMTP, un provider attivo) + **WhatsApp Business** (Meta Cloud API) per allerte emergenza. Sale: calendario + Teams se Microsoft, Calendar + Meet se Google. **Non** Mailgun in console.
 
 ---
 
@@ -122,11 +122,11 @@ Pannello admin: utenti, ruolo `company_admin|reception`, privilegi CSV:
 |-------|------|
 | UI provider | `admin/auth_mail.php` (tab Microsoft / Google / SMTP / WhatsApp); `admin/o365.php` → redirect |
 | Dispatch mail | `includes/mail_providers.php` → `hqMailSend` / `hqMailIsReady` |
-| Microsoft | `includes/o365.php` — Entra + Graph (anche create/delete evento sala) |
-| Google Workspace | `includes/google_mail.php` — Gmail API |
+| Microsoft | `includes/o365.php` — Entra + Graph (evento sala + Teams join) |
+| Google Workspace | `includes/google_mail.php` — Gmail API; `includes/google_calendar.php` — Calendar + Meet |
 | SMTP | `includes/smtp_mail.php` |
 | WhatsApp | `includes/whatsapp.php` — Meta Cloud API, template emergenza |
-| Sedi / Sale / Agenda | `admin/branches.php`, `admin/rooms.php`, `rooms/*` |
+| Sedi / Sale / Agenda | `admin/branches.php`, `admin/rooms.php`, `rooms/*` — prenota da HostIQ; picker interni + email esterne; QR solo esterni; tasto Teams (Microsoft) o Meet (Google) |
 | Allerta per sede | `branches.assembly_point`, `alert_message`, foto (`muster.php`), `alert_mode` button\|auto |
 | Tipo sede | `branches.site_kind` = `office` \| `warehouse` \| `cantiere` — lessico + tema kiosk; stessi flussi RFID/notify/emergenza |
 
@@ -278,7 +278,7 @@ Core-One
 | Ruoli | platform / partner / company_admin / reception |
 | Mail tenant | Microsoft / Google / SMTP (`admin/auth_mail.php`) |
 | WhatsApp emergenza | Meta Cloud API; messaggio/foto/mode per sede; board + auto |
-| Sale | Prenotazioni + Graph soft-fail |
+| Sale | Prenotazioni + Graph/Teams e Google Calendar/Meet soft-fail |
 | Billing + preventivi HW | Listino + quotes; mail cliente+Core-One(+partner); UI billing tab |
 | Anagrafiche | Accesso app + privilegi + ruoli H&S (RLS/RSPP/…) |
 | Zone | Voce unica Ufficio / Magazzino / Cantiere; area visita `cantiere` |
@@ -309,7 +309,6 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 - Collaudo sale / calendario / QR (già baseline)  
 - Collaudo mail emergenza **in cloud**  
 - Collaudo WhatsApp allerta (template Meta + numeri reali)  
-- Google Calendar sale  
 - PDF offerta canale  
 
 - Validazione legale (avvocato)  
@@ -321,7 +320,6 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 
 | ID | Nota |
 |----|------|
-| TODO-GOOGLE-CAL | Sync eventi Google Calendar sale |
 | TODO-MAIL-CLOUD | Collaudo `notify_managers` in prod |
 | TODO-LEGAL-REVIEW | Avvocato su `legal/` + DPA canale |
 | TODO-PENTEST | Pentest staging; smoke SECURITY §5 |
@@ -335,6 +333,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | TODO-SMS | Canale SMS opzionale dopo WhatsApp |
 | ~~TODO-STATS-HUB~~ | Fatto (Platform + Partner) |
 | ~~TODO-O365-CAL~~ | Fatto |
+| ~~TODO-GOOGLE-CAL~~ | Fatto (outbound Calendar + Meet; inbound non in scope) |
 | ~~TODO-ONPREM-DOC~~ | Fatto |
 | ~~TODO-PRIV-ENFORCE~~ | Fatto |
 | ~~TODO-CANTIERE-V1~~ | Fatto |
@@ -350,7 +349,6 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | **P1** | Collaudo email emergenza cloud |
 | **P1** | Collaudo WhatsApp allerta (template Meta + foto sede) |
 | **P1** | Smoke sicurezza + pianificazione pentest |
-| **P2** | Google Calendar sale |
 | **P2** | Validazione legale + DPO/sub-processors |
 | **P2** | CSP / hardening residuo |
 | **P2** | **Eventi v2** — multi-tenant / fiera cross-azienda se richiesto (§4.13) |
@@ -376,7 +374,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | HQ-Preventivi | Preventivi HW | fatto |
 | HQ-Mail-Emergenza | notify_managers | codice ok; collaudo cloud aperto |
 | HQ-Privilegi | accCan admin | fatto |
-| HQ-Calendario | Graph sala | fatto (Google TODO) |
+| HQ-Calendario | Graph sala + Teams; Google Calendar + Meet | fatto |
 | HQ-Privacy | Ack/retention | fatto |
 | HQ-Onboarding | Wizard | fatto |
 | HQ-Onprem | Docs compose | fatto |
@@ -398,7 +396,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | Stats hub | `includes/stats.php`, `js/hq-charts.js`, `platform/index.php`, `partner/index.php` |
 | Antenne Edge | `includes/edge_devices.php`, `admin/edge_devices.php`, `platform/edge_devices.php`, `edge/agent.php`, `api/emergency.php` |
 | Badge RFID | `admin/rfid_badges.php`, `includes/rfid_badges.php`, `api/people_search.php`, `badge.php`, `includes/lib/tcpdf/` |
-| Auth posta / WA | `admin/auth_mail.php`, `mail_providers.php`, `whatsapp.php`, `muster.php` |
+| Auth posta / WA | `admin/auth_mail.php`, `mail_providers.php`, `google_calendar.php`, `whatsapp.php`, `muster.php` |
 | Posta / log platform | `platform/mail.php`, `includes/platform_mail.php`, `includes/mail_log.php`, `platform/email_logs.php`, `platform/system_logs.php` |
 | Filtri | `includes/list_filters.php` |
 | Sedi / cantiere | `includes/rooms.php`, `includes/rooms_schema.php`, `admin/branches.php` |
@@ -416,7 +414,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 1. HostIQ è il **prodotto** Core-One  
 2. Questo repo contiene solo HostIQ  
 3. Cloud e on-prem: stesso codice, env diversi  
-4. O365/Graph sale: soft-fail se non configurato  
+4. Calendario sale (Microsoft Graph/Teams o Google Calendar/Meet): soft-fail se non configurato  
 5. **Git:** bugfix → commit+push+pull prod (§1b); feature serie → concordare  
 6. **Dipendenti non check-inano al totem ospiti**  
 7. Emergenza = solo **già presenti**  
@@ -425,7 +423,8 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 10. **Cantiere:** tipo a livello **sede**; v1 = lessico + tema; DPI solo su richiesta  
 11. **Eventi / Office Rent:** verticali su inviti+QR+emergenza e su **canale partner** (non nuovi ruoli globali)  
 12. **Office Rent UX:** totem idle = brand landlord; post QR = logo affittuario; mail avviso → affittuario; **spazi creati/riassegnati solo dal landlord**  
-13. Feature serie: **concordare** prima di commit/prod (§1b) — Eventi v1 e Office Rent v1 già in prodotto 17/12
+13. Feature serie: **concordare** prima di commit/prod (§1b) — Eventi v1 e Office Rent v1 già in prodotto 17/12  
+14. **Sale:** prenotazione e inviti da HostIQ (picker interni + esterni). Sync ingresso da Outlook/Google Calendar non in questa fase. Tasto Teams o Meet in base al provider posta.
 
 ---
 
@@ -448,6 +447,8 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 19/12/2026 | Sale: Teams (Microsoft) e Google Calendar/Meet; tasto in base al provider posta |
+| 19/12/2026 | Sale: picker personale interno + esterni; QR solo esterni; prenotazione da HostIQ (niente inbound Outlook/Calendar) |
 | 19/12/2026 | De-branding: riferimenti a sviluppi precedenti rimossi da codice, commenti, asset e docs |
 | 17/12/2026 | **Eventi v1:** `events` + inviti CSV/QR + totem invite-only + report + soft capienza (§4.13) |
 | 17/12/2026 | **Office Rent v1:** kind + `or_spaces` + totem building + notify email/WA affittuario (§4.14) |

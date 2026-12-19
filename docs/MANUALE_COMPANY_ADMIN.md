@@ -30,7 +30,7 @@ Non appena identità + sede + ingresso sono ok, la **console si sblocca da sola*
 | Area | Cosa fa | Chi la vede |
 |------|---------|-------------|
 | **Presenti / Registra / Storico** | Operatività quotidiana | Tutti gli utenti login del tenant |
-| **Sale** | Prenotazioni | Admin, oppure reception con privilegio `meetings` |
+| **Sale** | Prenotazioni e inviti (interni + esterni) | Admin, oppure reception con privilegio `meetings` |
 | **Eventi** | Open day / convention: inviti QR, CSV, report | Admin, oppure reception con privilegio `meetings` |
 | **Emergenza** | Punto di raccolta e notifiche | Admin, oppure reception con privilegio `emergency` |
 | **Console** | Utenti login + link moduli | Solo **amministratore azienda** |
@@ -39,7 +39,7 @@ Non appena identità + sede + ingresso sono ok, la **console si sblocca da sola*
 | **Ingressi** | Totem, token, sede, fotocamera | Admin, oppure `gates` |
 | **Antenne Edge** | Reader outdoor punto raccolta → HostIQ cloud (token per sede) | Solo admin |
 | **Sedi** | Struttura sedi / punto raccolta | **Solo admin** |
-| **Sale riunioni** (config catalogo) | Sale per sede / mailbox | Admin, oppure `meetings` |
+| **Sale riunioni** (config catalogo) | Sale per sede / calendario sala | Admin, oppure `meetings` |
 | **Zone** | Ufficio / magazzino / cantiere | Solo admin |
 | **Autenticazione aziendale** | Posta + WhatsApp | **Solo admin** (non basta `meetings`) |
 | **Identità aziendale** | Nome, logo, Pantone/hex + privacy | Admin, oppure `company` |
@@ -87,8 +87,8 @@ Scegli **un solo** provider posta attivo:
 
 | Provider | Tipico uso |
 |----------|------------|
-| Microsoft 365 | Inviti + (sale) Graph |
-| Google Workspace | Gmail via service account |
+| Microsoft 365 | Inviti, calendario sala, link Teams |
+| Google Workspace | Gmail + calendario sala + Meet |
 | SMTP | Server mail generico |
 
 Serve per inviti riunione e **email responsabili emergenza**.  
@@ -120,6 +120,21 @@ Senza template Meta approvato l’invio business-initiated non parte.
 In **Badge** vedi: **acquistati** (billing) · **registrati** · **liberi** (acquistati − registrati) · pool ospiti disponibili.  
 Crea badge fisici fino agli slot liberi. **Ospite** = pool senza titolare; dipendenti / consulenti / fornitori / clienti si associano all’anagrafica (referente interno dove previsto).  
 **Unicità in azienda:** numero badge, codice RFID e QR non si ripetono nello stesso tenant (vale per tutte le sedi, filiali e cantieri). Una persona = un solo badge RFID attivo.
+
+---
+
+## 5a. Sale riunioni
+
+Le prenotazioni si fanno **da HostIQ** (`Sale` → **Nuova riunione**), non da Outlook o Google Calendar: così agenda, inviti e QR restano allineati.
+
+1. Scegli sala, titolo, inizio e fine.  
+2. **Personale interno**: cerca e spunta i colleghi in Anagrafiche (serve l’email). Ricevono l’invito riunione, **senza** pass ospite.  
+3. **Esterni**: email (una per riga). Con «Crea badge di invito» ricevono QR e codice per il totem.  
+4. Con **Microsoft 365** attivo, in prenotazione compare **Aggiungi riunione Teams**: HostIQ crea il link e, se la sala ha la mailbox, scrive l’evento sul calendario della sala.  
+5. Con **Google Workspace** attivo compare **Aggiungi Google Meet**: stesso flusso su Calendar/Meet. Autorizza anche lo scope Calendar sulla domain-wide delegation.  
+6. Con **SMTP** non c’è tasto Teams/Meet: restano sala, inviti e QR.
+
+Una riunione creata solo in Outlook o Google **non** entra in HostIQ e **non** genera QR. In quel caso: crea (o ricrea) la prenotazione in HostIQ, oppure accogli l’ospite in walk-in.
 
 ---
 

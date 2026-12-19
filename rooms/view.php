@@ -33,6 +33,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 
 $booking = hqBookingById($pdo, $id);
 $status = (string) ($booking['status'] ?? '');
+$joinUrl = hqSanitizeJoinUrl((string) ($booking['teams_join_url'] ?? ''));
+$onlineKind = hqOnlineMeetingKind($pdo);
+$joinLabel = $onlineKind === 'meet' ? 'Meet' : 'Teams';
+if ($joinUrl !== '') {
+    $host = strtolower((string) (parse_url($joinUrl, PHP_URL_HOST) ?? ''));
+    if (str_contains($host, 'meet.google.') || str_contains($host, 'hangouts.google.')) {
+        $joinLabel = 'Meet';
+    } elseif (str_contains($host, 'teams.microsoft.') || str_contains($host, 'teams.live.') || str_contains($host, 'teams.office.')) {
+        $joinLabel = 'Teams';
+    }
+}
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Riunione', 'rooms/view.php');
@@ -66,6 +77,16 @@ accLayoutStart('Riunione', 'rooms/view.php');
             <div class="hq-muted">Badge invito</div>
             <strong><?php echo !empty($booking['invite_badge']) ? 'Sì' : 'No'; ?></strong>
         </div>
+        <?php if ($joinUrl !== '' || !empty($booking['teams_enabled'])): ?>
+        <div>
+            <div class="hq-muted"><?php echo e($joinLabel); ?></div>
+            <?php if ($joinUrl !== ''): ?>
+                <a class="btn btn-primary" href="<?php echo e($joinUrl); ?>" target="_blank" rel="noopener noreferrer">Entra in <?php echo e($joinLabel); ?></a>
+            <?php else: ?>
+                <strong>Link in preparazione</strong>
+            <?php endif; ?>
+        </div>
+        <?php endif; ?>
     </div>
 
     <?php if (!empty($booking['notes'])): ?>
@@ -84,7 +105,7 @@ accLayoutStart('Riunione', 'rooms/view.php');
                     <tr>
                         <td><?php echo e((string) ($a['display_name'] ?: '—')); ?></td>
                         <td><?php echo e((string) $a['email']); ?></td>
-                        <td><?php echo e((string) $a['kind']); ?></td>
+                        <td><?php echo (($a['kind'] ?? '') === 'user') ? 'Interno' : 'Esterno'; ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>

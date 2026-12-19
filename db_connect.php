@@ -15,6 +15,7 @@ require_once __DIR__ . '/includes/directory.php';
 require_once __DIR__ . '/includes/rooms_schema.php';
 require_once __DIR__ . '/includes/o365.php';
 require_once __DIR__ . '/includes/google_mail.php';
+require_once __DIR__ . '/includes/google_calendar.php';
 require_once __DIR__ . '/includes/smtp_mail.php';
 require_once __DIR__ . '/includes/mail_providers.php';
 require_once __DIR__ . '/includes/whatsapp.php';
