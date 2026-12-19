@@ -41,13 +41,13 @@ function accLayoutStart(string $title, string $active): void
             'platform/tenants.php' => ['Tenant', 'building'],
             'platform/partners.php' => ['Vendite indirette', 'users'],
             'platform/users.php' => ['Utenti', 'users'],
-            'platform/impersonate.php' => ['Simula utenti', 'users'],
             'platform/plans.php' => ['Piani e listino', 'settings'],
             'platform/billing.php' => ['Pagamenti e rinnovi', 'clock'],
             'platform/edge_devices.php' => ['Antenne Edge', 'alert'],
             'platform/mail.php' => ['Posta Core-One', 'settings'],
             'platform/email_logs.php' => ['Log email', 'clock'],
             'platform/system_logs.php' => ['Log sistema', 'clock'],
+            'platform/impersonate.php' => ['Simula utenti', 'eye'],
         ];
     } elseif ($partnerHome) {
         $nav = [
@@ -302,6 +302,24 @@ if ($impersonatingPartner && $inTenant) {
                 </a>
             <?php endif; ?>
         </nav>
+        <script>
+        (function () {
+            var nav = document.querySelector('.side nav');
+            if (!nav) return;
+            var key = 'hqSideNavScroll';
+            try {
+                var saved = sessionStorage.getItem(key);
+                if (saved !== null) nav.scrollTop = parseInt(saved, 10) || 0;
+            } catch (e) {}
+            function save() {
+                try { sessionStorage.setItem(key, String(nav.scrollTop)); } catch (err) {}
+            }
+            nav.addEventListener('scroll', save, { passive: true });
+            nav.addEventListener('click', function (e) {
+                if (e.target.closest && e.target.closest('a')) save();
+            });
+        })();
+        </script>
         <div class="side-user">
             <strong><?php echo e((string) ($user['full_name'] ?? '')); ?></strong>
             <span class="side-role"><?php echo e($roleHint); ?></span>

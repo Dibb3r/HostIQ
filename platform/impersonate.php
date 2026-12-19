@@ -246,7 +246,7 @@ accLayoutStart('Simula utenti', 'platform/impersonate.php');
         </div>
 
         <button type="submit" class="btn btn-primary" id="hq-impersonate-submit" style="margin-top:1rem" disabled>
-            <?php echo accIcon('users'); ?>
+            <?php echo accIcon('eye'); ?>
             <span id="hq-impersonate-submit-label">Avvia simulazione</span>
         </button>
     </form>
