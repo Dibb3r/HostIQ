@@ -132,7 +132,8 @@ Le prenotazioni si fanno **da HostIQ** (`Sale` → **Nuova riunione**), non da O
 3. **Esterni**: email (una per riga). Con «Crea badge di invito» ricevono QR e codice per il totem.  
 4. Con **Microsoft 365** attivo, in prenotazione compare **Aggiungi riunione Teams**: HostIQ crea il link e, se la sala ha la mailbox, scrive l’evento sul calendario della sala.  
 5. Con **Google Workspace** attivo compare **Aggiungi Google Meet**: stesso flusso su Calendar/Meet. Autorizza anche lo scope Calendar sulla domain-wide delegation.  
-6. Con **SMTP** non c’è tasto Teams/Meet: restano sala, inviti e QR.
+6. Con **SMTP** non c’è tasto Teams/Meet: restano sala, inviti e QR.  
+7. Se la posta aziendale non è collegata, gli inviti usano la **Posta Core-One** quando è attiva; se non è disponibile nessuna posta, la riunione si crea comunque e HostIQ mostra che gli inviti **non** sono partiti.
 
 Una riunione creata solo in Outlook o Google **non** entra in HostIQ e **non** genera QR. In quel caso: crea (o ricrea) la prenotazione in HostIQ, oppure accogli l’ospite in walk-in.
 

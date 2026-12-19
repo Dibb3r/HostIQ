@@ -13,7 +13,7 @@ if (!accIsAdmin() && !accCan('meetings')) {
 hqEnsureRoomsSchema($pdo);
 $branchId = accWorkingBranchId(isset($_GET['branch']) ? (int) $_GET['branch'] : null);
 $bookings = hqBookingsUpcoming($pdo, $branchId > 0 ? $branchId : 0, 21);
-$mailStatus = hqMailProviderStatus($pdo);
+$mailNotice = hqRoomsMailNotice($pdo);
 $hasBranches = (bool) accBranches();
 
 // Sync badge inviti da booking locali
@@ -24,8 +24,8 @@ accLayoutStart('Prenotazione sale', 'rooms/index.php');
 ?>
 <?php if (!$hasBranches): ?>
     <p class="banner is-err">Configura almeno una sede e una sala. <a href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Sedi</a> · <a href="<?php echo e(accAppUrl('admin/rooms.php')); ?>">Sale</a></p>
-<?php elseif (!$mailStatus['ready']): ?>
-    <p class="banner">Posta aziendale non attiva: puoi prenotare in locale, ma gli inviti partono solo dopo aver collegato Microsoft 365, Google Workspace o SMTP. <a href="<?php echo e(accAppUrl('admin/auth_mail.php')); ?>">Configura autenticazione</a></p>
+<?php elseif ($mailNotice): ?>
+    <p class="<?php echo e($mailNotice['kind']); ?>"><?php echo $mailNotice['html']; ?></p>
 <?php endif; ?>
 
 <section class="hq-panel hq-compact">

@@ -22,11 +22,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         accRedirect('rooms/view.php?id=' . $id);
     }
     if ($action === 'resend' && (accIsAdmin() || accCan('meetings'))) {
-        hqSendBookingInvites($pdo, $booking);
+        $qr = ['qr_sent' => 0, 'qr_failed' => 0];
         if (!empty($booking['invite_badge'])) {
-            hqSyncBookingToVisits($pdo, $booking, true);
+            $qr = hqSyncBookingToVisits($pdo, $booking, true);
         }
-        accFlash('Inviti reinoltrati (se posta configurata).');
+        $inv = hqSendBookingInvites($pdo, $booking);
+        $sent = (int) ($inv['sent'] ?? 0) + (int) ($qr['qr_sent'] ?? 0);
+        $failed = (int) ($inv['failed'] ?? 0) + (int) ($qr['qr_failed'] ?? 0);
+        if ($sent > 0 && $failed > 0) {
+            $detail = (string) ($inv['error'] ?? '') !== '' ? (' ' . (string) $inv['error']) : '';
+            accFlash("Inviti inviati: {$sent}. Non partiti: {$failed}." . $detail, 'err');
+        } elseif ($failed > 0 || empty($inv['ok'])) {
+            accFlash('Inviti non inviati: ' . ((string) ($inv['error'] ?? '') !== '' ? (string) $inv['error'] : 'invio non riuscito.'), 'err');
+        } elseif ($sent > 0) {
+            $msg = 'Inviti reinoltrati.';
+            if (!empty($inv['fallback'])) {
+                $msg .= ' Usata la Posta Core-One perché la posta aziendale non è collegata.';
+            }
+            accFlash($msg);
+        } else {
+            accFlash('Nessun partecipante da invitare.');
+        }
         accRedirect('rooms/view.php?id=' . $id);
     }
 }
@@ -36,6 +52,7 @@ $status = (string) ($booking['status'] ?? '');
 $joinUrl = hqSanitizeJoinUrl((string) ($booking['teams_join_url'] ?? ''));
 $onlineKind = hqOnlineMeetingKind($pdo);
 $joinLabel = $onlineKind === 'meet' ? 'Meet' : 'Teams';
+$mailNotice = hqRoomsMailNotice($pdo);
 if ($joinUrl !== '') {
     $host = strtolower((string) (parse_url($joinUrl, PHP_URL_HOST) ?? ''));
     if (str_contains($host, 'meet.google.') || str_contains($host, 'hangouts.google.')) {
@@ -48,6 +65,9 @@ if ($joinUrl !== '') {
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Riunione', 'rooms/view.php');
 ?>
+<?php if ($mailNotice): ?>
+    <p class="<?php echo e($mailNotice['kind']); ?>"><?php echo $mailNotice['html']; ?></p>
+<?php endif; ?>
 <section class="hq-panel hq-compact">
     <header class="hq-panel-head hq-toolbar">
         <div>

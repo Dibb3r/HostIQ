@@ -144,7 +144,14 @@ function accSendMailRich(
     global $pdo;
     $merged = array_merge($attachments, $inline);
     $logResult = null;
-    if ($pdo instanceof PDO && function_exists('hqMailProvider') && hqMailProvider($pdo, $companyId) !== '') {
+    if ($pdo instanceof PDO && function_exists('hqMailOperationalScope')) {
+        $op = hqMailOperationalScope($pdo, $companyId);
+        if (!empty($op['ready'])) {
+            // Graph/Gmail/SMTP: niente CID inline come Mailgun — allegati normali + HTML.
+            // hqMailSend già scrive email_logs.
+            return hqMailSend($pdo, $to, $subject, $text, $html, $merged, $context !== '' ? $context : 'accSendMailRich', (int) $op['scope']);
+        }
+    } elseif ($pdo instanceof PDO && function_exists('hqMailProvider') && hqMailProvider($pdo, $companyId) !== '') {
         // Graph/Gmail/SMTP: niente CID inline come Mailgun — allegati normali + HTML.
         // hqMailSend già scrive email_logs.
         return hqMailSend($pdo, $to, $subject, $text, $html, $merged, $context !== '' ? $context : 'accSendMailRich', $companyId);

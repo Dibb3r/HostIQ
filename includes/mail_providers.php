@@ -125,6 +125,26 @@ function hqMailIsReady(PDO $pdo, ?int $companyId = null): bool
 }
 
 /**
+ * Scope invio operativo: posta del tenant se pronta, altrimenti Posta Core-One.
+ *
+ * @return array{ready:bool,scope:int,fallback:bool}
+ */
+function hqMailOperationalScope(PDO $pdo, ?int $companyId = null): array
+{
+    $cid = hqMailScopeCompanyId($companyId);
+    if ($cid > 0 && hqMailIsReady($pdo, $cid)) {
+        return ['ready' => true, 'scope' => $cid, 'fallback' => false];
+    }
+    if ($cid > 0 && hqMailIsReady($pdo, 0)) {
+        return ['ready' => true, 'scope' => 0, 'fallback' => true];
+    }
+    if ($cid === 0 && hqMailIsReady($pdo, 0)) {
+        return ['ready' => true, 'scope' => 0, 'fallback' => false];
+    }
+    return ['ready' => false, 'scope' => $cid, 'fallback' => false];
+}
+
+/**
  * Ultimo errore del provider attivo (visibile anche in Autenticazione aziendale).
  */
 function hqMailLastError(PDO $pdo, ?int $companyId = null): string

@@ -1149,11 +1149,14 @@ function accSyncFromSd(PDO $acc, PDO $sd): int
  * @param array<string,mixed> $booking
  * @param list<array<string,mixed>> $attendees
  */
-function accSyncBooking(PDO $acc, array $booking, array $attendees, ?PDO $mailPdo): void
+/** @return array{qr_sent:int,qr_failed:int} */
+function accSyncBooking(PDO $acc, array $booking, array $attendees, ?PDO $mailPdo): array
 {
+    $qrSent = 0;
+    $qrFailed = 0;
     $bookingId = (int) ($booking['id'] ?? 0);
     if ($bookingId <= 0) {
-        return;
+        return ['qr_sent' => 0, 'qr_failed' => 0];
     }
     $confirmed = (($booking['status'] ?? '') === 'confirmed');
     // Opzionale: solo se in Prenotazione sale è spuntato "Crea badge di invito".
@@ -1180,6 +1183,9 @@ function accSyncBooking(PDO $acc, array $booking, array $attendees, ?PDO $mailPd
                 $visit = accEnsureInviteCode($acc, $visit);
                 if (accSendInviteMail($mailPdo, $visit)) {
                     $acc->prepare('UPDATE visits SET qr_sent_at = ? WHERE id = ?')->execute([accNow(), (int) $visit['id']]);
+                    $qrSent++;
+                } else {
+                    $qrFailed++;
                 }
             }
         }
@@ -1193,6 +1199,7 @@ function accSyncBooking(PDO $acc, array $booking, array $attendees, ?PDO $mailPd
                 ->execute([(int) $row['id']]);
         }
     }
+    return ['qr_sent' => $qrSent, 'qr_failed' => $qrFailed];
 }
 
 /** @param array<string,mixed> $booking @param array<string,mixed> $attendee */
@@ -1316,7 +1323,12 @@ function accSendInviteMail(PDO $mailPdo, array $visit): bool
     $html = function_exists('accMailBrandedHtml')
         ? accMailBrandedHtml('QR e codice per l\'ingresso', $intro, $details, 'Pass di ingresso automatico.', true, $companyId > 0 ? $companyId : null)
         : $intro;
-    $ok = accSendMail((string) $visit['visitor_email'], $subject, $text, $html, $attachments)['ok'] ?? false;
+    $ok = false;
+    if (function_exists('accSendMailRich')) {
+        $ok = !empty(accSendMailRich((string) $visit['visitor_email'], $subject, $text, $html, $attachments, [], null, 'booking_qr')['ok']);
+    } else {
+        $ok = accSendMail((string) $visit['visitor_email'], $subject, $text, $html, $attachments)['ok'] ?? false;
+    }
     if ($pngPath) {
         @unlink($pngPath);
         @unlink($pngPath . '.png');

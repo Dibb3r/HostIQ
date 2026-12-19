@@ -32,7 +32,12 @@ function accSendMail(string $to, string $subject, string $text, string $html = '
     }
 
     global $pdo;
-    if ($pdo instanceof PDO && function_exists('hqMailProvider') && hqMailProvider($pdo) !== '') {
+    if ($pdo instanceof PDO && function_exists('hqMailOperationalScope')) {
+        $op = hqMailOperationalScope($pdo);
+        if (!empty($op['ready'])) {
+            return hqMailSend($pdo, $to, $subject, $text, $html, $attachments, 'accSendMail', (int) $op['scope']);
+        }
+    } elseif ($pdo instanceof PDO && function_exists('hqMailProvider') && hqMailProvider($pdo) !== '') {
         return hqMailSend($pdo, $to, $subject, $text, $html, $attachments);
     }
     // Legacy: O365 attivo senza mail_provider ancora impostato

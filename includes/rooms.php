@@ -760,13 +760,29 @@ function hqCreateBooking(PDO $pdo, array $in, array $attendees, int $userId): ar
     }
 
     $booking = hqBookingById($pdo, $bookingId);
+    $invite = ['ok' => true, 'sent' => 0, 'failed' => 0, 'error' => '', 'fallback' => false, 'none' => true];
+    $qr = ['qr_sent' => 0, 'qr_failed' => 0];
     if ($booking) {
         hqSyncBookingToCalendar($pdo, $booking);
         $booking = hqBookingById($pdo, $bookingId) ?: $booking;
-        hqSyncBookingToVisits($pdo, $booking, true);
-        hqSendBookingInvites($pdo, $booking);
+        $qr = hqSyncBookingToVisits($pdo, $booking, true);
+        $invite = hqSendBookingInvites($pdo, $booking);
     }
-    return ['ok' => true, 'id' => $bookingId];
+    $sent = (int) ($invite['sent'] ?? 0) + (int) ($qr['qr_sent'] ?? 0);
+    $failed = (int) ($invite['failed'] ?? 0) + (int) ($qr['qr_failed'] ?? 0);
+    $error = (string) ($invite['error'] ?? '');
+    if ($error === '' && $failed > 0) {
+        $error = 'Alcuni inviti non sono partiti.';
+    }
+    return [
+        'ok' => true,
+        'id' => $bookingId,
+        'invite_sent' => $sent,
+        'invite_failed' => $failed,
+        'invite_error' => $error,
+        'invite_none' => !empty($invite['none']) && $sent === 0 && $failed === 0,
+        'mail_fallback' => !empty($invite['fallback']),
+    ];
 }
 
 function hqCancelBooking(PDO $pdo, int $bookingId): array
@@ -1075,7 +1091,8 @@ function hqBookingsUpcoming(PDO $pdo, int $branchId = 0, int $days = 14): array
     return $st->fetchAll() ?: [];
 }
 
-function hqSyncBookingToVisits(PDO $pdo, array $booking, bool $sendMail): void
+/** @return array{qr_sent:int,qr_failed:int} */
+function hqSyncBookingToVisits(PDO $pdo, array $booking, bool $sendMail): array
 {
     $payload = [
         'id' => (int) $booking['id'],
@@ -1097,20 +1114,47 @@ function hqSyncBookingToVisits(PDO $pdo, array $booking, bool $sendMail): void
         $st->execute([(int) $booking['id']]);
         $attendees = $st->fetchAll() ?: [];
     }
-    accSyncBooking($pdo, $payload, $attendees, $sendMail ? $pdo : null);
+    $sync = accSyncBooking($pdo, $payload, $attendees, $sendMail ? $pdo : null);
+    return is_array($sync) ? $sync : ['qr_sent' => 0, 'qr_failed' => 0];
 }
 
-function hqSendBookingInvites(PDO $pdo, array $booking): void
+/**
+ * @return array{ok:bool,sent:int,failed:int,error:string,fallback:bool,none:bool}
+ */
+function hqSendBookingInvites(PDO $pdo, array $booking): array
 {
     $attendees = $booking['attendees'] ?? [];
     $join = hqSanitizeJoinUrl((string) ($booking['teams_join_url'] ?? ''));
-    $provider = function_exists('hqMailProvider') ? hqMailProvider($pdo) : '';
+    $op = function_exists('hqMailOperationalScope')
+        ? hqMailOperationalScope($pdo)
+        : ['ready' => function_exists('hqMailIsReady') && hqMailIsReady($pdo), 'scope' => 0, 'fallback' => false];
+    $scope = (int) ($op['scope'] ?? 0);
+    $provider = function_exists('hqMailProvider') ? hqMailProvider($pdo, !empty($op['ready']) ? $scope : null) : '';
     $joinLabel = $provider === 'google' ? 'Meet' : 'Teams';
+    $targets = [];
     foreach ($attendees as $a) {
         $email = strtolower(trim((string) ($a['email'] ?? '')));
-        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || isset($targets[$email])) {
             continue;
         }
+        $targets[$email] = $a;
+    }
+    if (!$targets) {
+        return ['ok' => true, 'sent' => 0, 'failed' => 0, 'error' => '', 'fallback' => !empty($op['fallback']), 'none' => true];
+    }
+    if (empty($op['ready'])) {
+        $error = function_exists('hqMailNotReadyMessage')
+            ? hqMailNotReadyMessage($pdo)
+            : 'Posta non configurata: apri Console → Autenticazione aziendale.';
+        if (function_exists('hqMailLogWrite')) {
+            hqMailLogWrite($pdo, 'inviti@hostiq.local', 'Riunione — inviti non partiti', ['ok' => false, 'error' => $error], '', 'booking_invite');
+        }
+        return ['ok' => false, 'sent' => 0, 'failed' => count($targets), 'error' => $error, 'fallback' => false, 'none' => false];
+    }
+    $sent = 0;
+    $failed = 0;
+    $lastError = '';
+    foreach ($targets as $email => $a) {
         $name = trim((string) ($a['display_name'] ?? ''));
         $hello = $name !== '' ? ('Ciao ' . $name) : 'Ciao';
         $when = accFormatWhen((string) $booking['starts_at']);
@@ -1134,12 +1178,75 @@ function hqSendBookingInvites(PDO $pdo, array $booking): void
         if ($join !== '') {
             $html .= '<p><strong>' . e($joinLabel) . ':</strong> <a href="' . e($join) . '">' . e($join) . '</a></p>';
         }
-        if (function_exists('hqMailSend') && function_exists('hqMailIsReady') && hqMailIsReady($pdo)) {
-            hqMailSend($pdo, $email, $subject, $text, $html, [], 'booking_invite');
+        $result = ['ok' => false, 'error' => 'Invio non disponibile'];
+        if (function_exists('accSendMailRich')) {
+            $result = accSendMailRich($email, $subject, $text, $html, [], [], $scope, 'booking_invite');
+        } elseif (function_exists('hqMailSend')) {
+            $result = hqMailSend($pdo, $email, $subject, $text, $html, [], 'booking_invite', $scope);
+        }
+        if (!empty($result['ok'])) {
+            $sent++;
         } else {
-            accSendMail($email, $subject, $text, $html);
+            $failed++;
+            $lastError = trim((string) ($result['error'] ?? 'Invio non riuscito'));
         }
     }
+    return [
+        'ok' => $failed === 0,
+        'sent' => $sent,
+        'failed' => $failed,
+        'error' => $failed > 0 ? ($lastError !== '' ? $lastError : 'Invio inviti non riuscito.') : '',
+        'fallback' => !empty($op['fallback']),
+        'none' => false,
+    ];
+}
+
+/** @return array{kind:string,html:string}|null */
+function hqRoomsMailNotice(PDO $pdo): ?array
+{
+    $tenantReady = function_exists('hqMailIsReady') && hqMailIsReady($pdo);
+    if ($tenantReady) {
+        return null;
+    }
+    $op = function_exists('hqMailOperationalScope') ? hqMailOperationalScope($pdo) : ['ready' => false, 'fallback' => false];
+    $link = '<a href="' . e(accAppUrl('admin/auth_mail.php')) . '">Configura autenticazione</a>';
+    if (!empty($op['ready']) && !empty($op['fallback'])) {
+        return [
+            'kind' => 'banner',
+            'html' => 'Posta aziendale non collegata: gli inviti partono dalla Posta Core-One. ' . $link,
+        ];
+    }
+    return [
+        'kind' => 'banner is-err',
+        'html' => 'Posta non configurata: puoi prenotare, ma gli inviti non partono. ' . $link,
+    ];
+}
+
+/** @param array<string,mixed> $result */
+function hqBookingCreatedFlash(array $result): array
+{
+    $msg = 'Riunione creata.';
+    if (!empty($result['invite_none'])) {
+        return [$msg . ' Nessun partecipante da invitare.', 'ok'];
+    }
+    $failed = (int) ($result['invite_failed'] ?? 0);
+    $sent = (int) ($result['invite_sent'] ?? 0);
+    $error = trim((string) ($result['invite_error'] ?? ''));
+    if ($sent > 0 && $failed > 0) {
+        $detail = $error !== '' ? (' ' . $error) : '';
+        return [$msg . " Inviti inviati: {$sent}. Non partiti: {$failed}." . $detail, 'err'];
+    }
+    if ($failed > 0 || ($error !== '' && $sent === 0)) {
+        $detail = $error !== '' ? $error : 'Inviti non inviati.';
+        return [$msg . ' Inviti non inviati: ' . $detail, 'err'];
+    }
+    if ($sent > 0) {
+        $msg .= ' Inviti inviati.';
+        if (!empty($result['mail_fallback'])) {
+            $msg .= ' Usata la Posta Core-One perché la posta aziendale non è collegata.';
+        }
+    }
+    return [$msg, 'ok'];
 }
 
 /** Sync periodico: booking locali → visite (badge invito) + evento calendario/Teams/Meet mancante (soft-fail). */

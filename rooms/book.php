@@ -17,6 +17,7 @@ $rooms = hqRooms($pdo, 0, true);
 $branchId = accWorkingBranchId();
 $companyId = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
 $internalPicker = hqMeetingInternalPicker($pdo, $companyId, $user);
+$mailNotice = hqRoomsMailNotice($pdo);
 $onlineKind = hqOnlineMeetingKind($pdo);
 $onlineLabel = $onlineKind === 'meet' ? 'Aggiungi Google Meet' : 'Aggiungi riunione Teams';
 $onlineHelp = $onlineKind === 'meet'
@@ -64,7 +65,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         'teams_enabled' => !empty($form['teams_enabled']),
     ], $attendees, (int) $user['id']);
     if ($result['ok']) {
-        accFlash('Riunione creata.');
+        [$flash, $kind] = hqBookingCreatedFlash($result);
+        accFlash($flash, $kind);
         accRedirect('rooms/view.php?id=' . (int) $result['id']);
     }
     accFlash((string) ($result['error'] ?? 'Errore'), 'err');
@@ -78,6 +80,9 @@ $endOptions = hqBookingEndOptions($whenUi['start_time']);
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Nuova riunione', 'rooms/book.php');
 ?>
+<?php if ($mailNotice): ?>
+    <p class="<?php echo e($mailNotice['kind']); ?>"><?php echo $mailNotice['html']; ?></p>
+<?php endif; ?>
 <section class="hq-panel hq-compact">
     <header class="hq-panel-head hq-toolbar">
         <div>
