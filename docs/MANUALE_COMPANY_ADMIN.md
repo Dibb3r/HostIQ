@@ -129,7 +129,7 @@ Le prenotazioni si fanno **da HostIQ** (`Sale` → **Nuova riunione**), non da O
 
 1. Scegli sala, titolo, data, ora di inizio e fine (slot da 30 minuti, con la durata come in Outlook).  
 2. **Personale interno**: cerca e spunta i colleghi in Anagrafiche (serve l’email). Ricevono l’invito riunione, **senza** pass ospite.  
-3. **Esterni**: email (una per riga). Con «Crea badge di invito» ricevono QR e codice per il totem.  
+3. **Esterni**: email (una per riga). Con «Crea badge di invito» l’invito riunione include QR e codice per il totem.  
 4. Con **Microsoft 365** attivo, in prenotazione compare **Aggiungi riunione Teams**: HostIQ crea il link e, se la sala ha la mailbox, scrive l’evento sul calendario della sala.  
 5. Con **Google Workspace** attivo compare **Aggiungi Google Meet**: stesso flusso su Calendar/Meet. Autorizza anche lo scope Calendar sulla domain-wide delegation.  
 6. Con **SMTP** non c’è tasto Teams/Meet: restano sala, inviti e QR.  

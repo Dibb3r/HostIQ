@@ -160,30 +160,42 @@ function hqSmtpSendMail(
     ];
 
     $body = '';
-    if ($attachments) {
+    [$inlineAtt, $fileAtt] = function_exists('hqMailSplitAttachments')
+        ? hqMailSplitAttachments($attachments)
+        : [[], $attachments];
+    $alt = 'alt_' . $boundary;
+    $rel = 'rel_' . $boundary;
+    $altBody = '--' . $alt . "\r\n";
+    $altBody .= "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" . $text . "\r\n";
+    $altBody .= '--' . $alt . "\r\n";
+    $altBody .= "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" . $html . "\r\n";
+    $altBody .= '--' . $alt . "--\r\n";
+    if ($inlineAtt || $fileAtt) {
         $headers[] = 'Content-Type: multipart/mixed; boundary="' . $boundary . '"';
         $body .= '--' . $boundary . "\r\n";
-        $body .= 'Content-Type: multipart/alternative; boundary="alt_' . $boundary . "\"\r\n\r\n";
-        $body .= '--alt_' . $boundary . "\r\n";
-        $body .= "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" . $text . "\r\n";
-        $body .= '--alt_' . $boundary . "\r\n";
-        $body .= "Content-Type: text/html; charset=UTF-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n" . $html . "\r\n";
-        $body .= '--alt_' . $boundary . "--\r\n";
-        foreach ($attachments as $att) {
-            if (!is_file($att['path'])) {
+        if ($inlineAtt) {
+            $body .= 'Content-Type: multipart/related; boundary="' . $rel . "\"\r\n\r\n";
+            $body .= '--' . $rel . "\r\n";
+            $body .= 'Content-Type: multipart/alternative; boundary="' . $alt . "\"\r\n\r\n";
+            $body .= $altBody;
+            foreach ($inlineAtt as $att) {
+                $part = function_exists('hqMailMimeFilePart') ? hqMailMimeFilePart($att, true) : '';
+                if ($part === '') {
+                    continue;
+                }
+                $body .= '--' . $rel . "\r\n" . $part;
+            }
+            $body .= '--' . $rel . "--\r\n";
+        } else {
+            $body .= 'Content-Type: multipart/alternative; boundary="' . $alt . "\"\r\n\r\n";
+            $body .= $altBody;
+        }
+        foreach ($fileAtt as $att) {
+            $part = function_exists('hqMailMimeFilePart') ? hqMailMimeFilePart($att, false) : '';
+            if ($part === '') {
                 continue;
             }
-            $bytes = file_get_contents($att['path']);
-            if ($bytes === false) {
-                continue;
-            }
-            $mime = (string) ($att['mime'] ?: 'application/octet-stream');
-            $name = str_replace(["\r", "\n", '"'], '', (string) $att['name']);
-            $body .= '--' . $boundary . "\r\n";
-            $body .= 'Content-Type: ' . $mime . '; name="' . $name . "\"\r\n";
-            $body .= "Content-Transfer-Encoding: base64\r\n";
-            $body .= 'Content-Disposition: attachment; filename="' . $name . "\"\r\n\r\n";
-            $body .= chunk_split(base64_encode($bytes)) . "\r\n";
+            $body .= '--' . $boundary . "\r\n" . $part;
         }
         $body .= '--' . $boundary . "--\r\n";
     } else {

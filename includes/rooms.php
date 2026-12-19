@@ -765,7 +765,7 @@ function hqCreateBooking(PDO $pdo, array $in, array $attendees, int $userId): ar
     if ($booking) {
         hqSyncBookingToCalendar($pdo, $booking);
         $booking = hqBookingById($pdo, $bookingId) ?: $booking;
-        $qr = hqSyncBookingToVisits($pdo, $booking, true);
+        $qr = hqSyncBookingToVisits($pdo, $booking, false);
         $invite = hqSendBookingInvites($pdo, $booking);
     }
     $sent = (int) ($invite['sent'] ?? 0) + (int) ($qr['qr_sent'] ?? 0);
@@ -1154,6 +1154,7 @@ function hqSendBookingInvites(PDO $pdo, array $booking): array
     $sent = 0;
     $failed = 0;
     $lastError = '';
+    $wantBadge = !empty($booking['invite_badge']);
     foreach ($targets as $email => $a) {
         $name = trim((string) ($a['display_name'] ?? ''));
         $hello = $name !== '' ? ('Ciao ' . $name) : 'Ciao';
@@ -1178,14 +1179,55 @@ function hqSendBookingInvites(PDO $pdo, array $booking): array
         if ($join !== '') {
             $html .= '<p><strong>' . e($joinLabel) . ':</strong> <a href="' . e($join) . '">' . e($join) . '</a></p>';
         }
+        $attachments = [];
+        $pngPath = null;
+        $visitId = 0;
+        $isExternal = (($a['kind'] ?? '') !== 'user');
+        if ($wantBadge && $isExternal) {
+            $pass = hqBookingGuestPass($pdo, $booking, $email, $a);
+            if ($pass) {
+                $visitId = (int) ($pass['id'] ?? 0);
+                $code = (string) ($pass['invite_code'] ?? '');
+                $url = (string) ($pass['url'] ?? '');
+                if ($code !== '') {
+                    $text .= "Codice invito (digitalo al totem se il QR non si legge): {$code}\n";
+                    $html .= '<p><strong>Codice invito:</strong> <span style="font-size:1.25em;letter-spacing:.12em;font-weight:700">'
+                        . e($code) . '</span></p>';
+                }
+                if ($url !== '') {
+                    $text .= "Pass ingresso: {$url}\n";
+                    $html .= '<p><a href="' . e($url) . '">Apri il pass di ingresso</a></p>';
+                }
+                if (!empty($pass['png_path'])) {
+                    $pngPath = (string) $pass['png_path'];
+                    $attachments[] = [
+                        'path' => $pngPath,
+                        'name' => 'ingresso-qr.png',
+                        'mime' => 'image/png',
+                        'inline' => true,
+                        'contentId' => 'hostiq-qr',
+                    ];
+                    $text .= "In allegato trovi anche il QR di ingresso (ingresso-qr.png).\n";
+                    $html .= '<p style="text-align:center;margin:18px 0">'
+                        . '<img src="cid:hostiq-qr" alt="QR ingresso" width="280" height="280" '
+                        . 'style="width:280px;height:280px;max-width:92%;border:8px solid #fff;background:#fff;display:inline-block"/></p>';
+                }
+            }
+        }
         $result = ['ok' => false, 'error' => 'Invio non disponibile'];
         if (function_exists('accSendMailRich')) {
-            $result = accSendMailRich($email, $subject, $text, $html, [], [], $scope, 'booking_invite');
+            $result = accSendMailRich($email, $subject, $text, $html, $attachments, [], $scope, 'booking_invite');
         } elseif (function_exists('hqMailSend')) {
-            $result = hqMailSend($pdo, $email, $subject, $text, $html, [], 'booking_invite', $scope);
+            $result = hqMailSend($pdo, $email, $subject, $text, $html, $attachments, 'booking_invite', $scope);
+        }
+        if ($pngPath) {
+            @unlink($pngPath);
         }
         if (!empty($result['ok'])) {
             $sent++;
+            if ($visitId > 0) {
+                $pdo->prepare('UPDATE visits SET qr_sent_at = ? WHERE id = ?')->execute([accNow(), $visitId]);
+            }
         } else {
             $failed++;
             $lastError = trim((string) ($result['error'] ?? 'Invio non riuscito'));
@@ -1198,6 +1240,77 @@ function hqSendBookingInvites(PDO $pdo, array $booking): array
         'error' => $failed > 0 ? ($lastError !== '' ? $lastError : 'Invio inviti non riuscito.') : '',
         'fallback' => !empty($op['fallback']),
         'none' => false,
+    ];
+}
+
+/**
+ * Pass ospite (QR + codice) per l’invito riunione.
+ *
+ * @param array<string,mixed> $booking
+ * @param array<string,mixed> $attendee
+ * @return array{id:int,invite_code:string,url:string,png_path:string}|null
+ */
+function hqBookingGuestPass(PDO $pdo, array $booking, string $email, array $attendee): ?array
+{
+    $bookingId = (int) ($booking['id'] ?? 0);
+    $email = strtolower(trim($email));
+    if ($bookingId <= 0 || $email === '') {
+        return null;
+    }
+    $visit = null;
+    $attendeeId = (int) ($attendee['id'] ?? 0);
+    if ($attendeeId > 0) {
+        $st = $pdo->prepare('SELECT * FROM visits WHERE sd_booking_id = ? AND sd_attendee_id = ? LIMIT 1');
+        $st->execute([$bookingId, $attendeeId]);
+        $visit = $st->fetch() ?: null;
+    }
+    if (!$visit) {
+        $st = $pdo->prepare("SELECT * FROM visits WHERE sd_booking_id = ? AND visitor_email = ? AND status = 'expected' ORDER BY id DESC LIMIT 1");
+        $st->execute([$bookingId, $email]);
+        $visit = $st->fetch() ?: null;
+    }
+    if (!$visit && function_exists('accUpsertInvite')) {
+        $visit = accUpsertInvite($pdo, [
+            'id' => $bookingId,
+            'branch_id' => (int) ($booking['branch_id'] ?? 0),
+            'branch_name' => (string) ($booking['branch_name'] ?? ''),
+            'title' => (string) ($booking['title'] ?? ''),
+            'starts_at' => (string) ($booking['starts_at'] ?? ''),
+            'ends_at' => (string) ($booking['ends_at'] ?? ''),
+            'room_name' => (string) ($booking['room_name'] ?? 'Sala riunioni'),
+            'created_by' => (int) ($booking['created_by'] ?? 0),
+            'creator_name' => (string) ($booking['creator_name'] ?? ''),
+            'creator_email' => (string) ($booking['creator_email'] ?? ''),
+        ], $attendee, $email);
+    }
+    if (!$visit) {
+        return null;
+    }
+    if (function_exists('accEnsureInviteCode')) {
+        $visit = accEnsureInviteCode($pdo, $visit);
+    }
+    $token = trim((string) ($visit['token'] ?? ''));
+    $code = function_exists('accNormalizeInviteCode')
+        ? accNormalizeInviteCode((string) ($visit['invite_code'] ?? ''))
+        : strtoupper(trim((string) ($visit['invite_code'] ?? '')));
+    $url = $token !== '' ? accAppUrl('pass.php?t=' . $token) : '';
+    $pngPath = '';
+    if ($token !== '' && function_exists('accQrPng') && function_exists('accQrVisitPayload')) {
+        $png = accQrPng(accQrVisitPayload($token));
+        if (is_string($png) && $png !== '') {
+            $tmp = tempnam(sys_get_temp_dir(), 'accqr');
+            if ($tmp !== false) {
+                $pngPath = $tmp . '.png';
+                file_put_contents($pngPath, $png);
+                @unlink($tmp);
+            }
+        }
+    }
+    return [
+        'id' => (int) ($visit['id'] ?? 0),
+        'invite_code' => $code,
+        'url' => $url,
+        'png_path' => $pngPath,
     ];
 }
 

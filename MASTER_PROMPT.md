@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 19/12/2026 — Sale: inviti con fallback Posta Core-One e avviso se non partono
+> **Ultimo aggiornamento:** 19/12/2026 — Sale: invito ospite con QR e codice nello stesso messaggio
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -447,6 +447,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 19/12/2026 | Sale: l’invito ospite include QR e codice; il QR è inline nel messaggio |
 | 19/12/2026 | Sale: inviti riunione usano Posta Core-One se il tenant non ha posta; flash se l’invio non parte |
 | 19/12/2026 | Sale: orari data/inizio/fine stile Outlook; viste prenotazione/agenda/dettaglio più compatte |
 | 19/12/2026 | Sale: Teams (Microsoft) e Google Calendar/Meet; tasto in base al provider posta |

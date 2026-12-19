@@ -272,3 +272,53 @@ function hqMailConfigUrl(): string
 {
     return accAppUrl('admin/auth_mail.php');
 }
+
+/**
+ * @param list<array<string,mixed>> $attachments
+ * @return array{0:list<array<string,mixed>>,1:list<array<string,mixed>>}
+ */
+function hqMailSplitAttachments(array $attachments): array
+{
+    $inline = [];
+    $files = [];
+    foreach ($attachments as $att) {
+        $cid = trim((string) ($att['contentId'] ?? ''));
+        if ($cid !== '' || !empty($att['inline'])) {
+            if ($cid === '') {
+                $cid = preg_replace('/[^A-Za-z0-9._-]/', '', (string) ($att['name'] ?? 'inline')) ?: 'inline';
+            }
+            $att['contentId'] = $cid;
+            $inline[] = $att;
+        } else {
+            $files[] = $att;
+        }
+    }
+    return [$inline, $files];
+}
+
+/**
+ * @param array<string,mixed> $att
+ */
+function hqMailMimeFilePart(array $att, bool $inline = false): string
+{
+    if (empty($att['path']) || !is_file((string) $att['path'])) {
+        return '';
+    }
+    $bytes = file_get_contents((string) $att['path']);
+    if ($bytes === false) {
+        return '';
+    }
+    $mime = (string) (($att['mime'] ?? '') !== '' ? $att['mime'] : 'application/octet-stream');
+    $name = str_replace(["\r", "\n", '"'], '', (string) ($att['name'] ?? 'file'));
+    $part = 'Content-Type: ' . $mime . '; name="' . $name . "\"\r\n";
+    $part .= "Content-Transfer-Encoding: base64\r\n";
+    if ($inline) {
+        $cid = str_replace(['<', '>', "\r", "\n"], '', (string) ($att['contentId'] ?? $name));
+        $part .= 'Content-ID: <' . $cid . ">\r\n";
+        $part .= 'Content-Disposition: inline; filename="' . $name . "\"\r\n\r\n";
+    } else {
+        $part .= 'Content-Disposition: attachment; filename="' . $name . "\"\r\n\r\n";
+    }
+    $part .= chunk_split(base64_encode($bytes)) . "\r\n";
+    return $part;
+}

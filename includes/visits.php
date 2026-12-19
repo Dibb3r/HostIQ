@@ -1303,9 +1303,15 @@ function accSendInviteMail(PDO $mailPdo, array $visit): bool
         if ($pngPath !== false) {
             $file = $pngPath . '.png';
             file_put_contents($file, $png);
-            $attachments[] = ['path' => $file, 'name' => 'ingresso-qr.png', 'mime' => 'image/png'];
+            $attachments[] = [
+                'path' => $file,
+                'name' => 'ingresso-qr.png',
+                'mime' => 'image/png',
+                'inline' => true,
+                'contentId' => 'hostiq-qr',
+            ];
             $intro .= '<p style="text-align:center;margin:18px 0">'
-                . '<img src="data:image/png;base64,' . base64_encode($png) . '" alt="QR ingresso" width="280" height="280" '
+                . '<img src="cid:hostiq-qr" alt="QR ingresso" width="280" height="280" '
                 . 'style="width:280px;height:280px;max-width:92%;border:8px solid #fff;background:#fff;display:inline-block"/></p>';
         }
     }

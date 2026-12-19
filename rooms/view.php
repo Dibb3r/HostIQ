@@ -22,13 +22,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         accRedirect('rooms/view.php?id=' . $id);
     }
     if ($action === 'resend' && (accIsAdmin() || accCan('meetings'))) {
-        $qr = ['qr_sent' => 0, 'qr_failed' => 0];
         if (!empty($booking['invite_badge'])) {
-            $qr = hqSyncBookingToVisits($pdo, $booking, true);
+            hqSyncBookingToVisits($pdo, $booking, false);
+            $booking = hqBookingById($pdo, $id) ?: $booking;
         }
         $inv = hqSendBookingInvites($pdo, $booking);
-        $sent = (int) ($inv['sent'] ?? 0) + (int) ($qr['qr_sent'] ?? 0);
-        $failed = (int) ($inv['failed'] ?? 0) + (int) ($qr['qr_failed'] ?? 0);
+        $sent = (int) ($inv['sent'] ?? 0);
+        $failed = (int) ($inv['failed'] ?? 0);
         if ($sent > 0 && $failed > 0) {
             $detail = (string) ($inv['error'] ?? '') !== '' ? (' ' . (string) $inv['error']) : '';
             accFlash("Inviti inviati: {$sent}. Non partiti: {$failed}." . $detail, 'err');
