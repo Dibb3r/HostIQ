@@ -23,11 +23,12 @@ $onlineHelp = $onlineKind === 'meet'
     ? 'Crea il link Meet e lo scrive sull’invito e sul calendario Google.'
     : 'Crea il link Teams e lo scrive sull’invito e sul calendario Microsoft 365.';
 
+$defaultWhen = hqBookingDefaultWhen();
 $form = [
     'room_id' => 0,
     'title' => '',
-    'starts_at' => date('Y-m-d\TH:i', strtotime('+1 hour')),
-    'ends_at' => date('Y-m-d\TH:i', strtotime('+2 hours')),
+    'starts_at' => $defaultWhen['starts_at'],
+    'ends_at' => $defaultWhen['ends_at'],
     'notes' => '',
     'external_emails' => '',
     'attendee_keys' => [],
@@ -40,11 +41,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
     if (!is_array($keys)) {
         $keys = [];
     }
+    $when = hqBookingWhenFromPost($_POST);
     $form = [
         'room_id' => (int) ($_POST['room_id'] ?? 0),
         'title' => trim((string) ($_POST['title'] ?? '')),
-        'starts_at' => (string) ($_POST['starts_at'] ?? ''),
-        'ends_at' => (string) ($_POST['ends_at'] ?? ''),
+        'starts_at' => $when['starts_at'],
+        'ends_at' => $when['ends_at'],
         'notes' => trim((string) ($_POST['notes'] ?? '')),
         'external_emails' => trim((string) ($_POST['external_emails'] ?? '')),
         'attendee_keys' => array_map('strval', $keys),
@@ -69,29 +71,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 }
 
 $selectedKeys = array_fill_keys($form['attendee_keys'], true);
+$whenUi = hqBookingSplitWhen((string) $form['starts_at'], (string) $form['ends_at']);
+$timeSlots = hqBookingTimeSlots();
+$endOptions = hqBookingEndOptions($whenUi['start_time']);
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Nuova riunione', 'rooms/book.php');
 ?>
-<section class="hq-panel">
-    <header class="hq-panel-head">
+<section class="hq-panel hq-compact">
+    <header class="hq-panel-head hq-toolbar">
         <div>
-            <h2>Nuova riunione</h2>
-            <p>Scegli i colleghi dall’elenco. Gli esterni con «Crea badge di invito» ricevono il pass QR con il codice d’ingresso.</p>
+            <h2>Prenota sala</h2>
         </div>
-        <a class="btn" href="<?php echo e(accAppUrl('rooms/index.php')); ?>">Torna all’agenda</a>
+        <a class="btn" href="<?php echo e(accAppUrl('rooms/index.php')); ?>">Agenda</a>
     </header>
 
     <?php if (!$rooms): ?>
         <p class="banner is-err">Nessuna sala attiva. <a href="<?php echo e(accAppUrl('admin/rooms.php')); ?>">Configura le sale</a></p>
     <?php else: ?>
-    <form class="stack" method="post">
+    <form class="stack hq-book-form" method="post">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <div class="hq-form-grid">
-            <label>Titolo<?php echo hqFieldHelp('Oggetto della riunione / prenotazione.'); ?>
+            <label>
+                <span class="hq-label">Titolo<?php echo hqFieldHelp('Oggetto della riunione / prenotazione.'); ?></span>
                 <input name="title" required maxlength="255" value="<?php echo e($form['title']); ?>" placeholder="Es. Kick-off progetto">
             </label>
-            <label>Sala<?php echo hqFieldHelp('Sala da prenotare (sede + nome).'); ?>
+            <label>
+                <span class="hq-label">Sala<?php echo hqFieldHelp('Sala da prenotare (sede + nome).'); ?></span>
                 <select name="room_id" required>
                     <option value="">—</option>
                     <?php foreach ($rooms as $r): ?>
@@ -101,16 +107,32 @@ accLayoutStart('Nuova riunione', 'rooms/book.php');
                     <?php endforeach; ?>
                 </select>
             </label>
-            <label>Inizio<?php echo hqFieldHelp('Data e ora di inizio della riunione.'); ?>
-                <input name="starts_at" type="datetime-local" required value="<?php echo e(str_replace(' ', 'T', $form['starts_at'])); ?>">
+        </div>
+        <div class="hq-when-grid">
+            <label>
+                <span class="hq-label">Data<?php echo hqFieldHelp('Giorno della riunione.'); ?></span>
+                <input name="book_date" id="book-date" type="date" required value="<?php echo e($whenUi['date']); ?>">
             </label>
-            <label>Fine<?php echo hqFieldHelp('Data e ora di fine della riunione.'); ?>
-                <input name="ends_at" type="datetime-local" required value="<?php echo e(str_replace(' ', 'T', $form['ends_at'])); ?>">
+            <label>
+                <span class="hq-label">Inizio<?php echo hqFieldHelp('Ora di inizio, a intervalli di 30 minuti.'); ?></span>
+                <select name="start_time" id="book-start" required>
+                    <?php foreach ($timeSlots as $slot): ?>
+                        <option value="<?php echo e($slot); ?>" <?php echo $whenUi['start_time'] === $slot ? 'selected' : ''; ?>><?php echo e($slot); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+            <label>
+                <span class="hq-label">Fine<?php echo hqFieldHelp('Ora di fine, con la durata della riunione.'); ?></span>
+                <select name="end_time" id="book-end" required>
+                    <?php foreach ($endOptions as $opt): ?>
+                        <option value="<?php echo e($opt['value']); ?>" <?php echo $whenUi['end_time'] === $opt['value'] ? 'selected' : ''; ?>><?php echo e($opt['label']); ?></option>
+                    <?php endforeach; ?>
+                </select>
             </label>
         </div>
 
         <fieldset class="stack">
-            <legend>Personale interno<?php echo hqFieldHelp('Dipendenti in Anagrafiche (e utenti login) con email. L’organizzatore sei tu.'); ?></legend>
+            <legend><span class="hq-label">Personale interno<?php echo hqFieldHelp('Dipendenti in Anagrafiche (e utenti login) con email. L’organizzatore sei tu.'); ?></span></legend>
             <?php if (!$internalPicker): ?>
                 <p class="hint">Nessun collega con email in anagrafica. Aggiungi i dipendenti in <a href="<?php echo e(accAppUrl('admin/people.php')); ?>">Anagrafiche</a>.</p>
             <?php else: ?>
@@ -131,28 +153,33 @@ accLayoutStart('Nuova riunione', 'rooms/book.php');
             <?php endif; ?>
         </fieldset>
 
-        <label>Esterni (email)<?php echo hqFieldHelp('Una per riga o separate da virgola. Opzionale: Nome &lt;email&gt;. Ricevono QR se il badge invito è attivo.'); ?>
-            <textarea name="external_emails" rows="4" placeholder="ospite@cliente.it"><?php echo e($form['external_emails']); ?></textarea>
-        </label>
-        <label>Note<?php echo hqFieldHelp('Note opzionali sulla prenotazione.'); ?>
-            <textarea name="notes" rows="2" maxlength="2000" placeholder="Opzionale"><?php echo e($form['notes']); ?></textarea>
-        </label>
-        <label class="choice">
-            <input type="checkbox" name="invite_badge" value="1" <?php echo !empty($form['invite_badge']) ? 'checked' : ''; ?>>
-            <span>Crea badge di invito (QR) per gli esterni<?php echo hqFieldHelp('Genera un QR di invito solo per i partecipanti esterni. I colleghi interni ricevono l’invito riunione, senza pass ospite.'); ?></span>
-        </label>
-        <?php if ($onlineKind !== ''): ?>
-        <label class="choice">
-            <input type="checkbox" name="teams_enabled" value="1" <?php echo !empty($form['teams_enabled']) ? 'checked' : ''; ?>>
-            <span><?php echo e($onlineLabel); ?><?php echo hqFieldHelp($onlineHelp); ?></span>
-        </label>
-        <?php endif; ?>
-        <div class="btn-row">
+        <div class="hq-form-grid">
+            <label>
+                <span class="hq-label">Esterni (email)<?php echo hqFieldHelp('Una per riga o separate da virgola. Opzionale: Nome &lt;email&gt;. Ricevono QR se il badge invito è attivo.'); ?></span>
+                <textarea name="external_emails" rows="2" placeholder="ospite@cliente.it"><?php echo e($form['external_emails']); ?></textarea>
+            </label>
+            <label>
+                <span class="hq-label">Note<?php echo hqFieldHelp('Note opzionali sulla prenotazione.'); ?></span>
+                <textarea name="notes" rows="2" maxlength="2000" placeholder="Opzionale"><?php echo e($form['notes']); ?></textarea>
+            </label>
+        </div>
+        <div class="hq-book-flags">
+            <label class="choice">
+                <input type="checkbox" name="invite_badge" value="1" <?php echo !empty($form['invite_badge']) ? 'checked' : ''; ?>>
+                <span>Badge QR esterni<?php echo hqFieldHelp('Genera un QR di invito solo per i partecipanti esterni. I colleghi interni ricevono l’invito riunione, senza pass ospite.'); ?></span>
+            </label>
+            <?php if ($onlineKind !== ''): ?>
+            <label class="choice">
+                <input type="checkbox" name="teams_enabled" value="1" <?php echo !empty($form['teams_enabled']) ? 'checked' : ''; ?>>
+                <span><?php echo e($onlineLabel); ?><?php echo hqFieldHelp($onlineHelp); ?></span>
+            </label>
+            <?php endif; ?>
             <button class="btn btn-primary" type="submit">Prenota e invita</button>
         </div>
     </form>
     <?php endif; ?>
 </section>
+<script src="<?php echo e(accAppUrl('js/rooms-book-time.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/rooms-book-time.js')); ?>"></script>
 <script>
 (function () {
     var search = document.getElementById('rooms-attendee-search');

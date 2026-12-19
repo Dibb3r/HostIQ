@@ -48,46 +48,46 @@ if ($joinUrl !== '') {
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Riunione', 'rooms/view.php');
 ?>
-<section class="hq-panel">
-    <header class="hq-panel-head">
+<section class="hq-panel hq-compact">
+    <header class="hq-panel-head hq-toolbar">
         <div>
-            <p class="hq-kicker"><?php echo e(accStatusLabel($status === 'confirmed' ? 'expected' : ($status === 'cancelled' ? 'cancelled' : $status))); ?></p>
             <h2><?php echo e((string) $booking['title']); ?></h2>
-            <p><?php echo e(accFormatWhen((string) $booking['starts_at'])); ?> – <?php echo e(accFormatTime((string) $booking['ends_at'])); ?></p>
+            <p><?php echo e(accStatusLabel($status === 'confirmed' ? 'expected' : ($status === 'cancelled' ? 'cancelled' : $status))); ?>
+                · <?php echo e(accFormatWhen((string) $booking['starts_at'])); ?>–<?php echo e(accFormatTime((string) $booking['ends_at'])); ?></p>
         </div>
         <a class="btn" href="<?php echo e(accAppUrl('rooms/index.php')); ?>">Agenda</a>
     </header>
 
-    <div class="hq-form-grid">
+    <dl class="hq-meta-row">
         <div>
-            <div class="hq-muted">Sala</div>
-            <strong><?php echo e((string) $booking['room_name']); ?></strong>
-            <?php if (!empty($booking['room_location'])): ?><div class="hq-muted"><?php echo e((string) $booking['room_location']); ?></div><?php endif; ?>
+            <dt>Sala</dt>
+            <dd><?php echo e((string) $booking['room_name']); ?><?php if (!empty($booking['room_location'])): ?> · <?php echo e((string) $booking['room_location']); ?><?php endif; ?></dd>
         </div>
         <div>
-            <div class="hq-muted">Sede</div>
-            <strong><?php echo e((string) $booking['branch_name']); ?></strong>
+            <dt>Sede</dt>
+            <dd><?php echo e((string) $booking['branch_name']); ?></dd>
         </div>
         <div>
-            <div class="hq-muted">Organizzatore</div>
-            <strong><?php echo e((string) $booking['creator_name']); ?></strong>
-            <?php if (!empty($booking['creator_email'])): ?><div class="hq-muted"><?php echo e((string) $booking['creator_email']); ?></div><?php endif; ?>
+            <dt>Organizzatore</dt>
+            <dd><?php echo e((string) $booking['creator_name']); ?></dd>
         </div>
         <div>
-            <div class="hq-muted">Badge invito</div>
-            <strong><?php echo !empty($booking['invite_badge']) ? 'Sì' : 'No'; ?></strong>
+            <dt>Badge</dt>
+            <dd><?php echo !empty($booking['invite_badge']) ? 'Sì' : 'No'; ?></dd>
         </div>
         <?php if ($joinUrl !== '' || !empty($booking['teams_enabled'])): ?>
         <div>
-            <div class="hq-muted"><?php echo e($joinLabel); ?></div>
+            <dt><?php echo e($joinLabel); ?></dt>
+            <dd>
             <?php if ($joinUrl !== ''): ?>
-                <a class="btn btn-primary" href="<?php echo e($joinUrl); ?>" target="_blank" rel="noopener noreferrer">Entra in <?php echo e($joinLabel); ?></a>
+                <a href="<?php echo e($joinUrl); ?>" target="_blank" rel="noopener noreferrer">Entra in <?php echo e($joinLabel); ?></a>
             <?php else: ?>
-                <strong>Link in preparazione</strong>
+                Link in preparazione
             <?php endif; ?>
+            </dd>
         </div>
         <?php endif; ?>
-    </div>
+    </dl>
 
     <?php if (!empty($booking['notes'])): ?>
         <p class="note"><?php echo nl2br(e((string) $booking['notes'])); ?></p>
@@ -114,7 +114,7 @@ accLayoutStart('Riunione', 'rooms/view.php');
     <?php endif; ?>
 
     <?php if ($status === 'confirmed'): ?>
-        <form class="btn-row" method="post" style="margin-top:1.2rem">
+        <form class="btn-row" method="post">
             <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
             <?php if (accIsAdmin() || accCan('meetings')): ?>
                 <button class="btn" type="submit" name="action" value="resend">Reinvia inviti</button>

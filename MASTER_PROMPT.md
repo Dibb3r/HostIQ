@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 19/12/2026 — Sale: Teams / Google Meet in base al provider posta
+> **Ultimo aggiornamento:** 19/12/2026 — Sale: orari stile Outlook e viste compatte
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -447,6 +447,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 19/12/2026 | Sale: orari data/inizio/fine stile Outlook; viste prenotazione/agenda/dettaglio più compatte |
 | 19/12/2026 | Sale: Teams (Microsoft) e Google Calendar/Meet; tasto in base al provider posta |
 | 19/12/2026 | Sale: picker personale interno + esterni; QR solo esterni; prenotazione da HostIQ (niente inbound Outlook/Calendar) |
 | 19/12/2026 | De-branding: riferimenti a sviluppi precedenti rimossi da codice, commenti, asset e docs |

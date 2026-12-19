@@ -1163,3 +1163,139 @@ function hqSyncLocalBookings(PDO $pdo): int
     }
     return $n;
 }
+
+/** @return list<string> HH:MM ogni 30 minuti, da 00:00 a 23:30. */
+function hqBookingTimeSlots(): array
+{
+    $out = [];
+    for ($h = 0; $h < 24; $h++) {
+        $out[] = sprintf('%02d:00', $h);
+        $out[] = sprintf('%02d:30', $h);
+    }
+    return $out;
+}
+
+function hqBookingDurationLabel(int $minutes): string
+{
+    if ($minutes <= 0) {
+        return '';
+    }
+    if ($minutes < 60) {
+        return $minutes . ' minuti';
+    }
+    $hours = intdiv($minutes, 60);
+    $rest = $minutes % 60;
+    if ($rest === 0) {
+        return $hours === 1 ? '1 ora' : ($hours . ' ore');
+    }
+    return ($hours === 0 ? '0,5' : ($hours . ',5')) . ' ore';
+}
+
+function hqBookingMinutesOf(string $hhmm): int
+{
+    if ($hhmm === '24:00') {
+        return 24 * 60;
+    }
+    if (!preg_match('/^(\d{2}):(\d{2})$/', $hhmm, $m)) {
+        return -1;
+    }
+    return ((int) $m[1]) * 60 + (int) $m[2];
+}
+
+/**
+ * @return array{starts_at:string,ends_at:string}
+ */
+function hqBookingDefaultWhen(): array
+{
+    $tz = accTimezone();
+    $now = new DateTimeImmutable('now', $tz);
+    $minute = (int) $now->format('i');
+    $slot = $now->setTime((int) $now->format('H'), $minute - ($minute % 30), 0)->modify('+30 minutes');
+    $end = $slot->modify('+1 hour');
+    if ($end->format('Y-m-d') !== $slot->format('Y-m-d') && $end->format('H:i') !== '00:00') {
+        $end = $slot->modify('+1 day')->setTime(0, 0);
+    }
+    return [
+        'starts_at' => $slot->format('Y-m-d\TH:i'),
+        'ends_at' => $end->format('Y-m-d\TH:i'),
+    ];
+}
+
+/**
+ * @return array{date:string,start_time:string,end_time:string,starts_at:string,ends_at:string}
+ */
+function hqBookingSplitWhen(string $starts, string $ends): array
+{
+    $tz = accTimezone();
+    try {
+        $start = new DateTimeImmutable(str_replace('T', ' ', $starts), $tz);
+        $end = new DateTimeImmutable(str_replace('T', ' ', $ends), $tz);
+    } catch (Throwable $e) {
+        $fallback = hqBookingDefaultWhen();
+        return hqBookingSplitWhen($fallback['starts_at'], $fallback['ends_at']);
+    }
+    $endTime = $end->format('H:i');
+    if ($end->format('Y-m-d') !== $start->format('Y-m-d') && $endTime === '00:00') {
+        $endTime = '24:00';
+    }
+    return [
+        'date' => $start->format('Y-m-d'),
+        'start_time' => $start->format('H:i'),
+        'end_time' => $endTime,
+        'starts_at' => $start->format('Y-m-d\TH:i'),
+        'ends_at' => $end->format('Y-m-d\TH:i'),
+    ];
+}
+
+/**
+ * Compone inizio/fine da data + orari, oppure dai campi datetime già uniti.
+ *
+ * @param array<string,mixed> $post
+ * @return array{starts_at:string,ends_at:string}
+ */
+function hqBookingWhenFromPost(array $post): array
+{
+    $date = trim((string) ($post['book_date'] ?? ''));
+    $startTime = trim((string) ($post['start_time'] ?? ''));
+    $endTime = trim((string) ($post['end_time'] ?? ''));
+    if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) && $startTime !== '' && $endTime !== '') {
+        $startMin = hqBookingMinutesOf($startTime);
+        $endMin = hqBookingMinutesOf($endTime);
+        if ($startMin >= 0 && $endMin > $startMin) {
+            $starts = $date . 'T' . $startTime;
+            if ($endTime === '24:00') {
+                $ends = (new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d') . 'T00:00';
+            } else {
+                $ends = $date . 'T' . $endTime;
+            }
+            return ['starts_at' => $starts, 'ends_at' => $ends];
+        }
+    }
+    return [
+        'starts_at' => (string) ($post['starts_at'] ?? ''),
+        'ends_at' => (string) ($post['ends_at'] ?? ''),
+    ];
+}
+
+/**
+ * Opzioni fine riunione dopo l’inizio, con durata stile Outlook.
+ *
+ * @return list<array{value:string,label:string}>
+ */
+function hqBookingEndOptions(string $startTime): array
+{
+    $startMin = hqBookingMinutesOf($startTime);
+    if ($startMin < 0) {
+        $startMin = 0;
+    }
+    $out = [];
+    for ($min = $startMin + 30; $min <= 24 * 60; $min += 30) {
+        $value = $min === 24 * 60 ? '24:00' : sprintf('%02d:%02d', intdiv($min, 60), $min % 60);
+        $clock = $min === 24 * 60 ? '00:00' : $value;
+        $out[] = [
+            'value' => $value,
+            'label' => $clock . ' (' . hqBookingDurationLabel($min - $startMin) . ')',
+        ];
+    }
+    return $out;
+}
