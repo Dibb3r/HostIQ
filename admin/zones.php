@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_connect.php';
+require_once dirname(__DIR__) . '/includes/sites_hub.php';
 if (!accIsAdmin()) {
     http_response_code(403);
     exit('Solo un amministratore può gestire le zone.');
@@ -51,6 +52,7 @@ $openNew = isset($_GET['new']);
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Zone', 'admin/zones.php');
+hqSitesHubRenderTabs('zones');
 $zones = accZones($pdo, 0, false, true, $filter);
 $activeZones = array_values(array_filter($zones, static fn ($z) => (int) $z['active']));
 ?>

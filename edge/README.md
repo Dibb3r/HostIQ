@@ -4,7 +4,7 @@ Collega il reader RFID outdoor (IP/PoE) a HostIQ **senza VPN**: solo HTTPS uscen
 
 ## Flusso
 
-1. In HostIQ crea un device: **Impostazioni → Antenne Edge** (o Platform → Antenne Edge).
+1. In HostIQ crea un device: **Sedi → Antenne Edge** (o Platform → Antenne Edge).
 2. Copia il **token** (mostrato una volta) in `edge/config.local.php`.
 3. Il reader consegna i codici badge allo script (stdin / comando / integrazione vendor).
 4. `agent.php` fa `POST` a `api/emergency.php` con header `X-Edge-Token`.

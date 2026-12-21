@@ -74,7 +74,7 @@ require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Sedi', 'admin/branches.php');
 hqSitesHubRenderTabs('sites');
 ?>
-<p class="lead">Sequenza: crea la sede, poi gli ingressi, poi i badge associati agli ingressi. Il badge apre solo i varchi abilitati.</p>
+<p class="lead">Sequenza: crea la sede, poi gli ingressi e le zone, poi i badge associati agli ingressi. Il badge apre solo i varchi abilitati.</p>
 <section class="hq-panel">
     <header class="hq-panel-head hq-toolbar">
         <div>

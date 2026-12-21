@@ -276,7 +276,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">
         <h3>Sedi</h3>
-        <p>Sedi, ingressi e badge: prima la sede, poi il varco, poi il badge accettato su quegli ingressi.</p>
+        <p>Sedi, ingressi, zone, badge e antenne Edge: prima la sede, poi il varco.</p>
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/rooms.php')); ?>">
         <h3>Sale riunioni</h3>

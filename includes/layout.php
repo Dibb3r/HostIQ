@@ -93,10 +93,6 @@ function accLayoutStart(string $title, string $active): void
                 // Posta/WhatsApp e anagrafica sedi: solo responsabile azienda
                 $settingsNav['admin/auth_mail.php'] = ['Autenticazione aziendale', 'settings'];
                 $settingsNav['admin/branches.php'] = ['Sedi', 'building'];
-                if (accIsAdmin()) {
-                    $settingsNav['admin/edge_devices.php'] = ['Antenne Edge', 'alert'];
-                }
-                $settingsNav['admin/zones.php'] = ['Zone', 'building'];
             } elseif (accCan('gates', $user) || accCan('badges', $user)) {
                 $hubHref = accCan('gates', $user) ? 'admin/gates.php' : 'admin/rfid_badges.php';
                 $settingsNav[$hubHref] = ['Sedi', 'building'];
@@ -117,7 +113,8 @@ function accLayoutStart(string $title, string $active): void
         }
     }
 
-    $sitesHubPages = ['admin/branches.php', 'admin/gates.php', 'admin/rfid_badges.php'];
+    require_once __DIR__ . '/sites_hub.php';
+    $sitesHubPages = hqSitesHubPages();
     $settingsOpen = $settingsNav !== [] && (isset($settingsNav[$active]) || in_array($active, $sitesHubPages, true));
     $roleHint = $platformHome
         ? 'Platform Core-One'

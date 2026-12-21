@@ -2,7 +2,7 @@
 
 /**
  * Copia come config.local.php sul PC/box Edge (NON in git).
- * Token: Admin → Antenne Edge (o Platform → Antenne Edge).
+ * Token: Admin → Sedi → Antenne Edge (o Platform → Antenne Edge).
  */
 return [
     // URL cloud HostIQ (senza slash finale)

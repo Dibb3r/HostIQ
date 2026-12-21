@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_connect.php';
+require_once dirname(__DIR__) . '/includes/sites_hub.php';
 if (!accIsAdmin()) {
     http_response_code(403);
     exit('Solo l’amministratore azienda può gestire le antenne Edge.');
@@ -79,6 +80,7 @@ $apiUrl = hqEdgeEmergencyApiUrl();
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart($editing ? 'Modifica antenna Edge' : 'Antenne Edge', 'admin/edge_devices.php');
+hqSitesHubRenderTabs('edge');
 ?>
 <p class="lead">
     Ogni antenna outdoor al punto di raccolta ha un <strong>token proprio</strong> legato a una sola sede.

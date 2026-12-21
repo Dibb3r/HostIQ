@@ -35,10 +35,8 @@ Non appena identità + sede + ingresso sono ok, la **console si sblocca da sola*
 | **Emergenza** | Punto di raccolta e notifiche | Admin, oppure reception con privilegio `emergency` |
 | **Console** | Utenti login + link moduli | Solo **amministratore azienda** |
 | **Anagrafiche** | Persone + ruoli H&S + (opzionale) accesso app | Solo admin |
-| **Sedi** | Linguette **Sedi / Ingressi / Badge**: struttura, totem, stock RFID. Sequenza sede → ingresso → badge | Admin; reception con `gates` vede Ingressi; con `badges` vede Badge |
-| **Antenne Edge** | Reader outdoor punto raccolta → HostIQ cloud (token per sede) | Solo admin |
+| **Sedi** | Linguette **Sedi / Ingressi / Zone / Badge / Antenne Edge**. Sequenza sede → ingresso → badge. Zone e antenne restano legate alla sede | Admin vede tutte le linguette. Reception vede solo **Ingressi** con `gates` e **Badge** con `badges` |
 | **Sale riunioni** (config catalogo) | Sale per sede / calendario sala | Admin, oppure `meetings` |
-| **Zone** | Ufficio / magazzino / cantiere | Solo admin |
 | **Autenticazione aziendale** | Posta + WhatsApp | **Solo admin** (non basta `meetings`) |
 | **Identità aziendale** | Nome, logo, Pantone/hex + privacy | Admin, oppure `company` |
 | **Preventivi hardware** | Richiesta utenti / antenne / badge | Solo admin |
@@ -69,7 +67,7 @@ CSV su utente: `meetings`, `badges`, `company`, `gates`, `media`, `emergency`.
 | `company` | **Identità aziendale** (logo/colori) |
 | `emergency` | Nav **Emergenza** (+ destinatari mail emergenza) |
 
-**Non** sbloccati da `meetings`: Autenticazione aziendale, Sedi, Zone, Anagrafiche, Console, Preventivi.  
+**Non** sbloccati da `meetings`: Autenticazione aziendale, Sedi (anagrafica, Zone, Antenne Edge), Anagrafiche, Console, Preventivi.  
 L’admin ha tutto. Brand (Pantone/hex) è **per tenant** in Identità aziendale; non “inquina” Platform/partner.
 
 ---
