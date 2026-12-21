@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 21/12/2026 — Sedi ACL e preventivi (intervento, PDF, storico) in produzione
+> **Ultimo aggiornamento:** 21/12/2026 — Form badge: ingressi accettati compatti
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -452,6 +452,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 21/12/2026 | Form badge: Ingressi accettati affiancati se c’è spazio; se vanno a capo lo spazio tra le voci resta stretto |
 | 21/12/2026 | Deploy prod `a8be8ee`: sedi ACL + preventivi intervento/PDF/storico; cartella PDF chiusa sul volume uploads |
 | 21/12/2026 | Preventivi: intervento listino modificabile in offerta, PDF archiviato, storico in app |
 | 21/12/2026 | Sedi: linguette Sedi/Ingressi/Badge; badge accettato solo sugli ingressi scelti; ospite sulla visita |
