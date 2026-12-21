@@ -40,7 +40,7 @@ if ($permanent) {
     $hostName = (string) ($permanent['host_name'] ?? '');
     $companyName = (string) ($permanent['company'] ?? '');
     $badgeCode = (string) ($permanent['code'] ?? '');
-    $footer = 'Badge personale · da non riconsegnare all’uscita.';
+    $footer = '';
     $qr = accAppUrl('qr.php?' . $qrTarget);
     $back = accUser()
         ? accAppUrl('admin/rfid_badges.php')
@@ -66,13 +66,16 @@ if ($permanent) {
     $badgeCode = (string) $visit['badge_code'];
     $footer = ($visit['category'] ?? '') === 'visitor'
         ? 'Da riconsegnare all\'uscita.'
-        : 'Badge personale del consulente.';
+        : '';
 }
 
 $company = accCompany($pdo);
-$categoryLabel = function_exists('accCategoryLabel')
-    ? accCategoryLabel($category)
-    : $category;
+$categoryLabel = '';
+if (!$permanent && ($category === 'visitor' || $category === 'consultant')) {
+    $categoryLabel = function_exists('accCategoryLabel')
+        ? accCategoryLabel($category)
+        : $category;
+}
 ?>
 <!DOCTYPE html>
 <html lang="it">
@@ -92,7 +95,9 @@ $categoryLabel = function_exists('accCategoryLabel')
 </main>
 <article class="badge-sheet">
     <p class="badge-kicker"><?php echo e($company); ?></p>
-    <p class="badge-kicker"><?php echo e($categoryLabel); ?></p>
+    <?php if ($categoryLabel !== ''): ?>
+        <p class="badge-kicker"><?php echo e($categoryLabel); ?></p>
+    <?php endif; ?>
     <h2><?php echo e($titleName); ?></h2>
     <?php if ($companyName !== ''): ?><p><?php echo e($companyName); ?></p><?php endif; ?>
     <?php if ($hostName !== ''): ?>
@@ -107,7 +112,9 @@ $categoryLabel = function_exists('accCategoryLabel')
             echo ' · ' . e(accFormatWhen((string) ($visit['checked_in_at'] ?: $visit['expected_from'])));
         }
     ?></p>
-    <p><?php echo e($footer); ?></p>
+    <?php if ($footer !== ''): ?>
+        <p><?php echo e($footer); ?></p>
+    <?php endif; ?>
 </article>
 <?php if (($_GET['print'] ?? '') === '1'): ?>
 <script>window.addEventListener('load', function () { window.print(); });</script>
