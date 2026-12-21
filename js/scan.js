@@ -162,6 +162,11 @@
         }
 
         tryMode(0);
+        setTimeout(function () {
+            if (!scanning && !submitted) {
+                setStatus(failMessage());
+            }
+        }, 8000);
     }
 
     // Manuale sempre attivo (anche senza fotocamera / CDN QR)
