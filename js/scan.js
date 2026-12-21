@@ -3,7 +3,6 @@
 
     var root = document.getElementById('qr-reader');
     var status = document.getElementById('scan-status');
-    var cameraBtn = document.getElementById('scan-camera-go');
     var gate = (root && root.getAttribute('data-gate')) || '';
     var flow = (root && root.getAttribute('data-mode')) || 'in';
     var preferred = root && root.getAttribute('data-facing') === 'user' ? 'user' : 'environment';
@@ -13,13 +12,12 @@
     var scanner = null;
     var scanning = false;
     var submitted = false;
-    var cameraReady = false;
     var booted = false;
-    var asking = false;
 
     var scanConfig = {
         fps: 15,
         qrbox: function (w, h) {
+            // Area ampia: i QR invito sono densi (URL lunghi)
             var size = Math.floor(Math.min(w, h) * 0.82);
             size = Math.max(220, Math.min(size, Math.min(w, h) - 24));
             return { width: size, height: size };
@@ -33,12 +31,6 @@
 
     function setStatus(message) {
         if (status) status.textContent = message;
-    }
-
-    function setCameraBtnVisible(show) {
-        if (!cameraBtn) return;
-        cameraBtn.hidden = !show;
-        cameraBtn.disabled = !show;
     }
 
     function extract(text) {
@@ -98,8 +90,8 @@
     function cameraConfig(mode) {
         return {
             facingMode: mode,
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
         };
     }
 
@@ -111,15 +103,14 @@
                 go(found);
             });
         };
-        // Prima vincolo morbido: «exact» su alcuni PC/tablet blocca l'avvio.
         return scanner.start(
-            cameraConfig(mode),
+            { facingMode: { exact: mode }, width: { ideal: 1920 }, height: { ideal: 1080 } },
             scanConfig,
             onSuccess,
             function () { /* nessuno frame utile */ }
         ).catch(function () {
             return scanner.start(
-                { facingMode: { exact: mode }, width: { ideal: 1280 }, height: { ideal: 720 } },
+                cameraConfig(mode),
                 scanConfig,
                 onSuccess,
                 function () { /* nessuno frame utile */ }
@@ -127,27 +118,16 @@
         });
     }
 
-    function failMessage(err) {
-        var name = err && err.name ? String(err.name) : '';
-        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
-            return 'Permesso fotocamera negato. Tocca il lucchetto nella barra indirizzi, consenti la fotocamera e riprova.';
-        }
-        if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
-            return 'Nessuna fotocamera trovata su questo dispositivo. Digita il codice qui sotto.';
-        }
-        if (!window.isSecureContext) {
-            return 'La fotocamera richiede HTTPS. Apri il totem da https:// e riprova.';
-        }
+    function failMessage() {
         if (isTouch) {
-            return 'Fotocamera non disponibile. Usa il codice RFID o invito qui sotto, oppure cambia la fotocamera in HostIQ → Ingressi.';
+            return 'Fotocamera non disponibile. Consenti l’accesso al browser oppure usa il codice RFID o invito qui sotto.';
         }
-        return 'Fotocamera non disponibile. Digita il codice RFID o invito qui sotto, oppure imposta «Frontale» in HostIQ → Ingressi.';
+        return 'Fotocamera non disponibile. Consenti la webcam, chiudi Teams/Zoom, oppure imposta «Frontale» in HostIQ → Ingressi.';
     }
 
     function startScanner() {
-        if (!cameraReady || scanning) return;
+        if (scanning) return;
         submitted = false;
-        setCameraBtnVisible(false);
         setStatus('Avvio fotocamera…');
         if (!scanner) {
             scanner = new Html5Qrcode('qr-reader', { verbose: false });
@@ -159,7 +139,6 @@
 
         function tryMode(index) {
             if (index >= modesToTry.length) {
-                setCameraBtnVisible(true);
                 setStatus(failMessage());
                 return;
             }
@@ -167,7 +146,6 @@
             startWithFacing(mode).then(function () {
                 scanning = true;
                 facingMode = mode;
-                setCameraBtnVisible(false);
                 setStatus(
                     'Fotocamera ' + (mode === 'user' ? 'frontale' : 'posteriore') +
                     ' attiva — avvicina il QR (meglio a tutto schermo dal pass).'
@@ -181,62 +159,6 @@
         }
 
         tryMode(0);
-        setTimeout(function () {
-            if (!scanning && !submitted) {
-                setCameraBtnVisible(true);
-                setStatus(failMessage());
-            }
-        }, 8000);
-    }
-
-    function requestCameraAndStart() {
-        if (asking || scanning) return;
-        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-            setStatus(failMessage());
-            setCameraBtnVisible(true);
-            return;
-        }
-        asking = true;
-        setStatus('Chrome deve chiedere il permesso fotocamera…');
-        // Solo video: il QR non usa il microfono. Il tap serve a far comparire il consenso.
-        navigator.mediaDevices.getUserMedia({
-            audio: false,
-            video: { facingMode: preferred },
-        }).then(function (stream) {
-            stream.getTracks().forEach(function (track) {
-                track.stop();
-            });
-            asking = false;
-            startScanner();
-        }).catch(function (err) {
-            asking = false;
-            console.warn('getUserMedia', err);
-            setCameraBtnVisible(true);
-            setStatus(failMessage(err));
-        });
-    }
-
-    function maybeAutoStart() {
-        if (!navigator.permissions || typeof navigator.permissions.query !== 'function') {
-            setCameraBtnVisible(true);
-            setStatus('Tocca «Attiva fotocamera» per inquadrare il QR.');
-            return;
-        }
-        navigator.permissions.query({ name: 'camera' }).then(function (result) {
-            if (result && result.state === 'granted') {
-                startScanner();
-                return;
-            }
-            setCameraBtnVisible(true);
-            if (result && result.state === 'denied') {
-                setStatus('Permesso fotocamera negato. Tocca il lucchetto nella barra indirizzi, consenti la fotocamera e riprova.');
-                return;
-            }
-            setStatus('Tocca «Attiva fotocamera»: Chrome chiederà il permesso.');
-        }).catch(function () {
-            setCameraBtnVisible(true);
-            setStatus('Tocca «Attiva fotocamera» per inquadrare il QR.');
-        });
     }
 
     var manual = document.getElementById('scan-manual');
@@ -259,23 +181,15 @@
         });
     }
 
-    if (cameraBtn) {
-        cameraBtn.addEventListener('click', function () {
-            requestCameraAndStart();
-        });
-    }
-
     function bootScanner() {
         if (booted) return;
         booted = true;
-        cameraReady = typeof Html5Qrcode !== 'undefined' && !!root;
-        if (!cameraReady) {
-            setCameraBtnVisible(false);
+        if (!root || typeof Html5Qrcode === 'undefined') {
             setStatus('Lettore QR non disponibile. Puoi comunque digitare il codice RFID o invito.');
             return;
         }
 
-        maybeAutoStart();
+        startScanner();
 
         document.addEventListener('kiosk:beforeview', function () {
             stopScanner();
@@ -286,10 +200,9 @@
             if (document.hidden && scanning) {
                 stopScanner().finally(function () {
                     setStatus('Fotocamera in pausa.');
-                    setCameraBtnVisible(true);
                 });
             } else if (!document.hidden && !scanning && !submitted) {
-                maybeAutoStart();
+                startScanner();
             }
         });
     }
