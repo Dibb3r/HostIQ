@@ -104,7 +104,7 @@ Tutti **bozze** fino a revisione avvocato.
 | Offerta **tu → cliente** | `listino × (1 + tuo_markup%)` (markup entro il tetto Platform) |
 | **Noleggio operativo HW** | Cliente: rate 12/24/36 mesi sul HW (con markup). Tu paghi subito a Core-One il 100% listino HW. Il canone SaaS resta mensile. |
 
-1. Il cliente richiede utenti / HW da **Preventivo add-on** (notifica a te e Core-One).  
+1. Il cliente richiede utenti / HW / intervento da **Preventivo add-on** (notifica a te e Core-One).  
    Gli **utenti** aumentano solo il **canone SaaS** (HW one-shot può restare 0,00).  
 2. In **Offerte canale**, sulla riga *Richiesta cliente*:  
    - **Invia offerta** (un click) → stato *quoted*, mail al cliente; oppure  
@@ -118,7 +118,7 @@ Tutti **bozze** fino a revisione avvocato.
    Flash «Segnato pagato»: se le mail falliscono vedi solo un conteggio; il dettaglio è in Platform → Log email.
 
 Su canale l’offerta ufficiale la emetti **tu**, non Core-One (Platform può comunque intervenire in supporto).  
-L’offerta PDF da far firmare arriverà in un passo successivo.
+L’intervento di installazione/configurazione parte dal listino e lo puoi correggere in offerta (one-shot, anche con noleggio HW). Dopo **Invia offerta** il PDF è scaricabile dalla riga; lo storico resta in Offerte canale.
 
 Core-One può **collegare/scollegare** clienti al tuo canale da Platform → Vendite indirette → Modifica partner (o da Aziende → Partner di canale).
 

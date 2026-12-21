@@ -2524,6 +2524,27 @@ body.is-platform .side {
     gap: 0.5rem;
     margin: 0 0 1.25rem;
 }
+.hq-gate-acl {
+    border: 1px solid var(--line, #d5ddd8);
+    border-radius: 12px;
+    padding: 0.85rem 1rem 1rem;
+    margin: 0;
+}
+.hq-gate-acl legend {
+    padding: 0 0.35rem;
+    font-weight: 650;
+}
+.hq-gate-acl-branch {
+    display: grid;
+    gap: 0.35rem;
+    margin-top: 0.65rem;
+}
+.hq-gate-acl-branch label {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-weight: 500;
+}
 .auth-mail-tabs .hq-chip {
     margin-left: 0.35rem;
     vertical-align: middle;
@@ -3030,6 +3051,12 @@ body.hq-glass-open { overflow: hidden; }
 }
 .hq-badge-form .btn-row {
     margin-top: 2px;
+}
+.hq-badge-table td.btn-row {
+    min-width: 12.5rem;
+}
+.hq-badge-table td.btn-row .btn {
+    white-space: nowrap;
 }
 
 .hq-billing { padding-top: 10px; }

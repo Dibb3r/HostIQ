@@ -186,11 +186,16 @@ foreach ($counts as $cat => $n) {
 echo "people_created={$created}\n";
 
 // Sample RFID badges for a few employees / suppliers
+$demoGateIds = array_map(
+    static fn (array $g): int => (int) $g['id'],
+    accRfidCompanyGates($pdo, $demoId)
+);
 $people = hqPeople($pdo, $demoId, 'employee');
 $badgeNum = 100;
 foreach (array_slice($people, 0, 3) as $p) {
     try {
         accRfidBadgeSave($pdo, [
+            'company_id' => $demoId,
             'badge_number' => $badgeNum++,
             'rfid_code' => 'DEMO' . strtoupper(bin2hex(random_bytes(3))),
             'holder_kind' => 'employee',
@@ -198,6 +203,8 @@ foreach (array_slice($people, 0, 3) as $p) {
             'holder_name' => $p['full_name'],
             'holder_email' => $p['email'],
             'holder_company' => 'Demo SpA',
+            'person_id' => (int) $p['id'],
+            'gate_ids' => $demoGateIds,
         ], 0);
     } catch (Throwable $e) {
         // ignore duplicates
@@ -207,6 +214,7 @@ $sup = hqPeople($pdo, $demoId, 'supplier');
 foreach (array_slice($sup, 0, 2) as $p) {
     try {
         accRfidBadgeSave($pdo, [
+            'company_id' => $demoId,
             'badge_number' => $badgeNum++,
             'rfid_code' => 'SUP' . strtoupper(bin2hex(random_bytes(3))),
             'holder_kind' => 'supplier',
@@ -214,6 +222,8 @@ foreach (array_slice($sup, 0, 2) as $p) {
             'holder_name' => $p['full_name'],
             'holder_email' => $p['email'],
             'holder_company' => $p['company'],
+            'person_id' => (int) $p['id'],
+            'gate_ids' => $demoGateIds,
         ], 0);
     } catch (Throwable $e) {
         // ignore

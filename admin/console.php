@@ -266,17 +266,9 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
         <h3>Identità aziendale</h3>
         <p>Nome, logo, Pantone/hex. La UI e le mail seguono questi colori.</p>
     </a>
-    <a class="hq-card" href="<?php echo e(accAppUrl('admin/rfid_badges.php')); ?>">
-        <h3>Badge</h3>
-        <p>Stock ospiti e badge permanenti (dipendenti, consulenti, fornitori).</p>
-    </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/quotes.php')); ?>">
         <h3>Preventivi hardware</h3>
         <p>Richiedi a Core-One antenne per i punti di raccolta e badge aggiuntivi.</p>
-    </a>
-    <a class="hq-card" href="<?php echo e(accAppUrl('admin/gates.php')); ?>">
-        <h3>Ingressi</h3>
-        <p>Totem, token kiosk, fotocamera e sede.</p>
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/auth_mail.php')); ?>">
         <h3>Autenticazione aziendale</h3>
@@ -284,7 +276,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">
         <h3>Sedi</h3>
-        <p>Filiali HostIQ usate in «Persone in sede», ingressi e sale.</p>
+        <p>Sedi, ingressi e badge: prima la sede, poi il varco, poi il badge accettato su quegli ingressi.</p>
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/rooms.php')); ?>">
         <h3>Sale riunioni</h3>

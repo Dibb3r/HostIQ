@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 21/12/2026 — Emergenza: la raccolta attiva include anche i check-in successivi
+> **Ultimo aggiornamento:** 21/12/2026 — Preventivi: intervento, PDF e storico in app (locale)
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -148,12 +148,13 @@ Seed demo: `tools/seed_demo_company.php` → **Demo SpA**.
 | Invito / QR | Check-in ospite (+ ack privacy) |
 | RFID consulente / fornitore / cliente | Ingresso permanente (referente interno obbligatorio) |
 | RFID dipendente | Bloccato: timbratura aziendale; referente H&S opzionale |
-| RFID ospite (pool) | Temporaneo riutilizzabile: in Badge solo n° + RFID; titolare/referente al check-in visita |
-| RFID pool in uso | Uscita visita |
+| RFID ospite (pool) | Temporaneo riutilizzabile: n° + RFID + ingressi di **una** sede; titolare/referente al check-in visita |
+| RFID pool in uso | Uscita visita solo sull’ingresso del check-in |
 | Manuale «Usa» | RFID + invito anche senza fotocamera |
 
-**Stock:** `companies.badges_qty` (acquistati) − badge registrati = **liberi**. Form Nuovo: ospite/pool (solo n° + RFID) · dipendente/consulente/fornitore/cliente (picker anagrafica) · referente da menù dipendenti dove previsto.  
-**Unicità per azienda:** `badge_number` / `rfid_code` unici su `(company_id, …)`; QR token univoco; una persona → un RFID attivo (tutte le sedi/cantieri).
+**Stock:** `companies.badges_qty` (acquistati) − badge registrati = **liberi**. Form Nuovo: ospite/pool · dipendente/consulente/fornitore/cliente (picker anagrafica) · referente da menù dipendenti dove previsto · **ingressi accettati**.  
+**Unicità per azienda:** `badge_number` / `rfid_code` unici su `(company_id, …)`; QR token univoco; una persona → un RFID attivo.  
+**Accesso varco:** tabella `rfid_badge_gates`. Sequenza sede → ingresso → badge. Consulente/fornitore/cliente/dipendente possono avere ingressi di più sedi; ospite no. Menu **Sedi** con linguette Sedi / Ingressi / Badge.
 
 ### 4.6 Emergenza
 
@@ -166,6 +167,8 @@ Presenti nella sede/cantiere del gate (+ SW facciale se configurato). Se la racc
 
 Piani, initial/addon/renewal in `platform/billing.php`.  
 Cliente: `admin/quotes.php` → `requested` / `quoted` / `paid`.  
+Intervento installazione/configurazione: default `billing_plans.install_cents`, modificabile in offerta; one-shot anche con noleggio HW.  
+PDF archiviato in `uploads/quotes/` e servito da `quote_pdf.php`. Storico `company_order_events`.  
 Creazione tenant: **utenti fatturati / max utenti** da `included_users` del piano (non default legacy 100/10).
 
 ### 4.8 Partner / vendite indirette
@@ -279,7 +282,7 @@ Core-One
 | Mail tenant | Microsoft / Google / SMTP (`admin/auth_mail.php`) |
 | WhatsApp emergenza | Meta Cloud API; messaggio/foto/mode per sede; board + auto |
 | Sale | Prenotazioni + Graph/Teams e Google Calendar/Meet soft-fail |
-| Billing + preventivi HW | Listino + quotes; mail cliente+Core-One(+partner); UI billing tab |
+| Billing + preventivi HW | Listino + quotes; intervento; PDF + storico; mail cliente+Core-One(+partner); UI billing tab |
 | Anagrafiche | Accesso app + privilegi + ruoli H&S (RLS/RSPP/…) |
 | Zone | Voce unica Ufficio / Magazzino / Cantiere; area visita `cantiere` |
 | Badge RFID | Stock acquistati; form ospite/anagrafica/referente; unicità `(company_id, numero/RFID)`; 1 persona→1 badge; QR `badge.php` + TCPDF vendored |
@@ -309,7 +312,8 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 - Collaudo sale / calendario / QR (già baseline)  
 - Collaudo mail emergenza **in cloud**  
 - Collaudo WhatsApp allerta (template Meta + numeri reali)  
-- PDF offerta canale  
+- Collaudo locale Sedi/Ingressi/Badge (ACL per varco) — in locale, deploy dopo OK  
+- Collaudo locale preventivi: intervento, PDF, storico — in locale, deploy dopo OK  
 
 - Validazione legale (avvocato)  
 - Hardening / **pentest** esterno  
@@ -447,6 +451,8 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 21/12/2026 | Preventivi: intervento listino modificabile in offerta, PDF archiviato, storico in app. Locale, no prod |
+| 21/12/2026 | Sedi: linguette Sedi/Ingressi/Badge; badge accettato solo sugli ingressi scelti; ospite sulla visita. Locale, no prod |
 | 21/12/2026 | Kiosk: scan QR non avviava la camera dopo soft-nav (scan.js prima di html5-qrcode); script in ordine + attesa libreria |
 | 21/12/2026 | Kiosk: pulsante «Attiva fotocamera» (gesto utente) così Chrome chiede il permesso; il QR non usa il microfono |
 | 21/12/2026 | Kiosk: scanner QR come Accoglienza Prasco — Html5Qrcode parte da solo; niente getUserMedia di prova che fermava la camera |

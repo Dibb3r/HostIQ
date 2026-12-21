@@ -33,7 +33,7 @@ RUN chmod +x /usr/local/bin/hostiq-entrypoint.sh
 # Codice applicativo in image (on-prem sealed: niente bind-mount del source)
 COPY . /var/www/html
 
-RUN mkdir -p uploads/brand uploads/kiosk uploads/cache \
+RUN mkdir -p uploads/brand uploads/kiosk uploads/cache uploads/quotes \
     && chown -R www-data:www-data /var/www/html \
     && find /var/www/html -type d -exec chmod 755 {} \; \
     && find /var/www/html -type f -exec chmod 644 {} \; \

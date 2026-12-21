@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_connect.php';
+require_once dirname(__DIR__) . '/includes/sites_hub.php';
 if (!accIsAdmin() && !accCan('gates')) {
     http_response_code(403);
     exit('Permesso ingressi / admin richiesto.');
@@ -52,10 +53,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart($editing ? 'Modifica ingresso' : 'Ingressi', 'admin/gates.php');
 $gates = accGates($pdo);
+hqSitesHubRenderTabs('gates');
 ?>
-<p class="lead">Ogni tablet appartiene a una sola sede. Puoi creare, modificare, disattivare o eliminare gli ingressi.</p>
+<p class="lead">Ogni tablet appartiene a una sola sede. Prima crea la sede, poi l’ingresso. I badge si abilitano sui singoli varchi.</p>
 <?php if (!$branches): ?>
-    <p class="banner is-err">Nessuna sede configurata: crea le sedi in <a href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Impostazioni → Sedi</a> prima di gestire gli ingressi.</p>
+    <p class="banner is-err">Nessuna sede configurata: crea prima una sede nella linguetta Sedi, poi gli ingressi.</p>
 <?php endif; ?>
 
 <section class="hq-panel">

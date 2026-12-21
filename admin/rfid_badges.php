@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_connect.php';
+require_once dirname(__DIR__) . '/includes/sites_hub.php';
 if (!accIsAdmin() && !accCan('badges')) {
     http_response_code(403);
     exit('Permesso badge / admin richiesto.');
@@ -81,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Badge', 'admin/rfid_badges.php');
+hqSitesHubRenderTabs('badges');
 
 $stock = accRfidStockSummary($pdo);
 $integrityWarnings = accRfidIntegrityWarnings($pdo);
@@ -122,8 +124,17 @@ $hostPhone = trim((string) ($editing['host_phone'] ?? ''));
 $holderLabel = trim((string) ($editing['holder_name'] ?? ''));
 $selectedPersonId = (int) ($editing['person_id'] ?? 0);
 $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
+$companyGates = accRfidCompanyGates($pdo, $companyId);
+$selectedGateIds = $editing ? accRfidBadgeGateIds($pdo, (int) $editing['id']) : [];
+$gatesByBranch = [];
+foreach ($companyGates as $gateRow) {
+    $gatesByBranch[(string) ($gateRow['branch_name'] ?? 'Sede')][] = $gateRow;
+}
 ?>
-<p class="lead">Anagrafica badge RFID: stock da badge acquistati; associazione a dipendenti, ospiti, consulenti, fornitori e clienti.</p>
+<p class="lead">Associa ogni badge agli ingressi in cui è accettato. Dipendenti, consulenti, fornitori e clienti possono avere più sedi; l’ospite resta sulla sede della visita.</p>
+<?php if (!$companyGates): ?>
+    <p class="banner is-err">Crea prima almeno un ingresso nella linguetta Ingressi, poi registra i badge.</p>
+<?php endif; ?>
 
 <section class="hq-panel">
     <header class="hq-panel-head hq-toolbar">
@@ -151,14 +162,16 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
                 <a class="btn<?php echo $filterKind === $kind ? ' btn-primary' : ''; ?>"
                    href="<?php echo e(accAppUrl('admin/rfid_badges.php?kind=' . urlencode($kind))); ?>"><?php echo e(accRfidHolderKindLabel($kind)); ?></a>
             <?php endforeach; ?>
+            <?php if ($companyGates): ?>
             <a class="btn btn-primary" href="<?php echo e(accAppUrl('admin/rfid_badges.php?new=1' . ($filterKind !== '' ? '&kind=' . urlencode($filterKind) : ''))); ?>">Nuovo</a>
+            <?php endif; ?>
         </div>
     </header>
     <?php if (!$rows): ?>
         <p class="note">Nessun badge.</p>
     <?php else: ?>
         <div class="hq-table-wrap">
-            <table class="hq-table">
+            <table class="hq-table hq-badge-table">
                 <thead>
                     <tr>
                         <th>N°</th>
@@ -167,6 +180,7 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
                         <th>Stato</th>
                         <th>Titolare</th>
                         <th>Referente</th>
+                        <th>Ingressi</th>
                         <th></th>
                     </tr>
                 </thead>
@@ -196,6 +210,7 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
                             <?php endif; ?>
                         </td>
                         <td><?php echo e($ref !== '' ? $ref : '—'); ?></td>
+                        <td class="hq-muted"><?php echo e(accRfidBadgeGateLabels($pdo, (int) $row['id'])); ?></td>
                         <td class="btn-row">
                             <a class="btn" href="<?php echo e(accAppUrl('admin/rfid_badges.php?edit=' . (int) $row['id'] . ($filterKind !== '' ? '&kind=' . urlencode($filterKind) : ''))); ?>">Modifica</a>
                             <?php if (($row['status'] ?? '') === 'in_use'): ?>
@@ -285,9 +300,9 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
                 <!-- Ospite: pool temporaneo, senza titolare fisso -->
                 <div class="js-kind-pool" <?php echo $formKind === 'pool' ? '' : 'hidden'; ?>>
                     <p class="note">
-                        Badge <strong>Ospite</strong> = pool visitatori. Servono solo numero e codice RFID.
+                        Badge <strong>Ospite</strong> = pool visitatori. Servono numero, codice RFID e gli ingressi di una sola sede.
                         Al check-in il totem chiede nome/cognome e dice «Prendi il badge n° …».
-                        In uscita il badge torna disponibile.
+                        In visita entra ed esce solo dall’ingresso del check-in. In uscita il badge torna disponibile.
                     </p>
                 </div>
 
@@ -343,6 +358,32 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
                     <input type="hidden" name="host_name" id="badge-host-name" value="<?php echo e($hostLabel); ?>">
                     <p class="note js-host-optional" <?php echo $formKind === 'employee' ? '' : 'hidden'; ?>>Per i dipendenti il referente è opzionale (H&amp;S / sicurezza).</p>
                 </div>
+
+                <fieldset class="hq-gate-acl">
+                    <legend>Ingressi accettati<?php echo hqFieldHelp('Il badge apre solo i varchi selezionati. Per consulenti, fornitori, clienti e dipendenti puoi scegliere ingressi di più sedi della stessa azienda.'); ?></legend>
+                    <input type="hidden" name="gate_ids[]" value="">
+                    <?php if (!$companyGates): ?>
+                        <p class="note">Nessun ingresso disponibile.</p>
+                    <?php else: ?>
+                        <?php foreach ($gatesByBranch as $branchName => $branchGates): ?>
+                            <div class="hq-gate-acl-branch" data-branch-group>
+                                <strong><?php echo e((string) $branchName); ?></strong>
+                                <?php foreach ($branchGates as $gateRow): ?>
+                                    <label>
+                                        <input type="checkbox" name="gate_ids[]" value="<?php echo (int) $gateRow['id']; ?>"
+                                            data-gate-branch="<?php echo (int) ($gateRow['sd_branch_id'] ?? 0); ?>"
+                                            <?php echo in_array((int) $gateRow['id'], $selectedGateIds, true) ? 'checked' : ''; ?>>
+                                        <?php echo e((string) $gateRow['name']); ?>
+                                        <?php if (!(int) ($gateRow['active'] ?? 1)): ?>
+                                            <span class="hq-muted">disattivato</span>
+                                        <?php endif; ?>
+                                    </label>
+                                <?php endforeach; ?>
+                            </div>
+                        <?php endforeach; ?>
+                        <p class="note js-pool-gate-hint" <?php echo $formKind === 'pool' ? '' : 'hidden'; ?>>Ospite: una sola sede.</p>
+                    <?php endif; ?>
+                </fieldset>
 
                 <?php if ($editing && !in_array(($editing['status'] ?? ''), ['in_use'], true)): ?>
                     <input type="hidden" name="status" value="<?php echo e((string) ($editing['status'] ?? 'available')); ?>">
@@ -511,6 +552,8 @@ $selectedHostId = (int) ($editing['host_person_id'] ?? 0);
         if (person) person.hidden = k === 'pool';
         if (hostBox) hostBox.hidden = k === 'pool';
         if (hostOpt) hostOpt.hidden = k !== 'employee';
+        var poolHint = form.querySelector('.js-pool-gate-hint');
+        if (poolHint) poolHint.hidden = k !== 'pool';
         if (hostLabelEl) {
             hostLabelEl.textContent = k === 'employee' ? 'Referente interno (opzionale)' : 'Referente interno';
         }

@@ -26,6 +26,7 @@ $haveAntennas = (int) ($company['antennas_qty'] ?? 0);
 $haveBadges = (int) ($company['badges_qty'] ?? 0);
 $antennaUnit = $plan ? (int) ($plan['antenna_cents'] ?? 0) : 0;
 $badgeUnit = $plan ? (int) ($plan['badge_cents'] ?? 0) : 0;
+$installUnit = $plan ? (int) ($plan['install_cents'] ?? 0) : 0;
 $userMonthUnit = $plan ? (int) ($plan['user_month_cents'] ?? 0) : 0;
 $planName = $plan ? (string) ($plan['name'] ?? 'Piano') : 'Nessun piano';
 
@@ -37,7 +38,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             $antennas = (int) ($_POST['antennas_qty'] ?? 0);
             $badges = (int) ($_POST['badges_qty'] ?? 0);
             $note = trim((string) ($_POST['note'] ?? ''));
-            $result = hqBillingRequestHardware($pdo, $companyId, $antennas, $badges, $note, $users);
+            $installQty = !empty($_POST['install']) ? 1 : 0;
+            $installNote = trim((string) ($_POST['install_note'] ?? ''));
+            $result = hqBillingRequestHardware($pdo, $companyId, $antennas, $badges, $note, $users, $installQty, $installNote);
             if (empty($result['ok'])) {
                 throw new InvalidArgumentException((string) ($result['error'] ?? 'Richiesta non inviata.'));
             }
@@ -112,6 +115,7 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
               data-have-badges="<?php echo $haveBadges; ?>"
               data-antenna-cents="<?php echo $antennaUnit; ?>"
               data-badge-cents="<?php echo $badgeUnit; ?>"
+              data-install-cents="<?php echo $installUnit; ?>"
               data-user-month-cents="<?php echo $userMonthUnit; ?>">
             <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
             <input type="hidden" name="action" value="request">
@@ -175,9 +179,32 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
                         </td>
                         <td><strong id="hq-after-badges"><?php echo $haveBadges; ?></strong></td>
                     </tr>
+                    <tr>
+                        <td>
+                            <strong>Intervento installazione / configurazione</strong>
+                            <div class="hq-muted">
+                                <?php if ($installUnit > 0): ?>
+                                    Listino <?php echo e(hqBillingFormatEur($installUnit)); ?> · modificabile in offerta
+                                <?php else: ?>
+                                    Importo definito in offerta dal fornitore
+                                <?php endif; ?>
+                            </div>
+                        </td>
+                        <td>—</td>
+                        <td>
+                            <label class="choice">
+                                <input type="checkbox" name="install" id="hq-add-install" value="1">
+                                <span>Richiedi</span>
+                            </label>
+                        </td>
+                        <td id="hq-after-install">—</td>
+                    </tr>
                     </tbody>
                 </table>
             </div>
+            <label>Dettaglio intervento<?php echo hqFieldHelp('Sede, orari o cosa va configurato. L’importo ufficiale lo conferma l’offerta.'); ?>
+                <input name="install_note" id="hq-install-note" maxlength="255" placeholder="Opzionale">
+            </label>
 
             <div class="hq-quote-summary" aria-live="polite">
                 <div>
@@ -229,6 +256,9 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
                             if ((int) $o['badges_qty'] > 0) {
                                 $bits[] = (int) $o['badges_qty'] . ' badge';
                             }
+                            if ((int) ($o['install_qty'] ?? 0) > 0) {
+                                $bits[] = 'intervento';
+                            }
                             echo e($bits ? implode(' · ', $bits) : '—');
                             ?>
                         </td>
@@ -236,7 +266,8 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
                         <td><?php echo e(hqBillingStatusLabel((string) $o['status'])); ?></td>
                         <td class="hq-muted"><?php echo e((string) ($o['note'] ?: '—')); ?></td>
                         <td><?php echo e(accFormatWhen((string) $o['created_at'])); ?></td>
-                        <td>
+                        <td class="btn-row">
+                            <?php echo hqBillingPdfButton($o); ?>
                             <?php if ((string) $o['status'] === 'requested'): ?>
                                 <form method="post" style="display:inline" onsubmit="return confirm('Annullare questa richiesta?');">
                                     <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
@@ -263,7 +294,7 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
             <table class="hq-table">
                 <thead>
                 <tr>
-                    <th>Tipo</th><th>Dettaglio</th><th>Totale</th><th>Stato</th><th>Origine</th><th>Quando</th>
+                    <th>Tipo</th><th>Dettaglio</th><th>Totale</th><th>Stato</th><th>Origine</th><th>Quando</th><th></th>
                 </tr>
                 </thead>
                 <tbody>
@@ -282,6 +313,9 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
                             if ((int) $o['badges_qty'] > 0) {
                                 $bits[] = (int) $o['badges_qty'] . ' badge';
                             }
+                            if ((int) ($o['install_qty'] ?? 0) > 0) {
+                                $bits[] = 'intervento';
+                            }
                             echo e($bits ? implode(' · ', $bits) : '—');
                             ?>
                         </td>
@@ -296,6 +330,7 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
                             });
                         ?></td>
                         <td><?php echo e(accFormatWhen((string) ($o['paid_at'] ?: $o['created_at']))); ?></td>
+                        <td><?php echo hqBillingPdfButton($o); ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
@@ -303,6 +338,7 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
         </div>
     <?php endif; ?>
 </section>
+<?php hqBillingRenderOrderHistory($pdo, $companyId); ?>
 <script>
 (function () {
     var form = document.getElementById('hq-quote-form');
@@ -313,14 +349,17 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
     var haveBadges = parseInt(form.getAttribute('data-have-badges') || '0', 10) || 0;
     var antennaCents = parseInt(form.getAttribute('data-antenna-cents') || '0', 10) || 0;
     var badgeCents = parseInt(form.getAttribute('data-badge-cents') || '0', 10) || 0;
+    var installCents = parseInt(form.getAttribute('data-install-cents') || '0', 10) || 0;
     var userMonthCents = parseInt(form.getAttribute('data-user-month-cents') || '0', 10) || 0;
 
     var addUsers = document.getElementById('hq-add-users');
     var addAntennas = document.getElementById('hq-add-antennas');
     var addBadges = document.getElementById('hq-add-badges');
+    var addInstall = document.getElementById('hq-add-install');
     var afterUsers = document.getElementById('hq-after-users');
     var afterAntennas = document.getElementById('hq-after-antennas');
     var afterBadges = document.getElementById('hq-after-badges');
+    var afterInstall = document.getElementById('hq-after-install');
     var oneshotEl = document.getElementById('hq-quote-oneshot');
     var monthlyEl = document.getElementById('hq-quote-monthly');
     var submitBtn = document.getElementById('hq-quote-submit');
@@ -339,15 +378,22 @@ accLayoutStart('Preventivi hardware', 'admin/quotes.php');
         var u = qty(addUsers);
         var a = qty(addAntennas);
         var b = qty(addBadges);
+        var inst = addInstall && addInstall.checked ? 1 : 0;
         afterUsers.textContent = String(haveUsers + u);
         afterAntennas.textContent = String(haveAntennas + a);
         afterBadges.textContent = String(haveBadges + b);
-        oneshotEl.textContent = eur(a * antennaCents + b * badgeCents);
+        if (afterInstall) {
+            afterInstall.textContent = inst ? (installCents > 0 ? eur(installCents) : 'In offerta') : '—';
+        }
+        var one = a * antennaCents + b * badgeCents + (inst ? installCents : 0);
+        oneshotEl.textContent = (inst && installCents <= 0)
+            ? (eur(one) + ' + intervento da definire')
+            : eur(one);
         monthlyEl.textContent = eur(u * userMonthCents) + ' / mese';
-        submitBtn.disabled = (u + a + b) < 1;
+        submitBtn.disabled = (u + a + b + inst) < 1;
     }
 
-    [addUsers, addAntennas, addBadges].forEach(function (el) {
+    [addUsers, addAntennas, addBadges, addInstall].forEach(function (el) {
         if (!el) return;
         el.addEventListener('input', refresh);
         el.addEventListener('change', refresh);

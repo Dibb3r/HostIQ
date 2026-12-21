@@ -43,7 +43,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 $badgeCents = array_key_exists('badge_unit_eur', $_POST)
                     ? hqBillingParseEurToCents((string) $_POST['badge_unit_eur'])
                     : (int) ($_POST['badge_unit_cents'] ?? $order['badge_unit_cents']);
-                $result = hqBillingIssueQuote($pdo, $oid, [
+                $issueIn = [
                     'users_qty' => (int) ($_POST['users_qty'] ?? $order['users_qty'] ?? 0),
                     'antennas_qty' => (int) ($_POST['antennas_qty'] ?? $order['antennas_qty']),
                     'badges_qty' => (int) ($_POST['badges_qty'] ?? $order['badges_qty']),
@@ -52,7 +52,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'hw_payment_mode' => (string) ($_POST['hw_payment_mode'] ?? $order['hw_payment_mode'] ?? 'upfront'),
                     'hw_lease_months' => (int) ($_POST['hw_lease_months'] ?? $order['hw_lease_months'] ?? 0),
                     'note' => trim((string) ($_POST['note'] ?? $order['note'] ?? '')),
-                ]);
+                ];
+                if (array_key_exists('install_qty', $_POST) || array_key_exists('install_unit_eur', $_POST) || isset($_POST['install'])) {
+                    $issueIn['install_qty'] = (!empty($_POST['install']) || (int) ($_POST['install_qty'] ?? 0) > 0) ? 1 : 0;
+                    if (array_key_exists('install_unit_eur', $_POST)) {
+                        $issueIn['install_unit_cents'] = hqBillingParseEurToCents((string) $_POST['install_unit_eur']);
+                        $issueIn['install_amount_cents'] = $issueIn['install_qty'] * $issueIn['install_unit_cents'];
+                    }
+                    $issueIn['install_note'] = trim((string) ($_POST['install_note'] ?? $order['install_note'] ?? ''));
+                }
+                $result = hqBillingIssueQuote($pdo, $oid, $issueIn);
                 if (empty($result['ok'])) {
                     throw new InvalidArgumentException((string) ($result['error'] ?? 'Preventivo non confermato.'));
                 }
@@ -95,6 +104,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'users_qty' => (int) ($_POST['users_qty'] ?? 0),
                     'antennas_qty' => (int) ($_POST['antennas_qty'] ?? 0),
                     'badges_qty' => (int) ($_POST['badges_qty'] ?? 0),
+                    'install_qty' => !empty($_POST['install']) ? 1 : 0,
+                    'install_note' => trim((string) ($_POST['install_note'] ?? '')),
+                ];
+                if (array_key_exists('install_unit_eur', $_POST) && trim((string) $_POST['install_unit_eur']) !== '') {
+                    $in['install_unit_cents'] = hqBillingParseEurToCents((string) $_POST['install_unit_eur']);
+                }
+                $in += [
                     'hw_payment_mode' => (string) ($_POST['hw_payment_mode'] ?? 'upfront'),
                     'hw_lease_months' => (int) ($_POST['hw_lease_months'] ?? 0),
                     'source' => 'platform',
@@ -201,6 +217,9 @@ if ($editOrderId > 0 && $billingDraft === []) {
             'users_qty' => (int) $editOrder['users_qty'],
             'antennas_qty' => (int) $editOrder['antennas_qty'],
             'badges_qty' => (int) $editOrder['badges_qty'],
+            'install_qty' => (int) ($editOrder['install_qty'] ?? 0),
+            'install_unit_cents' => (int) ($editOrder['install_unit_cents'] ?? 0),
+            'install_note' => (string) ($editOrder['install_note'] ?? ''),
             'period_label' => (string) $editOrder['period_label'],
             'status' => (string) $editOrder['status'],
             'note' => (string) ($editOrder['note'] ?? ''),
@@ -224,6 +243,13 @@ $formEmployees = (int) ($billingDraft['employees_declared'] ?? $employeesDefault
 $formUsers = (int) ($billingDraft['users_qty'] ?? $usersDefault);
 $formAntennas = (int) ($billingDraft['antennas_qty'] ?? 1);
 $formBadges = (int) ($billingDraft['badges_qty'] ?? $minBadges);
+$formInstall = array_key_exists('install_qty', $billingDraft)
+    ? ((int) $billingDraft['install_qty'] > 0)
+    : ($formKind === 'initial');
+$formInstallUnit = array_key_exists('install_unit_cents', $billingDraft)
+    ? (int) $billingDraft['install_unit_cents']
+    : (int) ($plan['install_cents'] ?? 0);
+$formInstallNote = (string) ($billingDraft['install_note'] ?? '');
 $formPeriod = (string) ($billingDraft['period_label'] ?? date('Y-m'));
 $formStatus = (string) ($billingDraft['status'] ?? ($isEditingOrder ? 'draft' : 'paid'));
 $formNote = (string) ($billingDraft['note'] ?? '');
@@ -272,6 +298,9 @@ $hqBillingQtyBits = static function (array $row): string {
     }
     if ((int) ($row['badges_qty'] ?? 0) > 0) {
         $bits[] = (int) $row['badges_qty'] . ' badge';
+    }
+    if ((int) ($row['install_qty'] ?? 0) > 0) {
+        $bits[] = 'intervento';
     }
     return $bits ? implode(' · ', $bits) : '—';
 };
@@ -353,6 +382,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             <?php echo e(hqBillingFormatEur((int) $plan['user_month_cents'])); ?>/ut. ·
             ant. <?php echo e(hqBillingFormatEur((int) $plan['antenna_cents'])); ?> ·
             badge <?php echo e(hqBillingFormatEur((int) $plan['badge_cents'])); ?>
+            · intervento <?php echo e(hqBillingFormatEur((int) ($plan['install_cents'] ?? 0))); ?>
             · <a href="<?php echo e(accAppUrl('platform/plans.php?edit=' . (int) $plan['id'])); ?>">modifica</a>
         </p>
 
@@ -469,7 +499,8 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                                 $chanTot = (int) ($o['list_total_cents'] ?? $custTot);
                             }
                             $custLabel = $hwMode === 'lease' && $hwLeaseMonths > 0
-                                ? ('Noleggio ' . $hwLeaseMonths . '× ' . hqBillingFormatEur($hwLeaseMonthly))
+                                ? (($custTot > 0 ? hqBillingFormatEur($custTot) . ' + ' : '')
+                                    . 'Noleggio ' . $hwLeaseMonths . '× ' . hqBillingFormatEur($hwLeaseMonthly))
                                 : hqBillingFormatEur($custTot);
                             $src = (string) ($o['source'] ?? 'platform');
                             $srcLabel = match ($src) {
@@ -488,6 +519,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                                 <td><?php echo e($srcLabel); ?></td>
                                 <td><?php echo e(accFormatWhen((string) ($o['paid_at'] ?: $o['created_at']))); ?></td>
                                 <td class="btn-row">
+                                    <?php echo hqBillingPdfButton($o); ?>
                                     <?php if ($oActionable || $oDeletable): ?>
                                         <form method="post" class="btn-row">
                                             <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
@@ -563,7 +595,21 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                                value="<?php echo e(hqBillingEurInputValue((int) $req['badge_unit_cents'])); ?>"
                                placeholder="1,20">
                     </label>
+                    <label>Intervento<?php echo hqFieldHelp('Installazione e configurazione. Default di listino, modificabile qui.'); ?>
+                        <select name="install_qty">
+                            <option value="0" <?php echo (int) ($req['install_qty'] ?? 0) < 1 ? 'selected' : ''; ?>>Non incluso</option>
+                            <option value="1" <?php echo (int) ($req['install_qty'] ?? 0) > 0 ? 'selected' : ''; ?>>Incluso</option>
+                        </select>
+                    </label>
+                    <label>Importo intervento (EUR, IVA esclusa)<?php echo hqFieldHelp('Lascia il listino oppure correggi l’importo di questa offerta.'); ?>
+                        <input name="install_unit_eur" inputmode="decimal"
+                               value="<?php echo e(hqBillingEurInputValue((int) ($req['install_unit_cents'] ?? 0))); ?>"
+                               placeholder="Opzionale">
+                    </label>
                 </div>
+                <label>Dettaglio intervento<?php echo hqFieldHelp('Cosa comprende installazione e configurazione.'); ?>
+                    <input name="install_note" maxlength="255" value="<?php echo e((string) ($req['install_note'] ?? '')); ?>" placeholder="Opzionale">
+                </label>
                 <label>Nota preventivo<?php echo hqFieldHelp('Nota commerciale sul preventivo ufficiale.'); ?>
                     <input name="note" maxlength="255" value="<?php echo e((string) ($req['note'] ?? '')); ?>">
                 </label>
@@ -607,6 +653,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                   data-user-cents="<?php echo (int) $plan['user_month_cents']; ?>"
                   data-antenna-cents="<?php echo (int) $plan['antenna_cents']; ?>"
                   data-badge-cents="<?php echo (int) $plan['badge_cents']; ?>"
+                  data-install-cents="<?php echo (int) ($plan['install_cents'] ?? 0); ?>"
                   data-badge-extra="<?php echo (int) $plan['badge_extra_min']; ?>">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="<?php echo $isEditingOrder ? 'update_order' : 'order'; ?>">
@@ -632,6 +679,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                                     data-user-cents="<?php echo (int) $p['user_month_cents']; ?>"
                                     data-antenna-cents="<?php echo (int) $p['antenna_cents']; ?>"
                                     data-badge-cents="<?php echo (int) $p['badge_cents']; ?>"
+                                    data-install-cents="<?php echo (int) ($p['install_cents'] ?? 0); ?>"
                                     data-badge-extra="<?php echo (int) $p['badge_extra_min']; ?>"
                                     data-included="<?php echo (int) $p['included_users']; ?>">
                                     <?php echo e((string) $p['name']); ?>
@@ -664,6 +712,20 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                         <input name="badges_qty" id="billing-badges" type="number" min="0" value="<?php echo (int) $formBadges; ?>">
                         <span class="hint">Min. <span id="billing-min-badges"><?php echo (int) $minBadges; ?></span></span>
                     </label>
+                    <label class="billing-field-install">Intervento<?php echo hqFieldHelp('Installazione e configurazione: one-shot, anche se l’HW è a noleggio.'); ?>
+                        <select name="install" id="billing-install">
+                            <option value="0" <?php echo !$formInstall ? 'selected' : ''; ?>>Non incluso</option>
+                            <option value="1" <?php echo $formInstall ? 'selected' : ''; ?>>Incluso</option>
+                        </select>
+                    </label>
+                    <label class="billing-field-install">Importo intervento (EUR)<?php echo hqFieldHelp('Default di listino, modificabile su questo movimento.'); ?>
+                        <input name="install_unit_eur" id="billing-install-eur" inputmode="decimal"
+                               value="<?php echo e(hqBillingEurInputValue($formInstallUnit)); ?>"
+                               placeholder="Opzionale">
+                    </label>
+                    <label class="billing-field-install">Dettaglio intervento
+                        <input name="install_note" maxlength="255" value="<?php echo e($formInstallNote); ?>" placeholder="Opzionale">
+                    </label>
                     <label>Nota<?php echo hqFieldHelp('Nota interna (opzionale).'); ?>
                         <input name="note" maxlength="255" value="<?php echo e($formNote); ?>" placeholder="Opzionale">
                     </label>
@@ -685,6 +747,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                 <div class="hq-billing-totals-strip" id="billing-totals">
                     <span>Antenne <strong id="sum-antennas">0,00 EUR</strong></span>
                     <span>Badge <strong id="sum-badges">0,00 EUR</strong></span>
+                    <span>Intervento <strong id="sum-install">0,00 EUR</strong></span>
                     <span>Utenti/mese <strong id="sum-users">0,00 EUR</strong></span>
                     <span class="is-total">Totale <strong id="sum-total">0,00 EUR</strong></span>
                 </div>
@@ -724,6 +787,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             user: Number(opt.getAttribute('data-user-cents') || form.getAttribute('data-user-cents') || 0),
             antenna: Number(opt.getAttribute('data-antenna-cents') || form.getAttribute('data-antenna-cents') || 0),
             badge: Number(opt.getAttribute('data-badge-cents') || form.getAttribute('data-badge-cents') || 0),
+            install: Number(opt.getAttribute('data-install-cents') || form.getAttribute('data-install-cents') || 0),
             extra: Number(opt.getAttribute('data-badge-extra') || form.getAttribute('data-badge-extra') || 20),
             included: Number(opt.getAttribute('data-included') || 100)
         };
@@ -790,19 +854,29 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         setVisible('.billing-field-badges', kind !== 'renewal');
         setVisible('.billing-field-users', true);
         setVisible('.billing-field-hw-pay', kind !== 'renewal');
+        setVisible('.billing-field-install', kind !== 'renewal');
         var hwModeEl = document.getElementById('billing-hw-mode');
         var hwMonthsEl = document.getElementById('billing-hw-months');
         var hwMode = hwModeEl ? hwModeEl.value : 'upfront';
         var hwMonths = hwMonthsEl ? Math.max(1, Number(hwMonthsEl.value || 24)) : 24;
         setVisible('.billing-field-hw-lease', kind !== 'renewal' && hwMode === 'lease');
 
-        var antAmt = 0, badAmt = 0, userAmt = 0, total = 0, msg = '';
+        var installOn = kind !== 'renewal' && document.getElementById('billing-install')
+            && document.getElementById('billing-install').value === '1';
+        var installEurEl = document.getElementById('billing-install-eur');
+        var installAmt = 0;
+        if (installOn) {
+            var rawInst = installEurEl ? String(installEurEl.value || '').replace(',', '.') : '';
+            installAmt = rawInst !== '' ? Math.round(Math.max(0, Number(rawInst) || 0) * 100) : u.install;
+        }
+        var antAmt = 0, badAmt = 0, userAmt = 0, total = 0, hwTotal = 0, msg = '';
         if (kind === 'initial') {
             antAmt = ant * u.antenna;
             badAmt = bad * u.badge;
             userAmt = users * u.user;
-            total = antAmt + badAmt;
-            msg = 'Totale iniziale (antenne + badge): ' + euros(total)
+            hwTotal = antAmt + badAmt;
+            total = hwTotal + installAmt;
+            msg = 'Totale iniziale (antenne + badge + intervento): ' + euros(total)
                 + '. Canone mensile previsto: ' + euros(userAmt) + ' (' + users + ' utenti).';
             validateInitial();
         } else if (kind === 'renewal') {
@@ -814,23 +888,26 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             antAmt = ant * u.antenna;
             badAmt = bad * u.badge;
             userAmt = users * u.user;
-            total = antAmt + badAmt;
-            msg = 'Add-on da pagare ora (antenne + badge): ' + euros(total) + '.';
+            hwTotal = antAmt + badAmt;
+            total = hwTotal + installAmt;
+            msg = 'Add-on da pagare ora (antenne + badge + intervento): ' + euros(total) + '.';
             if (users > 0) {
                 msg += ' Nuovi utenti: canone mensile +' + euros(userAmt) + ' (nessun addebito one-shot).';
             }
             validateInitial();
         }
-        if (kind !== 'renewal' && hwMode === 'lease' && total > 0) {
-            var leaseM = Math.ceil(total / hwMonths);
+        if (kind !== 'renewal' && hwMode === 'lease' && hwTotal > 0) {
+            var leaseM = Math.ceil(hwTotal / hwMonths);
             msg += ' Noleggio operativo: ' + hwMonths + ' rate da ' + euros(leaseM)
-                + ' (canone mese ≈ ' + euros(userAmt + leaseM) + ').';
-            document.getElementById('sum-total').textContent = '0 + ' + hwMonths + '× ' + euros(leaseM);
+                + ' (canone mese ≈ ' + euros(userAmt + leaseM) + '). Intervento resta one-shot.';
+            document.getElementById('sum-total').textContent = euros(installAmt) + ' + ' + hwMonths + '× ' + euros(leaseM);
         } else {
             document.getElementById('sum-total').textContent = euros(total);
         }
         document.getElementById('sum-antennas').textContent = euros(antAmt);
         document.getElementById('sum-badges').textContent = euros(badAmt);
+        var sumInstall = document.getElementById('sum-install');
+        if (sumInstall) sumInstall.textContent = euros(installAmt);
         document.getElementById('sum-users').textContent = euros(userAmt);
         summary.textContent = msg;
     }
@@ -854,4 +931,5 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
 })();
 </script>
 <?php endif; ?>
+<?php if ($companyId > 0) { hqBillingRenderOrderHistory($pdo, $companyId); } ?>
 <?php accLayoutEnd(); ?>

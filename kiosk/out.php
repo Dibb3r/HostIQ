@@ -9,6 +9,12 @@ if (!$visit) {
     http_response_code(404);
     exit('Badge non trovato.');
 }
+if (($visit['category'] ?? '') === 'visitor' && ($visit['status'] ?? '') === 'in'
+    && function_exists('accRfidGuestVisitAllowsGate')
+    && !accRfidGuestVisitAllowsGate($visit, $gate)) {
+    http_response_code(403);
+    exit('L’uscita ospite si registra sull’ingresso della visita in corso.');
+}
 $message = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $result = accCheckOut($pdo, (int) $visit['id']);

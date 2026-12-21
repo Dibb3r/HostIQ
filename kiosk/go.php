@@ -84,6 +84,10 @@ if ($rfidCode !== '' && $badgeToken === '' && $visitToken === '') {
         if (($rfid['status'] ?? '') === 'in_use' && $visitId > 0) {
             $visit = accVisitById($pdo, $visitId);
             if ($visit && ($visit['status'] ?? '') === 'in') {
+                if (!accRfidGuestVisitAllowsGate($visit, $gate)) {
+                    $kioskFail($pdo, $gate, $g, 'Ingresso non abilitato', 'Questo badge ospite vale solo sull’ingresso della visita in corso.');
+                    exit;
+                }
                 header('Location: ' . accAppUrl('kiosk/out.php?g=' . $g . '&t=' . urlencode((string) $visit['token'])));
                 exit;
             }
@@ -107,6 +111,10 @@ if ($rfidCode !== '' && $badgeToken === '' && $visitToken === '') {
             'Badge non disponibile',
             (string) ($ensured['error'] ?? 'Impossibile aprire il badge permanente.')
         );
+        exit;
+    }
+    if (!accRfidBadgeAllowsGate($pdo, $rfid, $gate)) {
+        $kioskFail($pdo, $gate, $g, 'Ingresso non abilitato', 'Questo badge non è accettato su questo ingresso. Rivolgiti in reception.');
         exit;
     }
     $badgeToken = strtolower((string) $ensured['badge']['token']);
@@ -151,6 +159,11 @@ if ($badgeToken !== '') {
         );
         exit;
     }
+    $rfidDigital = accRfidByDigitalBadgeId($pdo, (int) $badge['id']);
+    if ($rfidDigital && !accRfidBadgeAllowsGate($pdo, $rfidDigital, $gate)) {
+        $kioskFail($pdo, $gate, $g, 'Ingresso non abilitato', 'Questo badge non è accettato su questo ingresso. Rivolgiti in reception.');
+        exit;
+    }
     header('Location: ' . accAppUrl('kiosk/consulente.php?g=' . $g . '&b=' . urlencode($badgeToken)));
     exit;
 }
@@ -167,6 +180,10 @@ if (!$visit) {
     exit;
 }
 if (($visit['status'] ?? '') === 'in') {
+    if (($visit['category'] ?? '') === 'visitor' && !accRfidGuestVisitAllowsGate($visit, $gate)) {
+        $kioskFail($pdo, $gate, $g, 'Ingresso non abilitato', 'L’uscita ospite si registra sull’ingresso della visita in corso.');
+        exit;
+    }
     header('Location: ' . accAppUrl('kiosk/out.php?g=' . $g . '&t=' . urlencode($visitToken)));
     exit;
 }

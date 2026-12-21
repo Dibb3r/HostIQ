@@ -3,7 +3,14 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/db_connect.php';
+require_once dirname(__DIR__) . '/includes/sites_hub.php';
 if (!accIsAdmin()) {
+    if (accCan('gates')) {
+        accRedirect('admin/gates.php');
+    }
+    if (accCan('badges')) {
+        accRedirect('admin/rfid_badges.php');
+    }
     http_response_code(403);
     exit('Solo l’amministratore azienda può gestire le sedi.');
 }
@@ -65,7 +72,9 @@ $openBranchForm = $edit !== null || $wantNew;
 
 require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Sedi', 'admin/branches.php');
+hqSitesHubRenderTabs('sites');
 ?>
+<p class="lead">Sequenza: crea la sede, poi gli ingressi, poi i badge associati agli ingressi. Il badge apre solo i varchi abilitati.</p>
 <section class="hq-panel">
     <header class="hq-panel-head hq-toolbar">
         <div>

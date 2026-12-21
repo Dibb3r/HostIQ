@@ -66,11 +66,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'users_qty' => (int) ($_POST['users_qty'] ?? 0),
                 'antennas_qty' => (int) ($_POST['antennas_qty'] ?? 0),
                 'badges_qty' => (int) ($_POST['badges_qty'] ?? 0),
+                'install_qty' => !empty($_POST['install']) ? 1 : 0,
+                'install_note' => trim((string) ($_POST['install_note'] ?? '')),
                 'hw_payment_mode' => (string) ($_POST['hw_payment_mode'] ?? 'upfront'),
                 'hw_lease_months' => (int) ($_POST['hw_lease_months'] ?? 0),
                 'note' => trim((string) ($_POST['note'] ?? '')),
                 'kind' => $kind,
             ];
+            if (array_key_exists('install_unit_eur', $_POST) && trim((string) $_POST['install_unit_eur']) !== '') {
+                $in['install_unit_cents'] = hqBillingParseEurToCents((string) $_POST['install_unit_eur']);
+            }
             if ($oid > 0) {
                 $result = hqBillingPartnerUpdateOffer($pdo, $partnerId, $oid, $in, $status);
             } else {
@@ -114,6 +119,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'users_qty' => (int) ($order['users_qty'] ?? 0),
                 'antennas_qty' => (int) ($order['antennas_qty'] ?? 0),
                 'badges_qty' => (int) ($order['badges_qty'] ?? 0),
+                'install_qty' => (int) ($order['install_qty'] ?? 0),
+                'install_unit_cents' => (int) ($order['install_unit_cents'] ?? 0),
+                'install_note' => (string) ($order['install_note'] ?? ''),
                 'hw_payment_mode' => (string) ($order['hw_payment_mode'] ?? 'upfront'),
                 'hw_lease_months' => (int) ($order['hw_lease_months'] ?? 0),
                 'kind' => (string) ($order['kind'] ?? 'addon'),
@@ -175,11 +183,19 @@ $commission = (float) ($partner['commission_rate'] ?? 0);
 $listAnt = $plan ? (int) $plan['antenna_cents'] : 0;
 $listBadge = $plan ? (int) $plan['badge_cents'] : 0;
 $listUser = $plan ? (int) $plan['user_month_cents'] : 0;
+$listInstall = $plan ? (int) ($plan['install_cents'] ?? 0) : 0;
 
 $formKind = (string) ($editOrder['kind'] ?? 'addon');
 $formUsers = (int) ($editOrder['users_qty'] ?? 0);
 $formAntennas = (int) ($editOrder['antennas_qty'] ?? ($formKind === 'initial' ? 1 : 0));
 $formBadges = (int) ($editOrder['badges_qty'] ?? 0);
+$formInstall = $editOrder
+    ? ((int) ($editOrder['install_qty'] ?? 0) > 0)
+    : ($formKind === 'initial');
+$formInstallUnit = $editOrder
+    ? (int) ($editOrder['install_unit_cents'] ?? $listInstall)
+    : $listInstall;
+$formInstallNote = (string) ($editOrder['install_note'] ?? '');
 $formEmployees = (int) ($editOrder['employees_declared'] ?? (int) ($company['employees_declared'] ?? 0));
 $formNote = (string) ($editOrder['note'] ?? '');
 $formStatus = (string) ($editOrder['status'] ?? 'quoted');
@@ -237,6 +253,7 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
         <p class="hq-muted">
             Listino: ant. <?php echo e(hqBillingFormatEur($listAnt)); ?> ·
             badge <?php echo e(hqBillingFormatEur($listBadge)); ?> ·
+            intervento <?php echo e(hqBillingFormatEur($listInstall)); ?> ·
             utente/mese <?php echo e(hqBillingFormatEur($listUser)); ?>
             · markup max <?php echo e(number_format($cap, 1, ',', '.')); ?>%
             (modificabile in <a href="<?php echo e(accAppUrl('partner/index.php#anagrafica')); ?>">Anagrafica</a>)
@@ -279,6 +296,9 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                                 if ((int) ($o['badges_qty'] ?? 0) > 0) {
                                     $bits[] = (int) $o['badges_qty'] . ' badge';
                                 }
+                                if ((int) ($o['install_qty'] ?? 0) > 0) {
+                                    $bits[] = 'intervento';
+                                }
                                 echo e($bits ? implode(' · ', $bits) : '—');
                                 ?>
                             </td>
@@ -286,6 +306,7 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                             <td><?php echo e($chanLabel); ?></td>
                             <td><?php echo e(hqBillingStatusLabel($st)); ?></td>
                             <td class="btn-row">
+                                <?php echo hqBillingPdfButton($o); ?>
                                 <?php if ($editable): ?>
                                     <a class="btn" href="<?php echo e(accAppUrl('partner/quotes.php?company_id=' . $companyId . '&edit=' . (int) $o['id'])); ?>">Modifica</a>
                                     <form method="post" class="btn-row">
@@ -302,7 +323,7 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                                         <button class="btn" type="submit" name="action" value="delete_order"
                                                 onclick="return confirm('Eliminare questo movimento?');">Elimina</button>
                                     </form>
-                                <?php else: ?>
+                                <?php elseif (!hqBillingOrderHasPdf($o) && !in_array($st, ['quoted', 'paid', 'canceled'], true)): ?>
                                     <span class="hq-muted">—</span>
                                 <?php endif; ?>
                             </td>
@@ -330,6 +351,7 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                   data-list-antenna="<?php echo (int) $listAnt; ?>"
                   data-list-badge="<?php echo (int) $listBadge; ?>"
                   data-list-user="<?php echo (int) $listUser; ?>"
+                  data-list-install="<?php echo (int) $listInstall; ?>"
                   data-markup="<?php echo htmlspecialchars((string) $markup, ENT_QUOTES, 'UTF-8'); ?>"
                   data-commission="<?php echo htmlspecialchars((string) $commission, ENT_QUOTES, 'UTF-8'); ?>">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
@@ -365,6 +387,17 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                     <label>Badge
                         <input name="badges_qty" id="po-bad" type="number" min="0" value="<?php echo (int) $formBadges; ?>">
                     </label>
+                    <label class="po-field-install">Intervento
+                        <select name="install" id="po-install">
+                            <option value="0" <?php echo !$formInstall ? 'selected' : ''; ?>>Non incluso</option>
+                            <option value="1" <?php echo $formInstall ? 'selected' : ''; ?>>Incluso</option>
+                        </select>
+                    </label>
+                    <label class="po-field-install">Importo intervento (EUR, listino)
+                        <input name="install_unit_eur" id="po-install-eur" inputmode="decimal"
+                               value="<?php echo e(hqBillingEurInputValue($formInstallUnit)); ?>"
+                               placeholder="Opzionale">
+                    </label>
                     <label class="po-field-hw-pay">Pagamento HW
                         <select name="hw_payment_mode" id="po-hw-mode">
                             <option value="upfront" <?php echo $formHwMode === 'upfront' ? 'selected' : ''; ?>>Acquisto one-shot</option>
@@ -379,6 +412,9 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                         </select>
                     </label>
                 </div>
+                <label class="po-field-install">Dettaglio intervento
+                    <input name="install_note" maxlength="255" value="<?php echo e($formInstallNote); ?>" placeholder="Opzionale">
+                </label>
                 <label>Nota
                     <input name="note" maxlength="255" value="<?php echo e($formNote); ?>" placeholder="Opzionale">
                 </label>
@@ -404,6 +440,7 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
     var listA = Number(form.getAttribute('data-list-antenna') || 0);
     var listB = Number(form.getAttribute('data-list-badge') || 0);
     var listU = Number(form.getAttribute('data-list-user') || 0);
+    var listI = Number(form.getAttribute('data-list-install') || 0);
     var markup = Number(form.getAttribute('data-markup') || 0);
     var commission = Number(form.getAttribute('data-commission') || 0);
     function euros(cents) {
@@ -426,6 +463,15 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
         var hwMonths = hwMonthsEl ? Math.max(1, Number(hwMonthsEl.value || 24)) : 24;
         setVisible('.po-field-hw-pay', kind !== 'renewal');
         setVisible('.po-field-hw-lease', kind !== 'renewal' && hwMode === 'lease');
+        setVisible('.po-field-install', kind !== 'renewal');
+        var installOn = kind !== 'renewal' && document.getElementById('po-install')
+            && document.getElementById('po-install').value === '1';
+        var installEurEl = document.getElementById('po-install-eur');
+        var installAmt = 0;
+        if (installOn) {
+            var rawInst = installEurEl ? String(installEurEl.value || '').replace(',', '.') : '';
+            installAmt = rawInst !== '' ? Math.round(Math.max(0, Number(rawInst) || 0) * 100) : listI;
+        }
         var listTotal = 0, listMonthly = 0, msg = '';
         var custMEl = document.getElementById('po-sum-cust-m');
         if (kind === 'renewal') {
@@ -451,21 +497,24 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
             listMonthly = users * listU;
             msg = 'Add-on: HW 100% canale; utenti solo canone.';
         }
-        var custHw = Math.round(listTotal * (1 + markup / 100));
-        var chan = listTotal; // HW canale = 100% listino
+        var hwList = listTotal;
+        listTotal += installAmt;
+        var custHw = Math.round(hwList * (1 + markup / 100));
+        var custInstall = Math.round(installAmt * (1 + markup / 100));
+        var chan = listTotal; // HW + intervento: canale = 100% listino
         var custM = Math.round(listMonthly * (1 + markup / 100));
         var chanM = Math.round(listMonthly * (commission / 100));
-        var custShow = custHw;
+        var custShow = custHw + custInstall;
         var leaseM = 0;
         if (hwMode === 'lease' && custHw > 0) {
             leaseM = Math.ceil(custHw / hwMonths);
-            custShow = 0;
-            msg += ' Noleggio ' + hwMonths + '× ' + euros(leaseM) + '.';
+            custShow = custInstall;
+            msg += ' Noleggio ' + hwMonths + '× ' + euros(leaseM) + '. Intervento one-shot ' + euros(custInstall) + '.';
             custM += leaseM;
         }
         document.getElementById('po-sum-list').textContent = euros(listTotal);
         document.getElementById('po-sum-cust').textContent = hwMode === 'lease' && leaseM > 0
-            ? (hwMonths + '× ' + euros(leaseM))
+            ? ((custInstall > 0 ? euros(custInstall) + ' + ' : '') + hwMonths + '× ' + euros(leaseM))
             : euros(custShow);
         document.getElementById('po-sum-chan').textContent = euros(chan);
         if (custMEl) custMEl.textContent = euros(custM) + ' / mese';
@@ -478,4 +527,5 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
 })();
 </script>
 <?php endif; ?>
+<?php if ($companyId > 0) { hqBillingRenderOrderHistory($pdo, $companyId); } ?>
 <?php accLayoutEnd(); ?>

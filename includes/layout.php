@@ -97,16 +97,13 @@ function accLayoutStart(string $title, string $active): void
                     $settingsNav['admin/edge_devices.php'] = ['Antenne Edge', 'alert'];
                 }
                 $settingsNav['admin/zones.php'] = ['Zone', 'building'];
+            } elseif (accCan('gates', $user) || accCan('badges', $user)) {
+                $hubHref = accCan('gates', $user) ? 'admin/gates.php' : 'admin/rfid_badges.php';
+                $settingsNav[$hubHref] = ['Sedi', 'building'];
             }
             // meetings = prenotazione + catalogo sale (non posta né sedi)
             if (accIsAdmin($user) || accCan('meetings', $user)) {
                 $settingsNav['admin/rooms.php'] = ['Sale riunioni', 'building'];
-            }
-            if (accIsAdmin($user) || accCan('gates', $user)) {
-                $settingsNav['admin/gates.php'] = ['Ingressi', 'in'];
-            }
-            if (accIsAdmin($user) || accCan('badges', $user)) {
-                $settingsNav['admin/rfid_badges.php'] = ['Badge', 'qr'];
             }
             if (accIsAdmin($user) || accCan('media', $user)) {
                 $settingsNav['admin/welcome.php'] = ['Schermo welcome', 'in'];
@@ -120,7 +117,8 @@ function accLayoutStart(string $title, string $active): void
         }
     }
 
-    $settingsOpen = $settingsNav !== [] && isset($settingsNav[$active]);
+    $sitesHubPages = ['admin/branches.php', 'admin/gates.php', 'admin/rfid_badges.php'];
+    $settingsOpen = $settingsNav !== [] && (isset($settingsNav[$active]) || in_array($active, $sitesHubPages, true));
     $roleHint = $platformHome
         ? 'Platform Core-One'
         : ($partnerHome
@@ -282,7 +280,11 @@ if ($impersonatingPartner && $inTenant) {
                     </summary>
                     <div class="nav-sub">
                         <?php foreach ($settingsNav as $href => $item): ?>
-                            <a class="<?php echo $active === $href ? 'is-on' : ''; ?>" href="<?php echo e(accAppUrl($href)); ?>">
+                            <?php
+                            $navOn = $active === $href
+                                || ($item[0] === 'Sedi' && in_array($active, $sitesHubPages, true));
+                            ?>
+                            <a class="<?php echo $navOn ? 'is-on' : ''; ?>" href="<?php echo e(accAppUrl($href)); ?>">
                                 <?php echo accIcon($item[1]); ?>
                                 <span><?php echo e($item[0]); ?></span>
                             </a>

@@ -35,10 +35,8 @@ Non appena identità + sede + ingresso sono ok, la **console si sblocca da sola*
 | **Emergenza** | Punto di raccolta e notifiche | Admin, oppure reception con privilegio `emergency` |
 | **Console** | Utenti login + link moduli | Solo **amministratore azienda** |
 | **Anagrafiche** | Persone + ruoli H&S + (opzionale) accesso app | Solo admin |
-| **Badge** | Stock RFID / permanenti | Admin, oppure `badges` |
-| **Ingressi** | Totem, token, sede, fotocamera | Admin, oppure `gates` |
+| **Sedi** | Linguette **Sedi / Ingressi / Badge**: struttura, totem, stock RFID. Sequenza sede → ingresso → badge | Admin; reception con `gates` vede Ingressi; con `badges` vede Badge |
 | **Antenne Edge** | Reader outdoor punto raccolta → HostIQ cloud (token per sede) | Solo admin |
-| **Sedi** | Struttura sedi / punto raccolta | **Solo admin** |
 | **Sale riunioni** (config catalogo) | Sale per sede / calendario sala | Admin, oppure `meetings` |
 | **Zone** | Ufficio / magazzino / cantiere | Solo admin |
 | **Autenticazione aziendale** | Posta + WhatsApp | **Solo admin** (non basta `meetings`) |
@@ -65,8 +63,8 @@ CSV su utente: `meetings`, `badges`, `company`, `gates`, `media`, `emergency`.
 | Privilegio | Sblocca |
 |------------|---------|
 | `meetings` | Nav **Sale**, **Eventi**, config **Sale riunioni**, prenotazioni |
-| `badges` | **Badge** RFID |
-| `gates` | **Ingressi** / totem |
+| `badges` | Linguetta **Badge** dentro **Sedi** |
+| `gates` | Linguetta **Ingressi** dentro **Sedi** |
 | `media` | **Schermo welcome** |
 | `company` | **Identità aziendale** (logo/colori) |
 | `emergency` | Nav **Emergenza** (+ destinatari mail emergenza) |
@@ -113,13 +111,14 @@ Senza template Meta approvato l’invio business-initiated non parte.
 - Walk-in / invito QR: check-in ospite con **ack informativa privacy** obbligatorio.  
 - RFID **consulente/fornitore/cliente**: ingresso permanente (**referente interno obbligatorio**, scelto da menù dipendenti; email/telefono dal referente).  
 - RFID **dipendente**: bloccato al totem ospiti (timbratura aziendale); selezioni il dipendente dall’anagrafica; **referente interno opzionale** (H&S / sicurezza).  
-- RFID **ospite (pool)**: badge temporanei da lasciare in reception. In **Nuovo** scegli tipo Ospite e inserisci solo **numero** + **codice RFID** (niente nome/cognome). Al check-in walk-in/invito il visitatore si identifica e il totem dice **Prendi il badge n° X**.  
+- RFID **ospite (pool)**: badge temporanei da lasciare in reception. In **Nuovo** scegli tipo Ospite, **numero**, **codice RFID** e gli ingressi di **una sola sede**. Al check-in walk-in/invito il visitatore si identifica e il totem dice **Prendi il badge n° X**. In visita entra ed esce solo dall’ingresso del check-in.  
 - RFID **pool** già in uso: scansione = uscita visita; il badge torna libero.  
-- Pulsante **Usa**: codice a mano anche senza fotocamera.
+- Pulsante **Usa**: codice a mano anche senza fotocamera.  
+- Sequenza: **sede → ingresso → badge**. Il badge è accettato solo sugli ingressi selezionati. Dipendenti, consulenti, fornitori e clienti possono avere varchi di **più sedi** della stessa azienda.
 
-In **Badge** vedi: **acquistati** (billing) · **registrati** · **liberi** (acquistati − registrati) · pool ospiti disponibili.  
+In **Sedi → Badge** vedi: **acquistati** (billing) · **registrati** · **liberi** (acquistati − registrati) · pool ospiti disponibili.  
 Crea badge fisici fino agli slot liberi. **Ospite** = pool senza titolare; dipendenti / consulenti / fornitori / clienti si associano all’anagrafica (referente interno dove previsto).  
-**Unicità in azienda:** numero badge, codice RFID e QR non si ripetono nello stesso tenant (vale per tutte le sedi, filiali e cantieri). Una persona = un solo badge RFID attivo.
+**Unicità in azienda:** numero badge, codice RFID e QR non si ripetono nello stesso tenant. Una persona = un solo badge RFID attivo. L’accesso al varco dipende dagli ingressi abilitati sul badge.
 
 ---
 
@@ -201,12 +200,12 @@ Export CSV: link in pagina emergenza (raccolta attiva) e presenti dalla home.
 
 ---
 
-## 7. Preventivi add-on (utenti / antenne / badge)
+## 7. Preventivi add-on (utenti / antenne / badge / intervento)
 
 **Preventivo add-on** (`admin/quotes.php`):
 
-1. Indica incrementi **utenti fatturati** e/o antenne e/o badge + nota per il fornitore.  
-2. In pagina vedi due stime: **hardware one-shot** e **canone mensile in più** (utenti × €/utente; nessun one-shot sugli utenti).  
+1. Indica incrementi **utenti fatturati** e/o antenne e/o badge e/o **intervento** di installazione/configurazione + nota per il fornitore.  
+2. In pagina vedi due stime: **hardware one-shot** (incluso intervento, se richiesto) e **canone mensile in più** (utenti × €/utente; nessun one-shot sugli utenti). Se il listino intervento è ancora a zero, la stima dice che l’importo si definisce in offerta.  
 3. Invia → *Richiesta cliente*. Flash e mail riportano anche il canone (es. `3,75 EUR / mese`), non solo HW a 0.  
 4. **Vendita diretta:** Core-One emette l’offerta da Platform (**Invia offerta** → stato *quoted*).  
    **Canale partner:** l’offerta ufficiale la emette il **partner** da Offerte canale → **Invia offerta**.  
@@ -215,6 +214,8 @@ Export CSV: link in pagina emergenza (raccolta attiva) e presenti dalla home.
 7. Lo stock (utenti fatturati / antenne / badge) si aggiorna solo quando partner o Core-One fanno **Segna pagato**.
 
 I prezzi mostrati al cliente sono **indicativi di listino**; con partner l’importo ufficiale include il markup del partner.
+
+Quando l’offerta è emessa puoi scaricare il **PDF**. Sotto lo storico movimenti c’è lo **storico preventivi** (richiesta, offerta, PDF, pagato, annullato), anche se un movimento viene eliminato.
 
 ---
 

@@ -20,6 +20,251 @@ function accRfidHolderKindLabel(string $kind): string
     };
 }
 
+function accRfidEnsureGateAclSchema(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        $aclCol = $pdo->query("SHOW COLUMNS FROM rfid_badges LIKE 'gate_acl'")->fetch();
+        if (!$aclCol) {
+            $pdo->exec(
+                'ALTER TABLE rfid_badges ADD COLUMN gate_acl TINYINT(1) NOT NULL DEFAULT 0 AFTER notes'
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+    try {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS rfid_badge_gates (
+              badge_id INT UNSIGNED NOT NULL,
+              gate_id INT UNSIGNED NOT NULL,
+              PRIMARY KEY (badge_id, gate_id),
+              INDEX idx_rbg_gate (gate_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+    } catch (Throwable $e) {
+        // ignore
+    }
+}
+
+/**
+ * Badge già in archivio senza ACL: abilita tutti gli ingressi dell’azienda,
+ * così i test già fatti restano validi finché non si restringe il badge.
+ */
+function accRfidBackfillGateAcl(PDO $pdo): void
+{
+    accRfidEnsureGateAclSchema($pdo);
+    try {
+        $pdo->exec(
+            'UPDATE rfid_badges r
+             INNER JOIN people p ON p.id = r.person_id
+             SET r.company_id = p.company_id
+             WHERE r.company_id IS NULL AND p.company_id IS NOT NULL'
+        );
+        $pdo->exec(
+            'UPDATE rfid_badges r
+             INNER JOIN people p ON p.email <> \'\' AND p.email = r.holder_email
+             SET r.company_id = p.company_id,
+                 r.person_id = COALESCE(r.person_id, p.id)
+             WHERE r.company_id IS NULL AND p.company_id IS NOT NULL'
+        );
+        $pdo->exec(
+            'UPDATE rfid_badges r
+             INNER JOIN companies c ON c.name = r.holder_company
+             SET r.company_id = c.id
+             WHERE r.company_id IS NULL AND r.holder_company <> \'\''
+        );
+        $pdo->exec(
+            'UPDATE rfid_badges r
+             INNER JOIN visits v ON v.id = r.visit_id
+             INNER JOIN branches b ON b.id = v.sd_branch_id
+             SET r.company_id = b.company_id
+             WHERE r.company_id IS NULL AND b.company_id IS NOT NULL'
+        );
+        $pdo->exec(
+            'UPDATE rfid_badges r
+             INNER JOIN visits v ON v.rfid_badge_id = r.id
+             INNER JOIN branches b ON b.id = v.sd_branch_id
+             SET r.company_id = b.company_id
+             WHERE r.company_id IS NULL AND b.company_id IS NOT NULL'
+        );
+        $pdo->exec(
+            'INSERT IGNORE INTO rfid_badge_gates (badge_id, gate_id)
+             SELECT r.id, g.id
+             FROM rfid_badges r
+             INNER JOIN branches b ON b.company_id = r.company_id
+             INNER JOIN gates g ON g.sd_branch_id = b.id
+             WHERE r.gate_acl = 0 AND r.company_id IS NOT NULL'
+        );
+        $pdo->exec(
+            'UPDATE rfid_badges r
+             SET r.gate_acl = 1
+             WHERE r.gate_acl = 0
+               AND EXISTS (SELECT 1 FROM rfid_badge_gates x WHERE x.badge_id = r.id)'
+        );
+    } catch (Throwable $e) {
+        // ignore
+    }
+}
+
+/**
+ * Ingressi dell’azienda, raggruppabili per sede.
+ *
+ * @return list<array<string,mixed>>
+ */
+function accRfidCompanyGates(PDO $pdo, int $companyId = 0): array
+{
+    $companyId = $companyId > 0 ? $companyId : (function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0);
+    if ($companyId <= 0) {
+        return [];
+    }
+    try {
+        $st = $pdo->prepare(
+            'SELECT g.id, g.name, g.active, g.sd_branch_id, b.name AS branch_name
+             FROM gates g
+             INNER JOIN branches b ON b.id = g.sd_branch_id
+             WHERE b.company_id = ?
+             ORDER BY b.name, g.name'
+        );
+        $st->execute([$companyId]);
+        return $st->fetchAll() ?: [];
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+/** @return list<int> */
+function accRfidBadgeGateIds(PDO $pdo, int $badgeId): array
+{
+    if ($badgeId <= 0) {
+        return [];
+    }
+    accRfidEnsureGateAclSchema($pdo);
+    try {
+        $st = $pdo->prepare('SELECT gate_id FROM rfid_badge_gates WHERE badge_id = ? ORDER BY gate_id');
+        $st->execute([$badgeId]);
+        return array_map('intval', $st->fetchAll(PDO::FETCH_COLUMN) ?: []);
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+function accRfidBadgeGateLabels(PDO $pdo, int $badgeId): string
+{
+    $ids = accRfidBadgeGateIds($pdo, $badgeId);
+    if (!$ids) {
+        return 'Nessun ingresso';
+    }
+    $in = implode(',', array_fill(0, count($ids), '?'));
+    try {
+        $st = $pdo->prepare(
+            "SELECT g.name, b.name AS branch_name
+             FROM gates g
+             LEFT JOIN branches b ON b.id = g.sd_branch_id
+             WHERE g.id IN ($in)
+             ORDER BY b.name, g.name"
+        );
+        $st->execute($ids);
+        $bits = [];
+        foreach ($st->fetchAll() ?: [] as $row) {
+            $gate = trim((string) ($row['name'] ?? ''));
+            $branch = trim((string) ($row['branch_name'] ?? ''));
+            $bits[] = $branch !== '' ? ($branch . ' · ' . $gate) : $gate;
+        }
+        return $bits ? implode(', ', $bits) : 'Nessun ingresso';
+    } catch (Throwable $e) {
+        return 'Nessun ingresso';
+    }
+}
+
+/**
+ * @param list<int|string> $gateIds
+ * @return array{ok:bool,error?:string,ids?:list<int>}
+ */
+function accRfidNormalizeGateIds(PDO $pdo, array $gateIds, int $companyId, string $kind): array
+{
+    $wanted = [];
+    foreach ($gateIds as $raw) {
+        $id = (int) $raw;
+        if ($id > 0) {
+            $wanted[$id] = $id;
+        }
+    }
+    $wanted = array_values($wanted);
+    if (!$wanted) {
+        return ['ok' => false, 'error' => 'Associa il badge ad almeno un ingresso.'];
+    }
+    $allowed = [];
+    foreach (accRfidCompanyGates($pdo, $companyId) as $gate) {
+        $allowed[(int) $gate['id']] = $gate;
+    }
+    $branchIds = [];
+    foreach ($wanted as $id) {
+        if (!isset($allowed[$id])) {
+            return ['ok' => false, 'error' => 'Uno degli ingressi non appartiene a questa azienda.'];
+        }
+        $branchIds[(int) ($allowed[$id]['sd_branch_id'] ?? 0)] = true;
+    }
+    if ($kind === 'pool' && count($branchIds) > 1) {
+        return ['ok' => false, 'error' => 'Il badge ospite vale su una sola sede: scegli gli ingressi di quella sede.'];
+    }
+    return ['ok' => true, 'ids' => $wanted];
+}
+
+/** @param list<int> $gateIds */
+function accRfidSaveBadgeGates(PDO $pdo, int $badgeId, array $gateIds): void
+{
+    accRfidEnsureGateAclSchema($pdo);
+    $pdo->prepare('DELETE FROM rfid_badge_gates WHERE badge_id = ?')->execute([$badgeId]);
+    $ins = $pdo->prepare('INSERT INTO rfid_badge_gates (badge_id, gate_id) VALUES (?, ?)');
+    foreach ($gateIds as $gateId) {
+        $ins->execute([$badgeId, (int) $gateId]);
+    }
+    $pdo->prepare('UPDATE rfid_badges SET gate_acl = 1 WHERE id = ?')->execute([$badgeId]);
+}
+
+function accRfidBadgeAllowsGate(PDO $pdo, array $badge, array $gate): bool
+{
+    $badgeId = (int) ($badge['id'] ?? 0);
+    $gateId = (int) ($gate['id'] ?? 0);
+    if ($badgeId <= 0 || $gateId <= 0) {
+        return false;
+    }
+    accRfidBackfillGateAcl($pdo);
+    $ids = accRfidBadgeGateIds($pdo, $badgeId);
+    return in_array($gateId, $ids, true);
+}
+
+/**
+ * Ospite in visita: entra/esce solo dall’ingresso (o dalla sede) del check-in.
+ */
+function accRfidGuestVisitAllowsGate(array $visit, array $gate): bool
+{
+    $visitGate = (int) ($visit['gate_id'] ?? 0);
+    $gateId = (int) ($gate['id'] ?? 0);
+    if ($visitGate > 0 && $gateId > 0) {
+        return $visitGate === $gateId;
+    }
+    $visitBranch = (int) ($visit['sd_branch_id'] ?? 0);
+    $gateBranch = (int) ($gate['sd_branch_id'] ?? 0);
+    return $visitBranch > 0 && $visitBranch === $gateBranch;
+}
+
+function accRfidByDigitalBadgeId(PDO $pdo, int $digitalId): ?array
+{
+    if ($digitalId <= 0) {
+        return null;
+    }
+    $st = $pdo->prepare('SELECT * FROM rfid_badges WHERE digital_badge_id = ? LIMIT 1');
+    $st->execute([$digitalId]);
+    $row = $st->fetch();
+    return $row ?: null;
+}
+
 /** Categoria anagrafica people collegata al tipo badge. */
 function accRfidHolderKindToPersonCategory(string $kind): string
 {
@@ -338,17 +583,32 @@ function accRfidEnsureDigital(PDO $pdo, int $rfidId): array
 }
 
 /** Primo badge ospite libero (solo stock temporaneo). */
-function accRfidNextAvailable(PDO $pdo, int $companyId = 0): ?array
+function accRfidNextAvailable(PDO $pdo, int $companyId = 0, int $gateId = 0, int $branchId = 0): ?array
 {
+    accRfidBackfillGateAcl($pdo);
     $companyId = $companyId > 0 ? $companyId : (function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0);
-    $sql = "SELECT * FROM rfid_badges
-            WHERE status = 'available' AND holder_kind = 'pool'";
+    $sql = "SELECT rfid_badges.* FROM rfid_badges
+            WHERE rfid_badges.status = 'available' AND rfid_badges.holder_kind = 'pool'";
     $args = [];
     if ($companyId > 0) {
-        $sql .= ' AND (company_id = ? OR company_id IS NULL)';
+        $sql .= ' AND (rfid_badges.company_id = ? OR rfid_badges.company_id IS NULL)';
         $args[] = $companyId;
     }
-    $sql .= ' ORDER BY badge_number ASC, id ASC LIMIT 1';
+    if ($gateId > 0) {
+        $sql .= ' AND EXISTS (
+            SELECT 1 FROM rfid_badge_gates rbg
+            WHERE rbg.badge_id = rfid_badges.id AND rbg.gate_id = ?
+        )';
+        $args[] = $gateId;
+    } elseif ($branchId > 0) {
+        $sql .= ' AND EXISTS (
+            SELECT 1 FROM rfid_badge_gates rbg
+            INNER JOIN gates g ON g.id = rbg.gate_id
+            WHERE rbg.badge_id = rfid_badges.id AND g.sd_branch_id = ?
+        )';
+        $args[] = $branchId;
+    }
+    $sql .= ' ORDER BY rfid_badges.badge_number ASC, rfid_badges.id ASC LIMIT 1';
     $st = $pdo->prepare($sql);
     $st->execute($args);
     $row = $st->fetch();
@@ -379,12 +639,32 @@ function accRfidAssignToVisit(PDO $pdo, int $visitId, int $companyId = 0): array
                 $companyId = hqCompanyIdFromBranchId($pdo, $branchId);
             }
         }
+        $stVisitGate = $pdo->prepare('SELECT gate_id, sd_branch_id FROM visits WHERE id = ? LIMIT 1');
+        $stVisitGate->execute([$visitId]);
+        $visitGate = $stVisitGate->fetch() ?: [];
+        $gateId = (int) ($visitGate['gate_id'] ?? 0);
+        $branchId = (int) ($visitGate['sd_branch_id'] ?? 0);
+        accRfidBackfillGateAcl($pdo);
         $sql = "SELECT * FROM rfid_badges
                 WHERE status = 'available' AND holder_kind = 'pool'";
         $args = [];
         if ($companyId > 0) {
             $sql .= ' AND (company_id = ? OR company_id IS NULL)';
             $args[] = $companyId;
+        }
+        if ($gateId > 0) {
+            $sql .= ' AND EXISTS (
+                SELECT 1 FROM rfid_badge_gates rbg
+                WHERE rbg.badge_id = rfid_badges.id AND rbg.gate_id = ?
+            )';
+            $args[] = $gateId;
+        } elseif ($branchId > 0) {
+            $sql .= ' AND EXISTS (
+                SELECT 1 FROM rfid_badge_gates rbg
+                INNER JOIN gates g ON g.id = rbg.gate_id
+                WHERE rbg.badge_id = rfid_badges.id AND g.sd_branch_id = ?
+            )';
+            $args[] = $branchId;
         }
         $sql .= ' ORDER BY badge_number ASC, id ASC LIMIT 1 FOR UPDATE';
         $st = $pdo->prepare($sql);
@@ -394,7 +674,7 @@ function accRfidAssignToVisit(PDO $pdo, int $visitId, int $companyId = 0): array
             if (!$own) {
                 $pdo->rollBack();
             }
-            return ['ok' => false, 'error' => 'Nessun badge ospite disponibile. Aggiungine in Impostazioni → Badge.'];
+            return ['ok' => false, 'error' => 'Nessun badge ospite disponibile su questo ingresso. Aggiungine in Sedi → Badge.'];
         }
         $pdo->prepare(
             "UPDATE rfid_badges SET status = 'in_use', visit_id = ? WHERE id = ? AND status = 'available'"
@@ -694,6 +974,21 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
         }
     }
 
+    $gateIdsIn = null;
+    if (array_key_exists('gate_ids', $in)) {
+        $rawGates = $in['gate_ids'];
+        $gateIdsIn = is_array($rawGates) ? $rawGates : [];
+    } elseif ($id <= 0) {
+        $gateIdsIn = [];
+    }
+    $normalizedGates = null;
+    if ($gateIdsIn !== null) {
+        $normalizedGates = accRfidNormalizeGateIds($pdo, $gateIdsIn, $companyId, $kind);
+        if (empty($normalizedGates['ok'])) {
+            return ['ok' => false, 'error' => (string) ($normalizedGates['error'] ?? 'Ingressi non validi.')];
+        }
+    }
+
     if ($id <= 0 && $companyId > 0) {
         $stock = accRfidStockSummary($pdo, $companyId);
         if ($stock['slots_free'] <= 0) {
@@ -879,6 +1174,9 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
         if ($kind !== 'pool') {
             accRfidSyncDigitalBadge($pdo, $id);
         }
+        if (is_array($normalizedGates) && !empty($normalizedGates['ids'])) {
+            accRfidSaveBadgeGates($pdo, $id, $normalizedGates['ids']);
+        }
         return ['ok' => true, 'id' => $id];
     }
 
@@ -917,6 +1215,9 @@ function accRfidBadgeSave(PDO $pdo, array $in, int $id = 0): array
     if ($kind !== 'pool') {
         accRfidSyncDigitalBadge($pdo, $newId);
     }
+    if (is_array($normalizedGates) && !empty($normalizedGates['ids'])) {
+        accRfidSaveBadgeGates($pdo, $newId, $normalizedGates['ids']);
+    }
     return ['ok' => true, 'id' => $newId];
 }
 
@@ -928,6 +1229,11 @@ function accRfidBadgeDelete(PDO $pdo, int $id): array
     }
     if (($row['status'] ?? '') === 'in_use') {
         return ['ok' => false, 'error' => 'Non puoi eliminare un badge in uso.'];
+    }
+    try {
+        $pdo->prepare('DELETE FROM rfid_badge_gates WHERE badge_id = ?')->execute([$id]);
+    } catch (Throwable $e) {
+        // ignore
     }
     $pdo->prepare('DELETE FROM rfid_badges WHERE id = ?')->execute([$id]);
     return ['ok' => true];

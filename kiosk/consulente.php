@@ -30,6 +30,25 @@ $stR->execute([(int) $badge['id']]);
 $rfidRow = $stR->fetch() ?: null;
 
 $holderKind = (string) ($rfidRow['holder_kind'] ?? '');
+if ($rfidRow && !accRfidBadgeAllowsGate($pdo, $rfidRow, $gate)) {
+    http_response_code(403);
+    accKioskStart($pdo, $gate, 'Ingresso non abilitato', false, true);
+    $playlist = accKioskStageBegin($pdo, 'Ingresso non abilitato');
+    $gTok = urlencode((string) $gate['token']);
+    ?>
+        <div class="stage-panel">
+            <p class="stage-kicker">Check-in</p>
+            <h1 class="stage-title">Ingresso non abilitato</h1>
+            <p class="stage-lead">Questo badge non è accettato su questo ingresso. Rivolgiti in reception.</p>
+            <button type="button" class="welcome-cta welcome-cta-in stage-cta-single" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/scan.php?g=' . $gTok)); ?>">
+                <?php echo accIcon('in'); ?><span>Riprova</span>
+            </button>
+        </div>
+    <?php
+    accKioskStageEnd($playlist);
+    accKioskEnd($gate);
+    exit;
+}
 $personCategory = (string) ($badge['person_category'] ?? $badge['category'] ?? 'consultant');
 if ($holderKind === 'employee' || $personCategory === 'employee') {
     http_response_code(403);

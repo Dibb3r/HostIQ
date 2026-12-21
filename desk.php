@@ -68,7 +68,7 @@ accLayoutStart('Registra ingresso', 'desk.php');
     <p class="banner is-err">Scegli la sede prima di registrare un ingresso.</p>
 <?php else: ?>
 <?php
-$nextBadge = accRfidNextAvailable($pdo);
+$nextBadge = accRfidNextAvailable($pdo, 0, 0, $branchId);
 $deskCta = $nextBadge
     ? ('Registra e consegna il badge n° ' . (int) $nextBadge['badge_number'])
     : 'Registra (nessun badge disponibile)';

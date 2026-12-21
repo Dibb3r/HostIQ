@@ -249,6 +249,11 @@ function accDeleteGate(PDO $pdo, int $id): void
         throw new InvalidArgumentException('Ingresso non trovato.');
     }
     $pdo->prepare('UPDATE visits SET gate_id = NULL WHERE gate_id = ?')->execute([$id]);
+    try {
+        $pdo->prepare('DELETE FROM rfid_badge_gates WHERE gate_id = ?')->execute([$id]);
+    } catch (Throwable $e) {
+        // ignore
+    }
     $pdo->prepare('DELETE FROM gates WHERE id = ?')->execute([$id]);
 }
 
@@ -845,8 +850,9 @@ function accOpenWalkIn(PDO $pdo, array $in, ?array $gate, string $source): array
         ? hqCompanyIdFromBranchId($pdo, $branchId)
         : 0;
     $needsRfid = !$reuse; // ospiti senza badge personale prendono badge RFID dal pool
-    if ($needsRfid && !accRfidNextAvailable($pdo, $rfidCompanyId)) {
-        return ['ok' => false, 'error' => 'Nessun badge fisico disponibile. Aggiungine in Impostazioni → Badge RFID.'];
+    $rfidGateId = is_array($gate) ? (int) ($gate['id'] ?? 0) : 0;
+    if ($needsRfid && !accRfidNextAvailable($pdo, $rfidCompanyId, $rfidGateId, $branchId)) {
+        return ['ok' => false, 'error' => 'Nessun badge fisico disponibile su questo ingresso. Aggiungine in Sedi → Badge.'];
     }
     // Badge permanente già emesso (anche sync da RFID dipendente/fornitore).
     $badge = $reuse
@@ -1000,8 +1006,10 @@ function accCheckInInvite(PDO $pdo, array $visit, ?array $gate, array $in): arra
     if (function_exists('hqTenantCompanyIdFromVisit')) {
         $rfidCompanyId = hqTenantCompanyIdFromVisit($pdo, $visit);
     }
-    if (!accRfidNextAvailable($pdo, $rfidCompanyId)) {
-        return ['ok' => false, 'error' => 'Nessun badge fisico disponibile. Aggiungine in Impostazioni → Badge RFID.'];
+    $inviteGateId = is_array($gate) ? (int) ($gate['id'] ?? 0) : 0;
+    $inviteBranchId = is_array($gate) ? (int) ($gate['sd_branch_id'] ?? 0) : (int) ($visit['sd_branch_id'] ?? 0);
+    if (!accRfidNextAvailable($pdo, $rfidCompanyId, $inviteGateId, $inviteBranchId)) {
+        return ['ok' => false, 'error' => 'Nessun badge fisico disponibile su questo ingresso. Aggiungine in Sedi → Badge.'];
     }
     $now = accNow();
     $pdo->prepare(

@@ -17,3 +17,6 @@ edge/queue.jsonl
 /uploads/cache/*
 !/uploads/cache/.htaccess
 !/uploads/cache/.gitkeep
+/uploads/quotes/*
+!/uploads/quotes/.htaccess
+!/uploads/quotes/.gitkeep

@@ -15,7 +15,9 @@ if ($tenantCid > 0) {
 }
 $error = '';
 $warning = accVisitWindowWarning($visit);
-$nextBadge = accRfidNextAvailable($pdo, $tenantCid);
+$invitoGateId = (int) ($gate['id'] ?? 0);
+$invitoBranchId = (int) ($gate['sd_branch_id'] ?? $visit['sd_branch_id'] ?? 0);
+$nextBadge = accRfidNextAvailable($pdo, $tenantCid, $invitoGateId, $invitoBranchId);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $result = accCheckInInvite($pdo, $visit, $gate, $_POST);
     if (!empty($result['ok']) && !empty($result['visit'])) {
@@ -26,7 +28,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     $error = (string) ($result['error'] ?? 'Check-in non riuscito.');
-    $nextBadge = accRfidNextAvailable($pdo, $tenantCid);
+    $nextBadge = accRfidNextAvailable($pdo, $tenantCid, $invitoGateId, $invitoBranchId);
 }
 $g = urlencode((string) $gate['token']);
 $cta = $nextBadge

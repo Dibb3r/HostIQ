@@ -440,6 +440,35 @@ function migrateHostIqSchema(PDO $pdo): void
     } catch (Throwable $e) {
         // ignore
     }
+    try {
+        $aclCol = $pdo->query("SHOW COLUMNS FROM rfid_badges LIKE 'gate_acl'")->fetch();
+        if (!$aclCol) {
+            $pdo->exec(
+                'ALTER TABLE rfid_badges ADD COLUMN gate_acl TINYINT(1) NOT NULL DEFAULT 0 AFTER notes'
+            );
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+    try {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS rfid_badge_gates (
+              badge_id INT UNSIGNED NOT NULL,
+              gate_id INT UNSIGNED NOT NULL,
+              PRIMARY KEY (badge_id, gate_id),
+              INDEX idx_rbg_gate (gate_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+    } catch (Throwable $e) {
+        // ignore
+    }
+    if (function_exists('accRfidBackfillGateAcl')) {
+        try {
+            accRfidBackfillGateAcl($pdo);
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
 
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS emergency_events (

@@ -96,8 +96,8 @@ Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 
 | Tipo | Significato |
 |------|-------------|
-| `initial` | Prima fornitura antenne + badge + base utenti |
-| `addon` | Incrementi utenti / antenne / badge |
+| `initial` | Prima fornitura antenne + badge + base utenti + intervento installazione (default listino) |
+| `addon` | Incrementi utenti / antenne / badge / intervento |
 | `renewal` | Canone mensile (solo utenti) |
 | Richiesta cliente (diretta) | Preventivi → `requested` → **Invia offerta** (`quoted`) → (OK commerciale fuori app) → **Segna pagato** |
 | Richiesta cliente (canale) | Notifica partner + Core-One; **il partner** emette con **Invia offerta** su `partner/quotes.php` (tu puoi intervenire da Billing). Nessun «Accetta» in-app dal cliente |
@@ -112,7 +112,10 @@ Ad ogni cambio stato (`requested` / `quoted` / `paid` / `canceled`) parte una ma
 - **Logo** = solo `companies.logo_file` di quel tenant (se assente → logo HostIQ)
 
 In Billing le richieste aperte mostrano anche «via Partner» se il tenant è di canale.
-(PDF offerta da firmare: previsto in un secondo step, non ancora in prodotto.)
+
+**Intervento** (installazione / configurazione): default nel listino (`platform/plans.php`), modificabile in offerta. È one-shot anche se l’HW è a noleggio. Se il listino è 0, l’importo si definisce in offerta.
+
+**PDF**: all’emissione l’offerta viene archiviata e si scarica da Billing / Preventivi / Offerte canale. Lo **storico preventivi** resta in app anche se il movimento viene eliminato.
 
 ---
 

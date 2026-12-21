@@ -28,6 +28,7 @@ function hqBillingEnsureSchema(PDO $pdo): void
           user_month_cents INT UNSIGNED NOT NULL DEFAULT 50,
           antenna_cents INT UNSIGNED NOT NULL DEFAULT 0,
           badge_cents INT UNSIGNED NOT NULL DEFAULT 0,
+          install_cents INT UNSIGNED NOT NULL DEFAULT 0,
           badge_extra_min INT UNSIGNED NOT NULL DEFAULT 20,
           active TINYINT(1) NOT NULL DEFAULT 1,
           sort_order INT NOT NULL DEFAULT 0,
@@ -147,6 +148,12 @@ function hqBillingEnsureSchema(PDO $pdo): void
             'hw_payment_mode' => "ALTER TABLE company_orders ADD COLUMN hw_payment_mode ENUM('upfront','lease') NOT NULL DEFAULT 'upfront' AFTER customer_monthly_cents",
             'hw_lease_months' => "ALTER TABLE company_orders ADD COLUMN hw_lease_months INT UNSIGNED NOT NULL DEFAULT 0 AFTER hw_payment_mode",
             'hw_lease_monthly_cents' => "ALTER TABLE company_orders ADD COLUMN hw_lease_monthly_cents INT NOT NULL DEFAULT 0 AFTER hw_lease_months",
+            'install_qty' => "ALTER TABLE company_orders ADD COLUMN install_qty TINYINT UNSIGNED NOT NULL DEFAULT 0 AFTER badges_qty",
+            'install_unit_cents' => "ALTER TABLE company_orders ADD COLUMN install_unit_cents INT UNSIGNED NOT NULL DEFAULT 0 AFTER badge_unit_cents",
+            'install_amount_cents' => "ALTER TABLE company_orders ADD COLUMN install_amount_cents INT NOT NULL DEFAULT 0 AFTER badges_amount_cents",
+            'install_note' => "ALTER TABLE company_orders ADD COLUMN install_note VARCHAR(255) NOT NULL DEFAULT '' AFTER note",
+            'pdf_file' => "ALTER TABLE company_orders ADD COLUMN pdf_file VARCHAR(190) NOT NULL DEFAULT '' AFTER install_note",
+            'pdf_rev' => "ALTER TABLE company_orders ADD COLUMN pdf_rev INT UNSIGNED NOT NULL DEFAULT 0 AFTER pdf_file",
         ] as $col => $sql
     ) {
         try {
@@ -157,6 +164,35 @@ function hqBillingEnsureSchema(PDO $pdo): void
         } catch (Throwable $e) {
             // ignore
         }
+    }
+
+    try {
+        $exists = $pdo->query("SHOW COLUMNS FROM billing_plans LIKE 'install_cents'")->fetch();
+        if (!$exists) {
+            $pdo->exec('ALTER TABLE billing_plans ADD COLUMN install_cents INT UNSIGNED NOT NULL DEFAULT 0 AFTER badge_cents');
+        }
+    } catch (Throwable $e) {
+        // ignore
+    }
+    try {
+        $pdo->exec(
+            "CREATE TABLE IF NOT EXISTS company_order_events (
+              id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+              order_id INT UNSIGNED NOT NULL,
+              company_id INT UNSIGNED NOT NULL,
+              actor_user_id INT UNSIGNED NULL,
+              actor_label VARCHAR(160) NOT NULL DEFAULT '',
+              action VARCHAR(40) NOT NULL,
+              from_status VARCHAR(24) NOT NULL DEFAULT '',
+              to_status VARCHAR(24) NOT NULL DEFAULT '',
+              detail VARCHAR(500) NOT NULL DEFAULT '',
+              created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+              INDEX idx_coe_order (order_id, created_at),
+              INDEX idx_coe_company (company_id, created_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+        );
+    } catch (Throwable $e) {
+        // ignore
     }
 
     hqBillingBackfillChannelTotals($pdo);
@@ -389,6 +425,10 @@ function hqBillingPlanSave(PDO $pdo, array $in, int $id = 0): array
     if (isset($in['badge_cents'])) {
         $badgeCents = max(0, (int) $in['badge_cents']);
     }
+    $installCents = max(0, (int) round((float) str_replace(',', '.', (string) ($in['install_eur'] ?? '0')) * 100));
+    if (isset($in['install_cents'])) {
+        $installCents = max(0, (int) $in['install_cents']);
+    }
     $extraMin = max(0, (int) ($in['badge_extra_min'] ?? 20));
     $active = !empty($in['active']) ? 1 : 0;
     $sort = (int) ($in['sort_order'] ?? 0);
@@ -413,19 +453,19 @@ function hqBillingPlanSave(PDO $pdo, array $in, int $id = 0): array
         }
         $pdo->prepare(
             'UPDATE billing_plans SET code=?, name=?, included_users=?, user_month_cents=?, antenna_cents=?,
-                badge_cents=?, badge_extra_min=?, active=?, sort_order=?, notes=? WHERE id=?'
+                badge_cents=?, install_cents=?, badge_extra_min=?, active=?, sort_order=?, notes=? WHERE id=?'
         )->execute([
-            $code, $name, $included, $userCents, $antennaCents, $badgeCents, $extraMin, $active, $sort, $notes, $id,
+            $code, $name, $included, $userCents, $antennaCents, $badgeCents, $installCents, $extraMin, $active, $sort, $notes, $id,
         ]);
         return ['ok' => true, 'id' => $id];
     }
 
     $pdo->prepare(
         'INSERT INTO billing_plans
-         (code, name, included_users, user_month_cents, antenna_cents, badge_cents, badge_extra_min, active, sort_order, notes)
-         VALUES (?,?,?,?,?,?,?,?,?,?)'
+         (code, name, included_users, user_month_cents, antenna_cents, badge_cents, install_cents, badge_extra_min, active, sort_order, notes)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?)'
     )->execute([
-        $code, $name, $included, $userCents, $antennaCents, $badgeCents, $extraMin, $active, $sort, $notes,
+        $code, $name, $included, $userCents, $antennaCents, $badgeCents, $installCents, $extraMin, $active, $sort, $notes,
     ]);
     return ['ok' => true, 'id' => (int) $pdo->lastInsertId()];
 }
@@ -512,6 +552,7 @@ function hqBillingOrderListHwCents(array $order): int
         0,
         (int) ($order['antennas_qty'] ?? 0) * (int) ($order['antenna_unit_cents'] ?? 0)
         + (int) ($order['badges_qty'] ?? 0) * (int) ($order['badge_unit_cents'] ?? 0)
+        + (int) ($order['install_amount_cents'] ?? 0)
     );
     if ($fromQty > 0) {
         return $fromQty;
@@ -547,7 +588,9 @@ function hqBillingResolveOrderAmounts(PDO $pdo, array $order): array
     $partner = $company && function_exists('hqPartnerForCompany') ? hqPartnerForCompany($pdo, $company) : null;
     $opts = hqBillingHwPaymentOpts($order);
     $opts['kind'] = (string) ($order['kind'] ?? ($opts['kind'] ?? ''));
-    $computed = hqBillingChannelPrices($listHw, $listMonthly, $partner, $opts);
+    $installAmt = max(0, (int) ($order['install_amount_cents'] ?? 0));
+    $opts['install_cents'] = $installAmt;
+    $computed = hqBillingChannelPrices(max(0, $listHw - $installAmt), $listMonthly, $partner, $opts);
 
     $storedList = (int) ($order['list_total_cents'] ?? 0);
     if ($storedList > 0) {
@@ -582,10 +625,13 @@ function hqBillingOrderCustomerFacingTotalLabel(PDO $pdo, array $order): string
         && (int) ($a['hw_lease_months'] ?? 0) > 0
         && (int) ($a['hw_lease_monthly_cents'] ?? 0) > 0
     ) {
-        $parts = [
-            'Noleggio ' . (int) $a['hw_lease_months'] . '× '
-            . hqBillingFormatEur((int) $a['hw_lease_monthly_cents']),
-        ];
+        $parts = [];
+        $upfront = (int) ($a['customer_total_cents'] ?? 0);
+        if ($upfront > 0) {
+            $parts[] = hqBillingFormatEur($upfront);
+        }
+        $parts[] = 'Noleggio ' . (int) $a['hw_lease_months'] . '× '
+            . hqBillingFormatEur((int) $a['hw_lease_monthly_cents']);
         $saas = max(
             0,
             (int) ($a['customer_monthly_cents'] ?? 0) - (int) ($a['hw_lease_monthly_cents'] ?? 0)
@@ -624,6 +670,7 @@ function hqBillingQuoteListEstimateLabel(array $quote): string
             * (int) ($quote['antenna_unit_cents'] ?? 0)
             + (int) ($quote['badges'] ?? $quote['badges_qty'] ?? 0)
             * (int) ($quote['badge_unit_cents'] ?? 0)
+            + (int) ($quote['install_amount_cents'] ?? 0)
         );
     }
     $monthly = (int) ($quote['list_monthly_cents'] ?? 0);
@@ -815,6 +862,15 @@ function hqBillingChannelPrices(int $listHwCents, int $listMonthlyCents, ?array 
     $channelTotal = $channelHw;
     $channelMonthly = $channelMonthlySaas;
 
+    // Intervento installazione: sempre one-shot, anche se l'HW è a noleggio.
+    $installList = max(0, (int) ($opts['install_cents'] ?? 0));
+    $installCustomer = $hasPartner
+        ? (int) round($installList * (1 + $markup / 100))
+        : $installList;
+    $listHw += $installList;
+    $channelTotal += $installList;
+    $customerUpfront += $installCustomer;
+
     return [
         'list_total_cents' => $listHw,
         'channel_total_cents' => $channelTotal,
@@ -864,7 +920,11 @@ function hqBillingEnrichQuoteWithChannel(PDO $pdo, int $companyId, array $quote,
     if (($opts['kind'] ?? '') === '' && isset($quote['kind'])) {
         $opts['kind'] = (string) $quote['kind'];
     }
-    $ch = hqBillingChannelPrices($listTotal, $listMonthly, $partner, $opts);
+    $installAmt = (int) ($quote['install_amount_cents'] ?? 0);
+    $opts['install_cents'] = $installAmt;
+    // Il noleggio resta sull'HW: l'intervento si aggiunge dopo, sempre one-shot.
+    $hwOnly = max(0, $listTotal - $installAmt);
+    $ch = hqBillingChannelPrices($hwOnly, $listMonthly, $partner, $opts);
     return array_merge($quote, $ch);
 }
 
@@ -894,6 +954,10 @@ function hqBillingQuote(PDO $pdo, array $plan, string $kind, array $in): array
     $userUnit = (int) ($plan['user_month_cents'] ?? 0);
     $antennaUnit = (int) ($plan['antenna_cents'] ?? 0);
     $badgeUnit = (int) ($plan['badge_cents'] ?? 0);
+    $install = hqBillingResolveInstall($plan, $in, $kind);
+    $installQty = (int) $install['install_qty'];
+    $installUnit = (int) $install['install_unit_cents'];
+    $installAmt = (int) $install['install_amount_cents'];
 
     if ($kind === 'initial') {
         if ($users <= 0) {
@@ -925,10 +989,14 @@ function hqBillingQuote(PDO $pdo, array $plan, string $kind, array $in): array
             'user_unit_cents' => $userUnit,
             'antenna_unit_cents' => $antennaUnit,
             'badge_unit_cents' => $badgeUnit,
+            'install_qty' => $installQty,
+            'install_unit_cents' => $installUnit,
+            'install_amount_cents' => $installAmt,
+            'install_note' => (string) $install['install_note'],
             'antennas_amount_cents' => $antAmt,
             'badges_amount_cents' => $badAmt,
             'users_amount_cents' => 0,
-            'total_cents' => $antAmt + $badAmt,
+            'total_cents' => $antAmt + $badAmt + $installAmt,
             'monthly_cents' => $monthly,
         ];
     }
@@ -950,6 +1018,10 @@ function hqBillingQuote(PDO $pdo, array $plan, string $kind, array $in): array
             'user_unit_cents' => $userUnit,
             'antenna_unit_cents' => $antennaUnit,
             'badge_unit_cents' => $badgeUnit,
+            'install_qty' => 0,
+            'install_unit_cents' => $installUnit,
+            'install_amount_cents' => 0,
+            'install_note' => '',
             'antennas_amount_cents' => 0,
             'badges_amount_cents' => 0,
             'users_amount_cents' => $usersAmt,
@@ -959,8 +1031,8 @@ function hqBillingQuote(PDO $pdo, array $plan, string $kind, array $in): array
     }
 
     // addon: incrementi
-    if ($users === 0 && $antennas === 0 && $badges === 0) {
-        return ['ok' => false, 'error' => 'Indica almeno un incremento (utenti, antenne o badge).'];
+    if ($users === 0 && $antennas === 0 && $badges === 0 && $installQty < 1) {
+        return ['ok' => false, 'error' => 'Indica almeno un incremento (utenti, antenne, badge o intervento).'];
     }
     $antAmt = $antennas * $antennaUnit;
     $badAmt = $badges * $badgeUnit;
@@ -979,10 +1051,14 @@ function hqBillingQuote(PDO $pdo, array $plan, string $kind, array $in): array
         'user_unit_cents' => $userUnit,
         'antenna_unit_cents' => $antennaUnit,
         'badge_unit_cents' => $badgeUnit,
+        'install_qty' => $installQty,
+        'install_unit_cents' => $installUnit,
+        'install_amount_cents' => $installAmt,
+        'install_note' => (string) $install['install_note'],
         'antennas_amount_cents' => $antAmt,
         'badges_amount_cents' => $badAmt,
         'users_amount_cents' => 0,
-        'total_cents' => $antAmt + $badAmt,
+        'total_cents' => $antAmt + $badAmt + $installAmt,
         'monthly_delta_cents' => $monthlyDelta,
         'monthly_cents' => $monthlyDelta,
     ];
@@ -1067,9 +1143,7 @@ function hqBillingPlaceOrder(
     $hwLeaseMonths = (int) ($quote['hw_lease_months'] ?? 0);
     $hwLeaseMonthly = (int) ($quote['hw_lease_monthly_cents'] ?? 0);
     // total/monthly esposti: verso cliente se canale, altrimenti listino
-    $displayTotal = !empty($quote['has_partner']) ? $customerTotal : (
-        $hwMode === 'lease' ? 0 : $listTotal
-    );
+    $displayTotal = hqBillingCustomerOneShotCents($quote, $listTotal, $customerTotal);
     if (empty($quote['has_partner']) && $hwMode === 'lease') {
         $displayMonthly = $listMonthly + $hwLeaseMonthly;
     } else {
@@ -1120,6 +1194,11 @@ function hqBillingPlaceOrder(
         $status === 'paid' ? date('Y-m-d H:i:s') : null,
     ]);
     $orderId = (int) $pdo->lastInsertId();
+    hqBillingPersistInstall($pdo, $orderId, $quote);
+    hqBillingLogOrderEvent($pdo, $orderId, $companyId, 'created', '', $status, hqBillingOrderDetailBits($quote));
+    if (in_array($status, ['quoted', 'paid'], true) && function_exists('hqQuotePdfStore')) {
+        hqQuotePdfStore($pdo, $orderId);
+    }
 
     if ($status === 'paid') {
         hqBillingApplyOrderToCompany($pdo, $companyId, $kind, $quote, (int) $plan['id']);
@@ -1246,9 +1325,7 @@ function hqBillingUpdateOrder(
     $hwMode = (string) ($quote['hw_payment_mode'] ?? 'upfront');
     $hwLeaseMonths = (int) ($quote['hw_lease_months'] ?? 0);
     $hwLeaseMonthly = (int) ($quote['hw_lease_monthly_cents'] ?? 0);
-    $displayTotal = !empty($quote['has_partner']) ? $customerTotal : (
-        $hwMode === 'lease' ? 0 : $listTotal
-    );
+    $displayTotal = hqBillingCustomerOneShotCents($quote, $listTotal, $customerTotal);
     if (empty($quote['has_partner']) && $hwMode === 'lease') {
         $displayMonthly = $listMonthly + $hwLeaseMonthly;
     } else {
@@ -1296,6 +1373,11 @@ function hqBillingUpdateOrder(
         $status === 'paid' ? date('Y-m-d H:i:s') : null,
         $orderId,
     ]);
+    hqBillingPersistInstall($pdo, $orderId, $quote);
+    hqBillingLogOrderEvent($pdo, $orderId, $companyId, 'updated', $fromStatus, $status, hqBillingOrderDetailBits($quote));
+    if (in_array($status, ['quoted', 'paid', 'pending'], true) && function_exists('hqQuotePdfStore')) {
+        hqQuotePdfStore($pdo, $orderId);
+    }
 
     if ($status === 'paid') {
         hqBillingApplyOrderToCompany($pdo, $companyId, $kind, $quote, (int) $plan['id']);
@@ -1526,6 +1608,9 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
     }
     if ((int) ($order['badges_qty'] ?? 0) > 0) {
         $bits[] = (int) $order['badges_qty'] . ' badge';
+    }
+    if ((int) ($order['install_qty'] ?? 0) > 0 || (int) ($order['install_amount_cents'] ?? 0) > 0) {
+        $bits[] = 'intervento installazione';
     }
     $detail = $bits ? implode(', ', $bits) : hqBillingOrderLabel((string) ($order['kind'] ?? 'addon'));
     $amounts = hqBillingResolveOrderAmounts($pdo, $order);
@@ -1764,13 +1849,16 @@ function hqBillingRequestHardware(
     int $antennas,
     int $badges,
     string $note = '',
-    int $users = 0
+    int $users = 0,
+    int $installQty = 0,
+    string $installNote = ''
 ): array {
     $antennas = max(0, $antennas);
     $badges = max(0, $badges);
     $users = max(0, $users);
-    if ($antennas < 1 && $badges < 1 && $users < 1) {
-        return ['ok' => false, 'error' => 'Indica almeno 1 utente, 1 antenna o 1 badge da aggiungere.'];
+    $installQty = $installQty > 0 ? 1 : 0;
+    if ($antennas < 1 && $badges < 1 && $users < 1 && $installQty < 1) {
+        return ['ok' => false, 'error' => 'Indica almeno 1 utente, 1 antenna, 1 badge o un intervento.'];
     }
 
     $result = hqBillingPlaceOrder(
@@ -1781,6 +1869,8 @@ function hqBillingRequestHardware(
             'antennas_qty' => $antennas,
             'badges_qty' => $badges,
             'users_qty' => $users,
+            'install_qty' => $installQty,
+            'install_note' => $installNote,
             'source' => 'company',
         ],
         'requested',
@@ -1828,8 +1918,21 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
     $users = array_key_exists('users_qty', $in)
         ? max(0, (int) $in['users_qty'])
         : (int) ($order['users_qty'] ?? 0);
-    if ($antennas < 1 && $badges < 1 && $users < 1) {
-        return ['ok' => false, 'error' => 'Serve almeno 1 utente, 1 antenna o 1 badge.'];
+    $installIn = $in;
+    if (!array_key_exists('install_qty', $installIn) && !array_key_exists('install_unit_cents', $installIn)
+        && !array_key_exists('install_amount_cents', $installIn)) {
+        $installIn['install_qty'] = (int) ($order['install_qty'] ?? 0);
+        $installIn['install_unit_cents'] = (int) ($order['install_unit_cents'] ?? 0);
+        $installIn['install_amount_cents'] = (int) ($order['install_amount_cents'] ?? 0);
+        $installIn['install_note'] = (string) ($order['install_note'] ?? '');
+    }
+    $install = hqBillingResolveInstall($plan, $installIn, (string) ($order['kind'] ?? 'addon'));
+    $installQty = (int) $install['install_qty'];
+    $installUnit = (int) $install['install_unit_cents'];
+    $installAmt = (int) $install['install_amount_cents'];
+
+    if ($antennas < 1 && $badges < 1 && $users < 1 && $installQty < 1) {
+        return ['ok' => false, 'error' => 'Serve almeno 1 utente, 1 antenna, 1 badge o un intervento.'];
     }
 
     $antennaUnit = array_key_exists('antenna_unit_cents', $in)
@@ -1842,7 +1945,7 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
 
     $antAmt = $antennas * $antennaUnit;
     $badAmt = $badges * $badgeUnit;
-    $listTotal = $antAmt + $badAmt;
+    $listTotal = $antAmt + $badAmt + $installAmt;
     $listMonthly = $users * $userUnit;
     $note = array_key_exists('note', $in)
         ? mb_substr(trim((string) $in['note']), 0, 255)
@@ -1856,6 +1959,7 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
         'kind' => (string) ($order['kind'] ?? 'addon'),
         'total_cents' => $listTotal,
         'monthly_cents' => $listMonthly,
+        'install_amount_cents' => $installAmt,
     ], $hwOpts);
     $channelTotal = (int) ($ch['channel_total_cents'] ?? $listTotal);
     $customerTotal = (int) ($ch['customer_total_cents'] ?? $listTotal);
@@ -1864,8 +1968,10 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
     $hwMode = (string) ($ch['hw_payment_mode'] ?? 'upfront');
     $hwLeaseMonths = (int) ($ch['hw_lease_months'] ?? 0);
     $hwLeaseMonthly = (int) ($ch['hw_lease_monthly_cents'] ?? 0);
-    $displayTotal = !empty($ch['has_partner']) ? $customerTotal : (
-        $hwMode === 'lease' ? 0 : $listTotal
+    $displayTotal = hqBillingCustomerOneShotCents(
+        array_merge($ch, ['install_amount_cents' => $installAmt]),
+        $listTotal,
+        $customerTotal
     );
     if (empty($ch['has_partner']) && $hwMode === 'lease') {
         $displayMonthly = $listMonthly + $hwLeaseMonthly;
@@ -1879,6 +1985,7 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
             antennas_qty = ?, badges_qty = ?, users_qty = ?,
             antenna_unit_cents = ?, badge_unit_cents = ?,
             antennas_amount_cents = ?, badges_amount_cents = ?, users_amount_cents = 0,
+            install_qty = ?, install_unit_cents = ?, install_amount_cents = ?, install_note = ?,
             total_cents = ?, list_total_cents = ?, channel_total_cents = ?, customer_total_cents = ?,
             monthly_cents = ?, list_monthly_cents = ?, channel_monthly_cents = ?, customer_monthly_cents = ?,
             hw_payment_mode = ?, hw_lease_months = ?, hw_lease_monthly_cents = ?,
@@ -1892,6 +1999,10 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
         $badgeUnit,
         $antAmt,
         $badAmt,
+        $installQty,
+        $installUnit,
+        $installAmt,
+        (string) $install['install_note'],
         $displayTotal,
         $listTotal,
         $channelTotal,
@@ -1906,6 +2017,25 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
         $note,
         $orderId,
     ]);
+    hqBillingLogOrderEvent(
+        $pdo,
+        $orderId,
+        $companyId,
+        'quoted',
+        $fromStatus,
+        'quoted',
+        hqBillingOrderDetailBits([
+            'users' => $users,
+            'antennas' => $antennas,
+            'badges' => $badges,
+            'install_qty' => $installQty,
+            'install_amount_cents' => $installAmt,
+            'total_cents' => $displayTotal,
+        ])
+    );
+    if (function_exists('hqQuotePdfStore')) {
+        hqQuotePdfStore($pdo, $orderId);
+    }
 
     // Allinea/crea pagamento pending collegato (importo canale se partner)
     try {
@@ -1957,6 +2087,9 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
             'hw_lease_monthly_cents' => $hwLeaseMonthly,
             'antenna_unit_cents' => $antennaUnit,
             'badge_unit_cents' => $badgeUnit,
+            'install_qty' => $installQty,
+            'install_unit_cents' => $installUnit,
+            'install_amount_cents' => $installAmt,
             'has_partner' => !empty($ch['has_partner']),
         ],
     ];
@@ -2037,6 +2170,11 @@ function hqBillingPartnerUpdateOffer(
         'users_qty' => (int) ($in['users_qty'] ?? $order['users_qty'] ?? 0),
         'antennas_qty' => (int) ($in['antennas_qty'] ?? $order['antennas_qty'] ?? 0),
         'badges_qty' => (int) ($in['badges_qty'] ?? $order['badges_qty'] ?? 0),
+        'install_qty' => array_key_exists('install_qty', $in) ? (int) $in['install_qty'] : (int) ($order['install_qty'] ?? 0),
+        'install_unit_cents' => array_key_exists('install_unit_cents', $in)
+            ? (int) $in['install_unit_cents']
+            : (int) ($order['install_unit_cents'] ?? 0),
+        'install_note' => (string) ($in['install_note'] ?? $order['install_note'] ?? ''),
         'hw_payment_mode' => (string) ($in['hw_payment_mode'] ?? $order['hw_payment_mode'] ?? 'upfront'),
         'hw_lease_months' => (int) ($in['hw_lease_months'] ?? $order['hw_lease_months'] ?? 0),
         'kind' => $kind,
@@ -2057,6 +2195,9 @@ function hqBillingPartnerUpdateOffer(
         'users_qty' => (int) ($leaseIn['users_qty'] ?? 0),
         'antennas_qty' => (int) ($leaseIn['antennas_qty'] ?? 0),
         'badges_qty' => (int) ($leaseIn['badges_qty'] ?? 0),
+        'install_qty' => (int) ($leaseIn['install_qty'] ?? 0),
+        'install_unit_cents' => (int) ($leaseIn['install_unit_cents'] ?? 0),
+        'install_note' => (string) ($leaseIn['install_note'] ?? ''),
         'hw_payment_mode' => (string) $leaseIn['hw_payment_mode'],
         'hw_lease_months' => (int) $leaseIn['hw_lease_months'],
         'note' => trim((string) ($in['note'] ?? $order['note'] ?? '')),
@@ -2116,6 +2257,10 @@ function hqBillingMarkOrderPaid(PDO $pdo, int $orderId): array
     } catch (Throwable $e) {
         // ignore
     }
+    hqBillingLogOrderEvent($pdo, $orderId, (int) $order['company_id'], 'paid', $fromStatus, 'paid', '');
+    if (function_exists('hqQuotePdfStore')) {
+        hqQuotePdfStore($pdo, $orderId);
+    }
     $notify = hqBillingNotifyOrderStatusChange($pdo, $orderId, 'paid', $fromStatus);
     return ['ok' => true, 'notify' => $notify];
 }
@@ -2156,6 +2301,15 @@ function hqBillingCancelOrder(PDO $pdo, int $orderId, ?int $companyId = null): a
             // ignore
         }
     }
+    hqBillingLogOrderEvent(
+        $pdo,
+        $orderId,
+        (int) $order['company_id'],
+        'canceled',
+        $fromStatus,
+        'canceled',
+        hqBillingOrderDetailBits($order)
+    );
     $notify = hqBillingNotifyOrderStatusChange($pdo, $orderId, 'canceled', $fromStatus);
     return ['ok' => true, 'notify' => $notify];
 }
@@ -2216,6 +2370,15 @@ function hqBillingDeleteOrder(PDO $pdo, int $orderId): array
         $notify = hqBillingNotifyOrderStatusChange($pdo, $orderId, 'canceled', $status);
     }
 
+    hqBillingLogOrderEvent(
+        $pdo,
+        $orderId,
+        $companyId,
+        'deleted',
+        $status,
+        'deleted',
+        hqBillingOrderDetailBits($order) . ' · totale ' . hqBillingFormatEur((int) ($order['total_cents'] ?? 0))
+    );
     try {
         $pdo->prepare('DELETE FROM company_payments WHERE order_id = ?')->execute([$orderId]);
     } catch (Throwable $e) {
@@ -2351,4 +2514,270 @@ function hqBillingCompanyMonthlyCents(PDO $pdo, array $company): int
     $unit = (int) ($plan['user_month_cents'] ?? 50);
     $users = (int) ($company['billed_users'] ?? ($plan['included_users'] ?? 100));
     return $users * $unit;
+}
+
+/**
+ * Intervento installazione/configurazione: listino default, sovrascrivibile in offerta.
+ * Quantità 0/1. L'importo può essere impostato a mano (anche diverso da qty × unitario).
+ *
+ * @param array<string,mixed> $plan
+ * @param array<string,mixed> $in
+ * @return array{install_qty:int,install_unit_cents:int,install_amount_cents:int,install_note:string}
+ */
+function hqBillingResolveInstall(array $plan, array $in, string $kind = ''): array
+{
+    $note = mb_substr(trim((string) ($in['install_note'] ?? '')), 0, 255);
+    $planUnit = max(0, (int) ($plan['install_cents'] ?? 0));
+    if ($kind === 'renewal') {
+        return [
+            'install_qty' => 0,
+            'install_unit_cents' => $planUnit,
+            'install_amount_cents' => 0,
+            'install_note' => '',
+        ];
+    }
+
+    if (array_key_exists('install_qty', $in)) {
+        $qty = ((int) $in['install_qty']) > 0 ? 1 : 0;
+    } elseif (!empty($in['install'])) {
+        $qty = 1;
+    } elseif ($kind === 'initial') {
+        $qty = 1;
+    } else {
+        $qty = 0;
+    }
+
+    $unit = $planUnit;
+    if (array_key_exists('install_unit_cents', $in)) {
+        $unit = max(0, (int) $in['install_unit_cents']);
+    } elseif (isset($in['install_eur']) && trim((string) $in['install_eur']) !== '') {
+        $unit = function_exists('hqBillingParseEurToCents')
+            ? hqBillingParseEurToCents((string) $in['install_eur'])
+            : max(0, (int) round((float) str_replace(',', '.', (string) $in['install_eur']) * 100));
+    }
+
+    $amount = $qty * $unit;
+    if (array_key_exists('install_amount_cents', $in)) {
+        $amount = max(0, (int) $in['install_amount_cents']);
+        if ($amount > 0) {
+            $qty = 1;
+            if ($unit <= 0) {
+                $unit = $amount;
+            }
+        } elseif ($qty < 1) {
+            $amount = 0;
+        }
+    }
+    if ($qty < 1) {
+        $amount = 0;
+        $note = '';
+    }
+
+    return [
+        'install_qty' => $qty,
+        'install_unit_cents' => $unit,
+        'install_amount_cents' => $amount,
+        'install_note' => $note,
+    ];
+}
+
+/** One-shot verso il cliente: in noleggio HW resta solo l'intervento. */
+function hqBillingCustomerOneShotCents(array $quote, int $listTotal, int $customerTotal): int
+{
+    if (!empty($quote['has_partner'])) {
+        return max(0, $customerTotal);
+    }
+    if ((string) ($quote['hw_payment_mode'] ?? '') === 'lease') {
+        return max(0, (int) ($quote['install_amount_cents'] ?? 0));
+    }
+    return max(0, $listTotal);
+}
+
+/** @param array<string,mixed> $row */
+function hqBillingOrderDetailBits(array $row): string
+{
+    $bits = [];
+    $users = (int) ($row['users'] ?? $row['users_qty'] ?? 0);
+    $antennas = (int) ($row['antennas'] ?? $row['antennas_qty'] ?? 0);
+    $badges = (int) ($row['badges'] ?? $row['badges_qty'] ?? 0);
+    if ($users > 0) {
+        $bits[] = $users . ' utenti';
+    }
+    if ($antennas > 0) {
+        $bits[] = $antennas . ' antenne';
+    }
+    if ($badges > 0) {
+        $bits[] = $badges . ' badge';
+    }
+    if ((int) ($row['install_qty'] ?? 0) > 0 || (int) ($row['install_amount_cents'] ?? 0) > 0) {
+        $label = 'intervento';
+        if ((int) ($row['install_amount_cents'] ?? 0) > 0) {
+            $label .= ' ' . hqBillingFormatEur((int) $row['install_amount_cents']);
+        }
+        $bits[] = $label;
+    }
+    return $bits ? implode(' · ', $bits) : '—';
+}
+
+/** @param array<string,mixed> $quote */
+function hqBillingPersistInstall(PDO $pdo, int $orderId, array $quote): void
+{
+    if ($orderId <= 0) {
+        return;
+    }
+    try {
+        $pdo->prepare(
+            'UPDATE company_orders
+             SET install_qty = ?, install_unit_cents = ?, install_amount_cents = ?, install_note = ?
+             WHERE id = ?'
+        )->execute([
+            (int) ($quote['install_qty'] ?? 0),
+            (int) ($quote['install_unit_cents'] ?? 0),
+            (int) ($quote['install_amount_cents'] ?? 0),
+            mb_substr(trim((string) ($quote['install_note'] ?? '')), 0, 255),
+            $orderId,
+        ]);
+    } catch (Throwable $e) {
+        // colonne non ancora migrate
+    }
+}
+
+function hqBillingLogOrderEvent(
+    PDO $pdo,
+    int $orderId,
+    int $companyId,
+    string $action,
+    string $fromStatus = '',
+    string $toStatus = '',
+    string $detail = ''
+): void {
+    if ($orderId <= 0 || $companyId <= 0) {
+        return;
+    }
+    $user = function_exists('accUser') ? accUser() : null;
+    $actorId = is_array($user) ? (int) ($user['id'] ?? 0) : 0;
+    $label = '';
+    if (is_array($user)) {
+        $label = trim((string) ($user['name'] ?? ''));
+        if ($label === '') {
+            $label = trim((string) ($user['email'] ?? ''));
+        }
+        $role = trim((string) ($user['role'] ?? ''));
+        if ($role !== '') {
+            $label = trim($label . ' (' . $role . ')');
+        }
+    }
+    try {
+        $pdo->prepare(
+            'INSERT INTO company_order_events
+                (order_id, company_id, actor_user_id, actor_label, action, from_status, to_status, detail)
+             VALUES (?,?,?,?,?,?,?,?)'
+        )->execute([
+            $orderId,
+            $companyId,
+            $actorId > 0 ? $actorId : null,
+            mb_substr($label, 0, 160),
+            mb_substr($action, 0, 40),
+            mb_substr($fromStatus, 0, 24),
+            mb_substr($toStatus, 0, 24),
+            mb_substr($detail, 0, 500),
+        ]);
+    } catch (Throwable $e) {
+        // ignore
+    }
+}
+
+/** @return list<array<string,mixed>> */
+function hqBillingOrderEvents(PDO $pdo, int $companyId, int $limit = 80): array
+{
+    hqBillingEnsureSchema($pdo);
+    if ($companyId <= 0) {
+        return [];
+    }
+    $limit = max(1, min(200, $limit));
+    try {
+        $st = $pdo->prepare(
+            'SELECT * FROM company_order_events WHERE company_id = ? ORDER BY created_at DESC, id DESC LIMIT ' . $limit
+        );
+        $st->execute([$companyId]);
+        return $st->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
+function hqBillingOrderEventLabel(string $action): string
+{
+    return match ($action) {
+        'created' => 'Creato',
+        'updated' => 'Aggiornato',
+        'quoted' => 'Offerta emessa',
+        'paid' => 'Pagato',
+        'canceled' => 'Annullato',
+        'deleted' => 'Eliminato',
+        'pdf' => 'PDF archiviato',
+        default => $action,
+    };
+}
+
+function hqBillingOrderHasPdf(array $order): bool
+{
+    $file = basename((string) ($order['pdf_file'] ?? ''));
+    if ($file === '' || !preg_match('/^order-\d+-r\d+\.pdf$/', $file)) {
+        return false;
+    }
+    $companyId = (int) ($order['company_id'] ?? 0);
+    $path = dirname(__DIR__) . '/uploads/quotes/' . $companyId . '/' . $file;
+    return is_file($path);
+}
+
+function hqBillingPdfButton(array $order): string
+{
+    $status = (string) ($order['status'] ?? '');
+    $id = (int) ($order['id'] ?? 0);
+    if ($id <= 0) {
+        return '';
+    }
+    if (!hqBillingOrderHasPdf($order) && !in_array($status, ['quoted', 'paid', 'canceled'], true)) {
+        return '';
+    }
+    $url = function_exists('accAppUrl') ? accAppUrl('quote_pdf.php?id=' . $id) : ('quote_pdf.php?id=' . $id);
+    return '<a class="btn" href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener">PDF</a>';
+}
+
+function hqBillingRenderOrderHistory(PDO $pdo, int $companyId): void
+{
+    $events = hqBillingOrderEvents($pdo, $companyId);
+    echo '<section class="hq-panel"><header class="hq-panel-head"><div><h2>Storico preventivi</h2>';
+    echo '<p>Ogni richiesta, offerta, PDF e cambio stato resta qui, anche se il movimento viene eliminato.</p></div></header>';
+    if (!$events) {
+        echo '<p class="note">Nessun evento ancora.</p></section>';
+        return;
+    }
+    echo '<div class="hq-table-wrap"><table class="hq-table"><thead><tr>';
+    echo '<th>Quando</th><th>Movimento</th><th>Evento</th><th>Dettaglio</th><th>Chi</th>';
+    echo '</tr></thead><tbody>';
+    foreach ($events as $ev) {
+        $from = (string) ($ev['from_status'] ?? '');
+        $to = (string) ($ev['to_status'] ?? '');
+        $state = $from !== '' && $to !== '' && $from !== $to
+            ? (hqBillingStatusLabel($from) . ' → ' . hqBillingStatusLabel($to))
+            : ($to !== '' ? hqBillingStatusLabel($to) : '');
+        echo '<tr>';
+        echo '<td>' . htmlspecialchars(
+            function_exists('accFormatWhen') ? accFormatWhen((string) $ev['created_at']) : (string) $ev['created_at'],
+            ENT_QUOTES,
+            'UTF-8'
+        ) . '</td>';
+        echo '<td>#' . (int) $ev['order_id'] . '</td>';
+        echo '<td>' . htmlspecialchars(hqBillingOrderEventLabel((string) $ev['action']), ENT_QUOTES, 'UTF-8');
+        if ($state !== '') {
+            echo '<div class="hq-muted">' . htmlspecialchars($state, ENT_QUOTES, 'UTF-8') . '</div>';
+        }
+        echo '</td>';
+        echo '<td class="hq-muted">' . htmlspecialchars((string) (($ev['detail'] ?? '') !== '' ? $ev['detail'] : '—'), ENT_QUOTES, 'UTF-8') . '</td>';
+        echo '<td class="hq-muted">' . htmlspecialchars((string) (($ev['actor_label'] ?? '') !== '' ? $ev['actor_label'] : '—'), ENT_QUOTES, 'UTF-8') . '</td>';
+        echo '</tr>';
+    }
+    echo '</tbody></table></div></section>';
 }

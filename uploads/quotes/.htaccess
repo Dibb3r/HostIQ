@@ -1,0 +1,2 @@
+# Deny direct web access to archived quote PDFs (served via quote_pdf.php).
+Require all denied

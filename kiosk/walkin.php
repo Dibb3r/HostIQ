@@ -48,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isBuilding && !$liveEvent) {
 $token = urlencode((string) $gate['token']);
 $ready = $branchId > 0 && accIsKnownBranch($branchId);
 $rfidCompany = function_exists('hqCompanyIdFromBranchId') ? hqCompanyIdFromBranchId($pdo, $branchId) : 0;
-$nextBadge = accRfidNextAvailable($pdo, $rfidCompany);
+$nextBadge = accRfidNextAvailable($pdo, $rfidCompany, (int) ($gate['id'] ?? 0), $branchId);
 $walkCta = $nextBadge
     ? ('Entra e prendi il badge n° ' . (int) $nextBadge['badge_number'])
     : 'Entra (nessun badge disponibile)';

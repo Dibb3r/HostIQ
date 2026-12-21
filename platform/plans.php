@@ -52,6 +52,7 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
             <p>
                 Canone mensile = <strong>solo utenti</strong> × prezzo/utente (in offerta: display mensile, fattura annuale).
                 HW = <strong>antenne outdoor IP65</strong> (punto di raccolta) + <strong>badge UHF</strong>.
+                L’<strong>intervento</strong> di installazione/configurazione è un default di listino, modificabile in offerta.
                 I piani catalogo <code>start</code>/<code>base</code>/<code>plus</code>/<code>scale</code> vengono creati se mancanti; le modifiche e le cancellazioni da questa pagina restano stabili.
             </p>
         </div>
@@ -69,6 +70,7 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
                 <th>€/utente mese</th>
                 <th>Antenna</th>
                 <th>Badge</th>
+                <th>Intervento</th>
                 <th>Extra min</th>
                 <th>Stato</th>
                 <th></th>
@@ -85,6 +87,7 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
                     <td><?php echo e(hqBillingFormatEur((int) $p['user_month_cents'])); ?></td>
                     <td><?php echo e(hqBillingFormatEur((int) $p['antenna_cents'])); ?></td>
                     <td><?php echo e(hqBillingFormatEur((int) $p['badge_cents'])); ?></td>
+                    <td><?php echo e(hqBillingFormatEur((int) ($p['install_cents'] ?? 0))); ?></td>
                     <td>+<?php echo (int) $p['badge_extra_min']; ?></td>
                     <td><?php echo !empty($p['active']) ? 'attivo' : 'off'; ?></td>
                     <td>
@@ -148,6 +151,11 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
                         <input name="badge_eur" required inputmode="decimal"
                                value="<?php echo e(number_format(((int) ($edit['badge_cents'] ?? 120)) / 100, 2, ',', '')); ?>"
                                placeholder="1,20">
+                    </label>
+                    <label>Intervento installazione (EUR)<?php echo hqFieldHelp('Default di listino per installazione e configurazione. In offerta si può modificare. Vuoto = da definire.'); ?>
+                        <input name="install_eur" inputmode="decimal"
+                               value="<?php echo isset($edit['install_cents']) ? e(number_format(((int) $edit['install_cents']) / 100, 2, ',', '')) : ''; ?>"
+                               placeholder="Opzionale">
                     </label>
                     <label>Extra badge oltre dipendenti<?php echo hqFieldHelp('Badge minimi = dipendenti + questo valore. Utile per scorte e visitatori.'); ?>
                         <input name="badge_extra_min" type="number" min="0" max="10000"
