@@ -247,6 +247,7 @@
         html += '<h1>' + (active ? 'Punto di raccolta' : 'Emergenza') + '</h1>';
         html += '<p class="em-sub">' + esc(state.branch_name || 'Sede');
         if (state.assembly_point) html += ' · ' + esc(state.assembly_point);
+        if (active && state.started_at) html += ' · avviata ' + esc(state.started_at);
         html += '</p></div>';
         if (active) {
             html += '<div class="em-stats">'

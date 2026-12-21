@@ -103,53 +103,19 @@ function accEmergencyStart(PDO $pdo, int $branchId, string $startedBy = ''): arr
     $eventId = (int) $pdo->lastInsertId();
 
     $seenRfid = [];
+    foreach (accInside($pdo, $branchId) as $visit) {
+        accEmergencyInsertVisit($pdo, $eventId, $visit, $seenRfid);
+    }
+
+    // Niente elenco «tutti i badge permanenti»: se un fornitore/consulente è in sede
+    // ha già una visita (check-in totem/desk) ed è coperto dal ciclo accInside sopra.
+
     $insert = $pdo->prepare(
         'INSERT INTO emergency_people (
             event_id, person_key, kind, display_name, company, host_name, host_phone, phone,
             place_label, area, badge_number, rfid_code, visit_id, rfid_badge_id
          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
     );
-
-    foreach (accInside($pdo, $branchId) as $visit) {
-        $rfidId = (int) ($visit['rfid_badge_id'] ?? 0);
-        $rfidCode = '';
-        $badgeNo = trim((string) ($visit['badge_code'] ?? ''));
-        $phone = trim((string) ($visit['visitor_phone'] ?? ''));
-        if ($rfidId > 0) {
-            $badge = accRfidBadgeById($pdo, $rfidId);
-            if ($badge) {
-                $rfidCode = (string) ($badge['rfid_code'] ?? '');
-                if ($badgeNo === '') {
-                    $badgeNo = (string) (int) ($badge['badge_number'] ?? 0);
-                }
-                if ($phone === '') {
-                    $phone = accEmergencyPhoneFromBadge($pdo, $badge);
-                }
-                $seenRfid[$rfidId] = true;
-            }
-        }
-        $kind = (($visit['category'] ?? '') === 'consultant') ? 'consultant' : 'visitor';
-        $insert->execute([
-            $eventId,
-            'visit:' . (int) $visit['id'],
-            $kind,
-            (string) ($visit['visitor_name'] ?? 'Ospite'),
-            (string) ($visit['company'] ?? ''),
-            (string) ($visit['host_name'] ?? ''),
-            (string) ($visit['host_phone'] ?? ''),
-            mb_substr($phone, 0, 60),
-            (string) ($visit['place_label'] ?? ''),
-            (string) ($visit['area'] ?? ''),
-            $badgeNo,
-            $rfidCode,
-            (int) $visit['id'],
-            $rfidId > 0 ? $rfidId : null,
-        ]);
-    }
-
-    // Niente elenco «tutti i badge permanenti»: se un fornitore/consulente è in sede
-    // ha già una visita (check-in totem/desk) ed è coperto dal ciclo accInside sopra.
-
     $employeeBadges = accPresenzeEmployeeBadges($pdo);
     $warning = '';
     if (!empty($onsite['configured']) && !empty($onsite['ok'])) {
@@ -238,6 +204,92 @@ function accEmergencyStart(PDO $pdo, int $branchId, string $startedBy = ''): arr
 }
 
 /** Telefono da anagrafica people via email badge/SW. */
+/**
+ * Aggiunge alla raccolta attiva chi ha fatto check-in dopo l’avvio,
+ * o chi era già in sede se la raccolta è rimasta aperta.
+ *
+ * @param array<int,bool> $seenRfid
+ */
+function accEmergencyInsertVisit(PDO $pdo, int $eventId, array $visit, array &$seenRfid): void
+{
+    if ($eventId <= 0) {
+        return;
+    }
+    $rfidId = (int) ($visit['rfid_badge_id'] ?? 0);
+    $rfidCode = '';
+    $badgeNo = trim((string) ($visit['badge_code'] ?? ''));
+    $phone = trim((string) ($visit['visitor_phone'] ?? ''));
+    if ($rfidId > 0) {
+        $badge = accRfidBadgeById($pdo, $rfidId);
+        if ($badge) {
+            $rfidCode = (string) ($badge['rfid_code'] ?? '');
+            if ($badgeNo === '') {
+                $badgeNo = (string) (int) ($badge['badge_number'] ?? 0);
+            }
+            if ($phone === '') {
+                $phone = accEmergencyPhoneFromBadge($pdo, $badge);
+            }
+            $seenRfid[$rfidId] = true;
+        }
+    }
+    $kind = (($visit['category'] ?? '') === 'consultant') ? 'consultant' : 'visitor';
+    try {
+        $pdo->prepare(
+            'INSERT INTO emergency_people (
+                event_id, person_key, kind, display_name, company, host_name, host_phone, phone,
+                place_label, area, badge_number, rfid_code, visit_id, rfid_badge_id
+             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
+        )->execute([
+            $eventId,
+            'visit:' . (int) $visit['id'],
+            $kind,
+            (string) ($visit['visitor_name'] ?? 'Ospite'),
+            (string) ($visit['company'] ?? ''),
+            (string) ($visit['host_name'] ?? ''),
+            (string) ($visit['host_phone'] ?? ''),
+            mb_substr($phone, 0, 60),
+            (string) ($visit['place_label'] ?? ''),
+            (string) ($visit['area'] ?? ''),
+            $badgeNo,
+            $rfidCode,
+            (int) $visit['id'],
+            $rfidId > 0 ? $rfidId : null,
+        ]);
+    } catch (PDOException $e) {
+        if ((string) $e->getCode() !== '23000') {
+            throw $e;
+        }
+    }
+}
+
+function accEmergencySyncInside(PDO $pdo, int $branchId): void
+{
+    $event = accEmergencyActive($pdo, $branchId);
+    if (!$event) {
+        return;
+    }
+    $eventId = (int) $event['id'];
+    $st = $pdo->prepare('SELECT person_key, visit_id FROM emergency_people WHERE event_id = ?');
+    $st->execute([$eventId]);
+    $keys = [];
+    $visitIds = [];
+    foreach ($st->fetchAll() ?: [] as $row) {
+        $keys[(string) ($row['person_key'] ?? '')] = true;
+        $visitId = (int) ($row['visit_id'] ?? 0);
+        if ($visitId > 0) {
+            $visitIds[$visitId] = true;
+        }
+    }
+    $seenRfid = [];
+    foreach (accInside($pdo, $branchId) as $visit) {
+        $visitId = (int) ($visit['id'] ?? 0);
+        if ($visitId <= 0 || isset($visitIds[$visitId]) || isset($keys['visit:' . $visitId])) {
+            continue;
+        }
+        accEmergencyInsertVisit($pdo, $eventId, $visit, $seenRfid);
+    }
+}
+
 function accEmergencyPhoneFromEmail(PDO $pdo, string $email): string
 {
     $email = strtolower(trim($email));
@@ -1000,6 +1052,9 @@ function accEmergencyAddExtra(
 function accEmergencyState(PDO $pdo, int $branchId): array
 {
     $event = accEmergencyActive($pdo, $branchId);
+    if ($event) {
+        accEmergencySyncInside($pdo, $branchId);
+    }
     $people = $event ? accEmergencyPeople($pdo, (int) $event['id']) : [];
     $missing = [];
     $safe = [];
@@ -1062,6 +1117,7 @@ function accEmergencyState(PDO $pdo, int $branchId): array
                 ? hqBranchAssemblyPoint($pdo, $branchId)
                 : accAssemblyPoint($pdo)),
         'active' => (bool) $event,
+        'started_at' => $event ? accFormatWhen((string) ($event['started_at'] ?? '')) : '',
         'event' => $event,
         'counts' => [
             'missing' => count($missing),

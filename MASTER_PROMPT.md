@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 21/12/2026 — Kiosk: scanner QR allineato ad Accoglienza (avvio automatico, senza probe getUserMedia)
+> **Ultimo aggiornamento:** 21/12/2026 — Emergenza: la raccolta attiva include anche i check-in successivi
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -157,7 +157,7 @@ Seed demo: `tools/seed_demo_company.php` → **Demo SpA**.
 
 ### 4.6 Emergenza
 
-Presenti nella sede/cantiere del gate (+ SW facciale se configurato).  
+Presenti nella sede/cantiere del gate (+ SW facciale se configurato). Se la raccolta resta attiva, i check-in successivi entrano in elenco.
 - Email responsabili (`notify_managers`) via provider posta attivo.  
 - **WhatsApp** ai presenti (`notify_onsite_whatsapp`): messaggio + foto punto raccolta **della sede**; modalità `button` (default, tasto board) o `auto` all’avvio.  
 - Snapshot `emergency_people.phone`; foto pubblica `muster.php?b=&k=`. Export CSV. Lessico da `hqSiteLexicon*`.
@@ -451,6 +451,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 | 21/12/2026 | Kiosk: pulsante «Attiva fotocamera» (gesto utente) così Chrome chiede il permesso; il QR non usa il microfono |
 | 21/12/2026 | Kiosk: scanner QR come Accoglienza Prasco — Html5Qrcode parte da solo; niente getUserMedia di prova che fermava la camera |
 | 21/12/2026 | Kiosk: Html5Qrcode rifiutava facingMode+width+height (serve 1 solo vincolo); camera non partiva anche col permesso già dato |
+| 21/12/2026 | Emergenza: raccolta Roma rimasta attiva dal 18/12 con elenco vuoto; i presenti dopo l’avvio ora entrano in raccolta |
 | 19/12/2026 | Sale: l’invito ospite include QR e codice; il QR è inline nel messaggio |
 | 19/12/2026 | Sale: inviti riunione usano Posta Core-One se il tenant non ha posta; flash se l’invio non parte |
 | 19/12/2026 | Sale: orari data/inizio/fine stile Outlook; viste prenotazione/agenda/dettaglio più compatte |
