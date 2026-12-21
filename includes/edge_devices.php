@@ -81,9 +81,11 @@ function hqEdgeDevicesList(PDO $pdo, ?int $companyId = null): array
     }
     if ($cid !== null && $cid > 0) {
         $st = $pdo->prepare(
-            'SELECT d.*, b.name AS branch_name
+            'SELECT d.*, b.name AS branch_name, b.address AS branch_address,
+                    b.assembly_point AS branch_assembly_point, c.name AS company_name
              FROM edge_devices d
              LEFT JOIN branches b ON b.id = d.branch_id
+             LEFT JOIN companies c ON c.id = d.company_id
              WHERE d.company_id = ?
              ORDER BY d.active DESC, b.name ASC, d.name ASC'
         );
@@ -92,7 +94,8 @@ function hqEdgeDevicesList(PDO $pdo, ?int $companyId = null): array
     }
     // Platform: tutti i device
     return $pdo->query(
-        'SELECT d.*, b.name AS branch_name, c.name AS company_name
+        'SELECT d.*, b.name AS branch_name, b.address AS branch_address,
+                b.assembly_point AS branch_assembly_point, c.name AS company_name
          FROM edge_devices d
          LEFT JOIN branches b ON b.id = d.branch_id
          LEFT JOIN companies c ON c.id = d.company_id
@@ -246,4 +249,38 @@ function hqEdgeDeviceTouch(PDO $pdo, int $id): void
 function hqEdgeEmergencyApiUrl(): string
 {
     return rtrim(accAppUrl('api/emergency.php'), '/');
+}
+
+/**
+ * Sedi attive con indirizzo e punto di raccolta, per la collocazione antenna.
+ *
+ * @return list<array{id:int,name:string,address:string,assembly_point:string}>
+ */
+function hqEdgeBranchPlacements(PDO $pdo, int $companyId): array
+{
+    if ($companyId <= 0) {
+        return [];
+    }
+    try {
+        $st = $pdo->prepare(
+            'SELECT id, name, address, assembly_point
+             FROM branches
+             WHERE company_id = ? AND status = ?
+             ORDER BY is_hq DESC, name ASC'
+        );
+        $st->execute([$companyId, 'active']);
+        $rows = $st->fetchAll() ?: [];
+    } catch (Throwable $e) {
+        return [];
+    }
+    $out = [];
+    foreach ($rows as $row) {
+        $out[] = [
+            'id' => (int) ($row['id'] ?? 0),
+            'name' => (string) ($row['name'] ?? ''),
+            'address' => trim((string) ($row['address'] ?? '')),
+            'assembly_point' => trim((string) ($row['assembly_point'] ?? '')),
+        ];
+    }
+    return $out;
 }

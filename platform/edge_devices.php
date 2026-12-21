@@ -112,7 +112,7 @@ accLayoutStart('Antenne Edge', 'platform/edge_devices.php');
                 <th>Azienda</th>
                 <th>Nome</th>
                 <th>Sede</th>
-                <th>Punto raccolta</th>
+                <th>Posizione</th>
                 <th>Token</th>
                 <th>Seen</th>
                 <th></th>
@@ -133,7 +133,12 @@ accLayoutStart('Antenne Edge', 'platform/edge_devices.php');
                         <strong><?php echo e((string) $d['name']); ?></strong>
                         <?php if (!(int) $d['active']): ?><div class="hq-muted">off</div><?php endif; ?>
                     </td>
-                    <td><?php echo e((string) ($d['branch_name'] ?? '')); ?></td>
+                    <td>
+                        <?php echo e((string) ($d['branch_name'] ?? '')); ?>
+                        <?php if (trim((string) ($d['branch_address'] ?? '')) !== ''): ?>
+                            <div class="hq-muted"><?php echo e((string) $d['branch_address']); ?></div>
+                        <?php endif; ?>
+                    </td>
                     <td><?php echo e((string) ($d['muster_point'] ?? '') ?: '—'); ?></td>
                     <td><code><?php echo e($tokMask); ?></code></td>
                     <td><?php echo e((string) ($d['last_seen_at'] ?? '') ?: '—'); ?></td>
@@ -197,9 +202,10 @@ accLayoutStart('Antenne Edge', 'platform/edge_devices.php');
                         <?php endforeach; ?>
                     </select>
                 </label>
-                <label>Punto di raccolta
+                <label>Posizione
                     <input name="muster_point" maxlength="255"
-                           value="<?php echo e((string) ($editing['muster_point'] ?? '')); ?>">
+                           value="<?php echo e((string) ($editing['muster_point'] ?? '')); ?>"
+                           placeholder="Dove va montata l’antenna">
                 </label>
                 <label>Note
                     <input name="note" maxlength="255"

@@ -2168,6 +2168,18 @@ body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
 }
 .hq-help-floating[hidden] { display: none !important; }
 
+.hq-edge-place-company {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    align-items: baseline;
+    margin: 0 0 8px;
+}
+.hq-edge-place-company span {
+    color: var(--muted);
+    font-size: 0.82rem;
+    font-weight: 650;
+}
 .hq-form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

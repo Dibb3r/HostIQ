@@ -35,7 +35,7 @@ Non appena identità + sede + ingresso sono ok, la **console si sblocca da sola*
 | **Emergenza** | Punto di raccolta e notifiche | Admin, oppure reception con privilegio `emergency` |
 | **Console** | Utenti login + link moduli | Solo **amministratore azienda** |
 | **Anagrafiche** | Persone + ruoli H&S + (opzionale) accesso app | Solo admin |
-| **Sedi** | Linguette **Sedi / Ingressi / Zone / Badge / Antenne Edge**. Sequenza sede → ingresso → badge. Zone e antenne restano legate alla sede | Admin vede tutte le linguette. Reception vede solo **Ingressi** con `gates` e **Badge** con `badges` |
+| **Sedi** | Linguette **Sedi / Ingressi / Zone / Badge / Antenne Edge**. Sequenza sede → ingresso → badge. In Antenne Edge la sezione Collocazione indica azienda, sede e posizione di montaggio | Admin vede tutte le linguette. Reception vede solo **Ingressi** con `gates` e **Badge** con `badges` |
 | **Sale riunioni** (config catalogo) | Sale per sede / calendario sala | Admin, oppure `meetings` |
 | **Autenticazione aziendale** | Posta + WhatsApp | **Solo admin** (non basta `meetings`) |
 | **Identità aziendale** | Nome, logo, Pantone/hex + privacy | Admin, oppure `company` |

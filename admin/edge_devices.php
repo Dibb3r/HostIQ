@@ -12,6 +12,9 @@ hqRequireTenantOps();
 hqEdgeDevicesEnsureSchema($pdo);
 
 $branches = accBranches();
+$companyId = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+$companyName = accCompany($pdo);
+$placements = hqEdgeBranchPlacements($pdo, $companyId);
 $editId = (int) ($_GET['edit'] ?? 0);
 $editing = $editId > 0 ? hqEdgeDeviceById($pdo, $editId) : null;
 $flashToken = (string) ($_SESSION['hq_edge_new_token'] ?? '');
@@ -98,10 +101,51 @@ hqSitesHubRenderTabs('edge');
 <?php if (!$branches): ?>
     <p class="banner is-err">
         Nessuna sede: crea prima una sede in
-        <a href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Impostazioni → Sedi</a>
+        <a href="<?php echo e(accAppUrl('admin/branches.php')); ?>">Sedi</a>
         (con punto di raccolta).
     </p>
 <?php endif; ?>
+
+<section class="hq-panel">
+    <header class="hq-panel-head">
+        <div>
+            <h2>Collocazione</h2>
+            <p>Azienda, sede e posizione in cui va montata l’antenna.</p>
+        </div>
+    </header>
+    <p class="hq-edge-place-company"><span>Azienda</span> <strong><?php echo e($companyName); ?></strong></p>
+    <?php if (!$placements): ?>
+        <p class="note">Nessuna sede attiva: la posizione si definisce sulla sede.</p>
+    <?php else: ?>
+        <div class="hq-table-wrap">
+            <table class="hq-table">
+                <thead>
+                <tr>
+                    <th>Sede</th>
+                    <th>Indirizzo</th>
+                    <th>Posizione</th>
+                </tr>
+                </thead>
+                <tbody>
+                <?php foreach ($placements as $place): ?>
+                    <tr>
+                        <td><strong><?php echo e($place['name']); ?></strong></td>
+                        <td><?php echo e($place['address'] !== '' ? $place['address'] : '—'); ?></td>
+                        <td>
+                            <?php if ($place['assembly_point'] !== ''): ?>
+                                <?php echo e($place['assembly_point']); ?>
+                            <?php else: ?>
+                                <span class="hq-muted">Da indicare in</span>
+                                <a href="<?php echo e(accAppUrl('admin/branches.php?edit=' . (int) $place['id'])); ?>">Sedi</a>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
+    <?php endif; ?>
+</section>
 
 <section class="hq-panel">
     <header class="hq-panel-head hq-toolbar">
@@ -120,9 +164,10 @@ hqSitesHubRenderTabs('edge');
             <table class="hq-table">
                 <thead>
                 <tr>
+                    <th>Azienda</th>
                     <th>Nome</th>
                     <th>Sede</th>
-                    <th>Punto raccolta</th>
+                    <th>Posizione</th>
                     <th>Token</th>
                     <th>Ultimo segnale</th>
                     <th></th>
@@ -137,13 +182,19 @@ hqSitesHubRenderTabs('edge');
                         : '—';
                     ?>
                     <tr>
+                        <td><?php echo e((string) (($d['company_name'] ?? '') !== '' ? $d['company_name'] : $companyName)); ?></td>
                         <td>
                             <strong><?php echo e((string) $d['name']); ?></strong>
                             <?php if (!(int) $d['active']): ?>
                                 <div class="hq-muted">Disattivata</div>
                             <?php endif; ?>
                         </td>
-                        <td><?php echo e((string) ($d['branch_name'] ?? accBranchName((int) $d['branch_id']))); ?></td>
+                        <td>
+                            <?php echo e((string) ($d['branch_name'] ?? accBranchName((int) $d['branch_id']))); ?>
+                            <?php if (trim((string) ($d['branch_address'] ?? '')) !== ''): ?>
+                                <div class="hq-muted"><?php echo e((string) $d['branch_address']); ?></div>
+                            <?php endif; ?>
+                        </td>
                         <td><?php echo e((string) ($d['muster_point'] ?? '') ?: '—'); ?></td>
                         <td><code><?php echo e($tokMask); ?></code></td>
                         <td><?php echo e((string) ($d['last_seen_at'] ?? '') ?: 'mai'); ?></td>
@@ -200,6 +251,9 @@ hqSitesHubRenderTabs('edge');
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo (int) ($editing['id'] ?? 0); ?>">
                 <div class="hq-form-grid">
+                    <label>Azienda
+                        <input value="<?php echo e($companyName); ?>" readonly>
+                    </label>
                     <label>Nome<?php echo hqFieldHelp('Es. Antenna raccolta nord, Cancello cantiere A.'); ?>
                         <input name="name" required maxlength="120"
                                value="<?php echo e((string) ($editing['name'] ?? '')); ?>"
@@ -216,7 +270,7 @@ hqSitesHubRenderTabs('edge');
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Punto di raccolta<?php echo hqFieldHelp('Etichetta sul badge in raccolta; se vuoto usa quello della sede.'); ?>
+                    <label>Posizione<?php echo hqFieldHelp('Dove va montata l’antenna. Se vuoto usa il punto di raccolta della sede.'); ?>
                         <input name="muster_point" maxlength="255"
                                value="<?php echo e((string) ($editing['muster_point'] ?? '')); ?>"
                                placeholder="Es. Parcheggio nord">
