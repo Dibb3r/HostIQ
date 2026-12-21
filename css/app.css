@@ -1557,6 +1557,11 @@ body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
     object-fit: cover !important;
     border-radius: 0 !important;
 }
+.stage-scan-camera-btn {
+    width: 100%;
+    min-height: 48px;
+    margin: 4px 0 2px;
+}
 .stage-scan-manual {
     display: grid;
     gap: 6px;

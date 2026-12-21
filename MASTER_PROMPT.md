@@ -448,6 +448,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 | Data | Nota |
 |------|------|
 | 21/12/2026 | Kiosk: scan QR non avviava la camera dopo soft-nav (scan.js prima di html5-qrcode); script in ordine + attesa libreria |
+| 21/12/2026 | Kiosk: pulsante «Attiva fotocamera» (gesto utente) così Chrome chiede il permesso; il QR non usa il microfono |
 | 19/12/2026 | Sale: l’invito ospite include QR e codice; il QR è inline nel messaggio |
 | 19/12/2026 | Sale: inviti riunione usano Posta Core-One se il tenant non ha posta; flash se l’invio non parte |
 | 19/12/2026 | Sale: orari data/inizio/fine stile Outlook; viste prenotazione/agenda/dettaglio più compatte |

@@ -18,7 +18,7 @@ $playlist = accKioskStageBegin($pdo, $out ? 'Uscita' : 'Check-in');
             <header class="stage-scan-head">
                 <p class="stage-kicker"><?php echo $out ? 'Uscita' : 'Check-in'; ?></p>
                 <h1 class="stage-title">Inquadra il QR</h1>
-                <p class="stage-lead" id="scan-status">Avvio fotocamera…</p>
+                <p class="stage-lead" id="scan-status">Tocca «Attiva fotocamera» per inquadrare il QR.</p>
             </header>
 
             <div class="reader stage-scan-reader">
@@ -27,6 +27,7 @@ $playlist = accKioskStageBegin($pdo, $out ? 'Uscita' : 'Check-in');
                      data-mode="<?php echo $out ? 'out' : 'in'; ?>"
                      data-facing="<?php echo e($cameraFacing); ?>"></div>
             </div>
+            <button type="button" class="btn btn-primary stage-scan-camera-btn" id="scan-camera-go">Attiva fotocamera</button>
 
             <div class="stage-scan-manual">
                 <label class="stage-scan-manual-label" for="scan-manual">Oppure codice RFID / invito / link pass</label>
