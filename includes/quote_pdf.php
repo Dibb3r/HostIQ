@@ -9,7 +9,15 @@ declare(strict_types=1);
 
 function hqQuotePdfDir(int $companyId): string
 {
-    return dirname(__DIR__) . '/uploads/quotes/' . max(0, $companyId);
+    $root = dirname(__DIR__) . '/uploads/quotes';
+    if (!is_dir($root)) {
+        @mkdir($root, 0775, true);
+    }
+    $deny = $root . '/.htaccess';
+    if (is_dir($root) && !is_file($deny)) {
+        @file_put_contents($deny, "Require all denied\n");
+    }
+    return $root . '/' . max(0, $companyId);
 }
 
 function hqQuotePdfWinAnsi(string $text): string
