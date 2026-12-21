@@ -27,19 +27,51 @@
         return path.indexOf('/kiosk/emergenza.php') === -1;
     }
 
-    function activateScripts(root) {
-        var list = root.querySelectorAll('script');
-        Array.prototype.forEach.call(list, function (old) {
-            var neu = document.createElement('script');
-            Array.prototype.forEach.call(old.attributes || [], function (attr) {
-                neu.setAttribute(attr.name, attr.value);
-            });
-            if (!old.src) {
-                neu.textContent = old.textContent;
-            }
-            neu.setAttribute('data-kiosk-page-script', '1');
-            old.replaceWith(neu);
+    function copyScript(old) {
+        var neu = document.createElement('script');
+        Array.prototype.forEach.call(old.attributes || [], function (attr) {
+            neu.setAttribute(attr.name, attr.value);
         });
+        if (!old.src) {
+            neu.textContent = old.textContent;
+        } else {
+            // Script dinamici sono async: scan.js partirebbe prima di html5-qrcode.
+            neu.async = false;
+        }
+        neu.setAttribute('data-kiosk-page-script', '1');
+        return neu;
+    }
+
+    function loadScriptNode(old, host, replaceNode) {
+        return new Promise(function (resolve) {
+            var neu = copyScript(old);
+            if (old.src) {
+                neu.onload = function () { resolve(); };
+                neu.onerror = function () { resolve(); };
+            }
+            if (replaceNode) {
+                replaceNode.replaceWith(neu);
+            } else {
+                host.appendChild(neu);
+            }
+            if (!old.src) {
+                resolve();
+            }
+        });
+    }
+
+    function runInOrder(nodes, host, replace) {
+        var chain = Promise.resolve();
+        Array.prototype.forEach.call(nodes, function (node) {
+            chain = chain.then(function () {
+                return loadScriptNode(node, host, replace ? node : null);
+            });
+        });
+        return chain;
+    }
+
+    function activateScripts(root) {
+        return runInOrder(root.querySelectorAll('script'), root, true);
     }
 
     function clearPageScripts() {
@@ -61,22 +93,20 @@
 
     function injectExternalScripts(doc) {
         var main = doc.querySelector('main');
-        if (!main) return;
+        if (!main) return Promise.resolve();
         var host = document.querySelector('main') || document.body;
+        var nodes = [];
         Array.prototype.forEach.call(main.children, function (node) {
             if (node.tagName !== 'SCRIPT') return;
             var src = node.getAttribute('src') || '';
             if (src.indexOf('kiosk-nav.js') !== -1) return;
-            var neu = document.createElement('script');
-            Array.prototype.forEach.call(node.attributes || [], function (attr) {
-                neu.setAttribute(attr.name, attr.value);
-            });
-            if (!node.src) {
-                neu.textContent = node.textContent;
-            }
-            neu.setAttribute('data-kiosk-page-script', '1');
-            host.appendChild(neu);
+            nodes.push(node);
         });
+        return runInOrder(nodes, host, false);
+    }
+
+    function finishBusy() {
+        busy = false;
     }
 
     function softGo(url, push) {
@@ -106,8 +136,6 @@
                 }
 
                 curCenter.innerHTML = nextCenter.innerHTML;
-                activateScripts(curCenter);
-                injectExternalScripts(doc);
 
                 var stage = document.querySelector('.welcome-stage');
                 var nextStage = doc.querySelector('.welcome-stage');
@@ -123,13 +151,15 @@
 
                 keepVideoAlive();
                 document.dispatchEvent(new CustomEvent('kiosk:view', { detail: { url: result.url || url } }));
+
+                return activateScripts(curCenter).then(function () {
+                    return injectExternalScripts(doc);
+                });
             })
             .catch(function () {
                 window.location.assign(url);
             })
-            .finally(function () {
-                busy = false;
-            });
+            .finally(finishBusy);
     }
 
     function go(url) {

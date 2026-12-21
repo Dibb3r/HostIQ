@@ -12,7 +12,8 @@
     var scanner = null;
     var scanning = false;
     var submitted = false;
-    var cameraReady = typeof Html5Qrcode !== 'undefined' && !!root;
+    var cameraReady = false;
+    var booted = false;
 
     var scanConfig = {
         fps: 15,
@@ -184,9 +185,14 @@
         });
     }
 
-    if (!cameraReady) {
-        setStatus('Lettore QR non disponibile. Puoi comunque digitare il codice RFID o invito.');
-    } else {
+    function bootScanner() {
+        if (booted) return;
+        booted = true;
+        cameraReady = typeof Html5Qrcode !== 'undefined' && !!root;
+        if (!cameraReady) {
+            setStatus('Lettore QR non disponibile. Puoi comunque digitare il codice RFID o invito.');
+            return;
+        }
         startScanner();
 
         document.addEventListener('kiosk:beforeview', function () {
@@ -203,5 +209,21 @@
                 startScanner();
             }
         });
+    }
+
+    function waitForQrLib(attempt) {
+        if (typeof Html5Qrcode !== 'undefined' || attempt >= 40) {
+            bootScanner();
+            return;
+        }
+        setTimeout(function () {
+            waitForQrLib(attempt + 1);
+        }, 50);
+    }
+
+    if (!root) {
+        setStatus('Lettore QR non disponibile. Puoi comunque digitare il codice RFID o invito.');
+    } else {
+        waitForQrLib(0);
     }
 })();

@@ -41,6 +41,6 @@ $playlist = accKioskStageBegin($pdo, $out ? 'Uscita' : 'Check-in');
 <?php
 accKioskStageEnd($playlist);
 ?>
-<script src="<?php echo e(accAppUrl('js/vendor/html5-qrcode.min.js')); ?>" data-kiosk-page-script="1"></script>
-<script src="<?php echo e(accAppUrl('js/scan.js')); ?>?v=7" data-kiosk-page-script="1"></script>
+<script src="<?php echo e(accAppUrl('js/vendor/html5-qrcode.min.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/vendor/html5-qrcode.min.js')); ?>" data-kiosk-page-script="1"></script>
+<script src="<?php echo e(accAppUrl('js/scan.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/scan.js')); ?>" data-kiosk-page-script="1"></script>
 <?php accKioskEnd($gate); ?>
