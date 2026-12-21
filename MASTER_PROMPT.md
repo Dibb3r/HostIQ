@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 21/12/2026 — Preventivi: intervento, PDF e storico in app (locale)
+> **Ultimo aggiornamento:** 21/12/2026 — Sedi ACL e preventivi (intervento, PDF, storico) in produzione
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -312,8 +312,9 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 - Collaudo sale / calendario / QR (già baseline)  
 - Collaudo mail emergenza **in cloud**  
 - Collaudo WhatsApp allerta (template Meta + numeri reali)  
-- Collaudo locale Sedi/Ingressi/Badge (ACL per varco) — in locale, deploy dopo OK  
-- Collaudo locale preventivi: intervento, PDF, storico — in locale, deploy dopo OK  
+- Collaudo cloud Sedi/Ingressi/Badge (ACL per varco)  
+- Collaudo cloud preventivi: intervento, PDF, storico  
+- Listino intervento: impostare l’importo in Platform → Piani (default 0)  
 
 - Validazione legale (avvocato)  
 - Hardening / **pentest** esterno  
@@ -451,8 +452,9 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
-| 21/12/2026 | Preventivi: intervento listino modificabile in offerta, PDF archiviato, storico in app. Locale, no prod |
-| 21/12/2026 | Sedi: linguette Sedi/Ingressi/Badge; badge accettato solo sugli ingressi scelti; ospite sulla visita. Locale, no prod |
+| 21/12/2026 | Deploy prod `a8be8ee`: sedi ACL + preventivi intervento/PDF/storico; cartella PDF chiusa sul volume uploads |
+| 21/12/2026 | Preventivi: intervento listino modificabile in offerta, PDF archiviato, storico in app |
+| 21/12/2026 | Sedi: linguette Sedi/Ingressi/Badge; badge accettato solo sugli ingressi scelti; ospite sulla visita |
 | 21/12/2026 | Kiosk: scan QR non avviava la camera dopo soft-nav (scan.js prima di html5-qrcode); script in ordine + attesa libreria |
 | 21/12/2026 | Kiosk: pulsante «Attiva fotocamera» (gesto utente) così Chrome chiede il permesso; il QR non usa il microfono |
 | 21/12/2026 | Kiosk: scanner QR come Accoglienza Prasco — Html5Qrcode parte da solo; niente getUserMedia di prova che fermava la camera |
