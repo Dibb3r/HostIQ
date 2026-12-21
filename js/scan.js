@@ -87,14 +87,6 @@
         });
     }
 
-    function cameraConfig(mode) {
-        return {
-            facingMode: mode,
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-        };
-    }
-
     function startWithFacing(mode) {
         var onSuccess = function (text) {
             var found = extract(text);
@@ -103,14 +95,17 @@
                 go(found);
             });
         };
-        return scanner.start(
-            { facingMode: { exact: mode }, width: { ideal: 1920 }, height: { ideal: 1080 } },
-            scanConfig,
-            onSuccess,
-            function () { /* nessuno frame utile */ }
-        ).catch(function () {
+        // html5-qrcode accetta un solo vincolo: facingMode oppure deviceId.
+        return Promise.resolve().then(function () {
             return scanner.start(
-                cameraConfig(mode),
+                { facingMode: { exact: mode } },
+                scanConfig,
+                onSuccess,
+                function () { /* nessuno frame utile */ }
+            );
+        }).catch(function () {
+            return scanner.start(
+                { facingMode: mode },
                 scanConfig,
                 onSuccess,
                 function () { /* nessuno frame utile */ }
