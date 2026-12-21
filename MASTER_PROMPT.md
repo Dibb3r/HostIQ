@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 21/12/2026 — Sedi: linguette Zone e Antenne Edge, ciascuna solo col permesso
+> **Ultimo aggiornamento:** 21/12/2026 — Git pull solo nel menu Platform
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -452,6 +452,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 21/12/2026 | Git pull solo Platform Core-One; tolto dal menu amministratore azienda |
 | 21/12/2026 | Sedi: linguette Zone e Antenne Edge; Schermo welcome resta fuori; ogni linguetta solo col permesso |
 | 21/12/2026 | Stampa QR: badge personali senza etichetta Visitatore e senza «da non riconsegnare»; l’ospite resta con riconsegna |
 | 21/12/2026 | Form badge: Ingressi accettati affiancati se c’è spazio; se vanno a capo lo spazio tra le voci resta stretto |

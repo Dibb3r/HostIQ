@@ -5,10 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/db_connect.php';
 require_once dirname(__DIR__) . '/includes/git_pull.php';
 
-if (!accIsAdmin()) {
-    http_response_code(403);
-    exit('Solo un amministratore può aggiornare da GitHub.');
-}
+hqRequirePlatform();
 
 $pullOutput = '';
 $pullHints = [];

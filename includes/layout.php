@@ -48,6 +48,7 @@ function accLayoutStart(string $title, string $active): void
             'platform/email_logs.php' => ['Log email', 'clock'],
             'platform/system_logs.php' => ['Log sistema', 'clock'],
             'platform/impersonate.php' => ['Simula utenti', 'eye'],
+            'admin/git_pull.php' => ['Git pull', 'in'],
         ];
     } elseif ($partnerHome) {
         $nav = [
@@ -106,9 +107,6 @@ function accLayoutStart(string $title, string $active): void
             }
             if (accIsAdmin($user) || accCan('company', $user)) {
                 $settingsNav['admin/settings.php'] = ['Identità aziendale', 'settings'];
-            }
-            if (accIsAdmin($user) && !$isPlatform) {
-                $settingsNav['admin/git_pull.php'] = ['Git pull', 'in'];
             }
         }
     }
