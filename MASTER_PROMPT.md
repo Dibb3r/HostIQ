@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 22/12/2026 — Nuovo preventivo: campi da piano + etichetta
+> **Ultimo aggiornamento:** 22/12/2026 — PDF offerta commerciale (logo, tabella, IVA)
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -168,7 +168,7 @@ Presenti nella sede/cantiere del gate (+ SW facciale se configurato). Se la racc
 Piani, initial/addon/renewal in `platform/billing.php`.  
 Cliente: `admin/quotes.php` → `requested` / `quoted` / `paid`.  
 Intervento installazione/configurazione: default `billing_plans.install_cents`, modificabile in offerta; one-shot anche con noleggio HW.  
-PDF archiviato in `uploads/quotes/` e servito da `quote_pdf.php`. Storico `company_order_events`.  
+PDF offerta commerciale (logo, intestazione, cliente, tabella, totali e IVA) archiviato in `uploads/quotes/` e servito da `quote_pdf.php`. Storico `company_order_events`.  
 Creazione tenant: **utenti fatturati / max utenti** da `included_users` del piano (non default legacy 100/10).
 
 ### 4.8 Partner / vendite indirette
@@ -282,7 +282,7 @@ Core-One
 | Mail tenant | Microsoft / Google / SMTP (`admin/auth_mail.php`) |
 | WhatsApp emergenza | Meta Cloud API; messaggio/foto/mode per sede; board + auto |
 | Sale | Prenotazioni + Graph/Teams e Google Calendar/Meet soft-fail |
-| Billing + preventivi HW | Listino + quotes; intervento; PDF + storico; mail cliente+Core-One(+partner); UI billing tab |
+| Billing + preventivi HW | Listino + quotes; intervento; PDF offerta (logo, anagrafiche, tabella, totali, IVA) + storico; mail cliente+Core-One(+partner); UI billing tab |
 | Anagrafiche | Accesso app + privilegi + ruoli H&S (RLS/RSPP/…) |
 | Zone | Voce unica Ufficio / Magazzino / Cantiere; area visita `cantiere` |
 | Badge RFID | Stock acquistati; form ospite/anagrafica/referente; unicità `(company_id, numero/RFID)`; 1 persona→1 badge; QR `badge.php` + TCPDF vendored |
@@ -452,6 +452,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 22/12/2026 | PDF preventivo: offerta commerciale con logo HostIQ, intestazione, cliente, tabella articoli, totali e IVA |
 | 22/12/2026 | Billing: «Nuovo preventivo»; al cambio piano si compilano utenti, badge minimi e intervento di listino |
 | 22/12/2026 | Catalogo: Piano base legacy → Base; elenco tenant mostra il piano di listino; banner offerta iniziale solo senza materiale pagato |
 | 22/12/2026 | Fix E2E: grafici dashboard in euro; margine noleggio (markup HW, canone solo SaaS); PDF prezzi cliente; Platform stima/noleggio; kiosk dal varco |

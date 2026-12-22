@@ -12,10 +12,18 @@ if (!$order || !hqQuotePdfCanAccess($pdo, $order)) {
 }
 
 $path = hqQuotePdfAbsolutePath($order);
-if ($path === '') {
-    hqQuotePdfStore($pdo, $orderId);
-    $order = hqBillingOrderById($pdo, $orderId) ?? $order;
-    $path = hqQuotePdfAbsolutePath($order);
+if ($path === '' || hqQuotePdfNeedsRebuild($path)) {
+    $stored = hqQuotePdfStore($pdo, $orderId);
+    $fresh = hqBillingOrderById($pdo, $orderId);
+    if (is_array($fresh)) {
+        $order = $fresh;
+    }
+    $rebuilt = hqQuotePdfAbsolutePath($order);
+    if ($rebuilt !== '') {
+        $path = $rebuilt;
+    } elseif ($stored === '' && $path === '') {
+        $path = '';
+    }
 }
 if ($path === '') {
     http_response_code(404);

@@ -115,7 +115,7 @@ In Billing le richieste aperte mostrano anche «via Partner» se il tenant è di
 
 **Intervento** (installazione / configurazione): default nel listino (`platform/plans.php`), modificabile in offerta. È one-shot anche se l’HW è a noleggio. Se il listino è 0, l’importo si definisce in offerta.
 
-**PDF**: all’emissione l’offerta viene archiviata e si scarica da Billing / Preventivi / Offerte canale. Lo **storico preventivi** resta in app anche se il movimento viene eliminato.
+**PDF**: all’emissione l’offerta viene archiviata come documento commerciale (logo HostIQ, intestazione Core-One o partner, cliente, tabella articoli, riga totali, IVA e riepilogo canone/noleggio) e si scarica da Billing / Preventivi / Offerte canale. Lo **storico preventivi** resta in app anche se il movimento viene eliminato. L’apertura di un PDF vecchio lo rigenera nel nuovo layout.
 
 ---
 
