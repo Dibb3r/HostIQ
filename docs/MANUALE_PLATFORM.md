@@ -102,7 +102,7 @@ Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 | Richiesta cliente (diretta) | Preventivi → `requested` → **Invia offerta** (`quoted`) → (OK commerciale fuori app) → **Segna pagato** |
 | Richiesta cliente (canale) | Notifica partner + Core-One; **il partner** emette con **Invia offerta** su `partner/quotes.php` (tu puoi intervenire da Billing). Nessun «Accetta» in-app dal cliente |
 | Add-on solo utenti | HW one-shot = 0; in mail/UI compaiono **canone listino / cliente / canale** (`/ mese`) |
-| Movimento Platform | **Nuovo movimento** / bozza → **Modifica** / **Invia offerta** / **Segna pagato** / **Elimina** |
+| Preventivo Platform | **Nuovo preventivo** / bozza → **Modifica** / **Invia offerta** / **Segna pagato** / **Elimina**. Al cambio piano si aggiornano utenti inclusi, badge minimi e importo intervento di listino |
 | Totali canale | Listino HW, **customer_total** (one-shot; 0 se noleggio), **channel_total** (HW 100%), **\*_monthly_cents** (SaaS), **hw_lease_***; pagamenti Core-One = channel HW (+ rinnovi con commission) |
 
 Ad ogni cambio stato (`requested` / `quoted` / `paid` / `canceled`) parte una mail:

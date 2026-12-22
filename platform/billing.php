@@ -334,7 +334,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         <div class="btn-row">
             <a class="btn" href="<?php echo e(accAppUrl('platform/plans.php')); ?>">Listino</a>
             <?php if ($company && $plan): ?>
-                <a class="btn btn-primary" href="<?php echo e(accAppUrl($billingBase . '&new=1')); ?>">Nuovo movimento</a>
+                <a class="btn btn-primary" href="<?php echo e(accAppUrl($billingBase . '&new=1')); ?>">Nuovo preventivo</a>
             <?php endif; ?>
         </div>
     </header>
@@ -665,7 +665,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
     <div class="hq-glass-dialog hq-billing-order-dialog" role="dialog" aria-modal="true" aria-labelledby="billing-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
-                <h2 id="billing-form-title"><?php echo $isEditingOrder ? 'Modifica movimento' : 'Nuovo movimento'; ?></h2>
+                <h2 id="billing-form-title"><?php echo $isEditingOrder ? 'Modifica preventivo' : 'Nuovo preventivo'; ?></h2>
                 <p class="hq-muted">
                     <?php if ($isEditingOrder): ?>
                         Aggiorna quantità, piano o stato; poi salva. L’offerta parte solo con «Invia offerta».
@@ -702,7 +702,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                         </select>
                     </label>
                     <label>Piano<?php echo hqFieldHelp('Piano usato per prezzi unitari di questa registrazione.'); ?>
-                        <select name="plan_id" id="billing-plan">
+                        <select name="plan_id" id="billing-plan" data-is-new="<?php echo $isEditingOrder ? '0' : '1'; ?>">
                             <?php foreach ($plans as $p): ?>
                                 <option value="<?php echo (int) $p['id']; ?>"
                                     <?php echo (int) $p['id'] === $formPlanId ? 'selected' : ''; ?>
@@ -785,7 +785,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                 <p class="hint hq-billing-summary" id="billing-summary"></p>
                 <div class="btn-row">
                     <button class="btn btn-primary" type="submit">
-                        <?php echo $isEditingOrder ? 'Salva modifiche' : 'Registra ordine'; ?>
+                        <?php echo $isEditingOrder ? 'Salva modifiche' : 'Registra preventivo'; ?>
                     </button>
                     <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
                 </div>
@@ -821,6 +821,33 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             extra: Number(opt.getAttribute('data-badge-extra') || form.getAttribute('data-badge-extra') || 20),
             included: Number(opt.getAttribute('data-included') || 100)
         };
+    }
+    function eurInput(cents) {
+        return (Math.max(0, cents) / 100).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).replace(/\s/g, '');
+    }
+    function parseEurInput(raw) {
+        var s = String(raw || '').trim().replace(/\s/g, '').replace(',', '.');
+        if (s === '') return null;
+        var n = Number(s);
+        return isFinite(n) ? Math.round(Math.max(0, n) * 100) : null;
+    }
+    function syncFromPlan() {
+        var u = units();
+        var kind = kindEl.value;
+        var emp = Math.max(0, Number(empEl.value || 0));
+        var minBad = emp + u.extra;
+        var installEurEl = document.getElementById('billing-install-eur');
+
+        if (kind === 'initial' || kind === 'renewal') {
+            usersEl.value = String(u.included);
+        }
+        if (kind === 'initial') {
+            badEl.value = String(minBad);
+        }
+        if (kind !== 'renewal' && installEurEl) {
+            installEurEl.value = u.install > 0 ? eurInput(u.install) : '';
+        }
+        minEl.textContent = String(minBad);
     }
     function setVisible(sel, on) {
         document.querySelectorAll(sel).forEach(function (el) {
@@ -954,8 +981,21 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             }
         }
     });
+    planEl.addEventListener('change', function () {
+        syncFromPlan();
+        recalc();
+    });
+    kindEl.addEventListener('change', function () {
+        if (planEl.getAttribute('data-is-new') === '1') {
+            syncFromPlan();
+        }
+        recalc();
+    });
     ['change', 'input'].forEach(function (ev) {
-        form.addEventListener(ev, recalc);
+        form.addEventListener(ev, function (e) {
+            if (e && e.target === planEl) return;
+            recalc();
+        });
     });
     recalc();
 })();

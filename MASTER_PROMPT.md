@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 22/12/2026 — Catalogo Base, piano tenant in elenco, banner offerta iniziale
+> **Ultimo aggiornamento:** 22/12/2026 — Nuovo preventivo: campi da piano + etichetta
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -452,6 +452,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 22/12/2026 | Billing: «Nuovo preventivo»; al cambio piano si compilano utenti, badge minimi e intervento di listino |
 | 22/12/2026 | Catalogo: Piano base legacy → Base; elenco tenant mostra il piano di listino; banner offerta iniziale solo senza materiale pagato |
 | 22/12/2026 | Fix E2E: grafici dashboard in euro; margine noleggio (markup HW, canone solo SaaS); PDF prezzi cliente; Platform stima/noleggio; kiosk dal varco |
 | 21/12/2026 | Antenne Edge: sezione Collocazione con azienda, sede, indirizzo e posizione di montaggio |
