@@ -245,6 +245,41 @@ function hqBillingDefaultPlan(PDO $pdo): ?array
     return $plans[0] ?? null;
 }
 
+/** Nome del piano di listino del tenant. Vuoto se manca plan_id. */
+function hqBillingCompanyPlanLabel(PDO $pdo, array $company): string
+{
+    $planId = (int) ($company['plan_id'] ?? 0);
+    if ($planId <= 0) {
+        return '—';
+    }
+    $plan = hqBillingPlanById($pdo, $planId);
+    $name = trim((string) ($plan['name'] ?? ''));
+    return $name !== '' ? $name : '—';
+}
+
+/**
+ * Materiale già fornito: acquisto iniziale pagato, stock antenne/badge,
+ * oppure un ordine pagato con HW. Evita il banner «offerta iniziale mancante».
+ */
+function hqBillingCompanyHasPaidMaterial(PDO $pdo, array $company): bool
+{
+    if ((int) ($company['antennas_qty'] ?? 0) > 0 || (int) ($company['badges_qty'] ?? 0) > 0) {
+        return true;
+    }
+    $companyId = (int) ($company['id'] ?? 0);
+    if ($companyId <= 0) {
+        return false;
+    }
+    $st = $pdo->prepare(
+        "SELECT 1 FROM company_orders
+         WHERE company_id = ? AND status = 'paid'
+           AND (kind = 'initial' OR antennas_qty > 0 OR badges_qty > 0)
+         LIMIT 1"
+    );
+    $st->execute([$companyId]);
+    return (bool) $st->fetchColumn();
+}
+
 /**
  * Listino ufficiale HostIQ (outdoor muster + SaaS aggressivo).
  * Antenna = kit reader IP65 PoE al punto raccolta; badge programmato.
@@ -347,6 +382,56 @@ function hqBillingEnsureCatalogPlans(PDO $pdo): void
     foreach (['standard', 'pro', 'piano-base'] as $legacyCode) {
         $pdo->prepare('UPDATE billing_plans SET active = 0 WHERE code = ?')->execute([$legacyCode]);
     }
+
+    hqBillingUpgradeLegacyBasePlan($pdo);
+}
+
+/**
+ * Il seed non sovrascrive i piani già presenti. Il vecchio «Piano base»
+ * (antenna 150 €, badge 5 €) resta però fuori catalogo: lo allinea a Base
+ * solo se ha ancora quei prezzi o quel nome. Un Base già ufficiale non si tocca.
+ */
+function hqBillingUpgradeLegacyBasePlan(PDO $pdo): void
+{
+    $st = $pdo->prepare('SELECT * FROM billing_plans WHERE code = ? LIMIT 1');
+    $st->execute(['base']);
+    $row = $st->fetch();
+    if (!$row) {
+        return;
+    }
+    $name = trim((string) ($row['name'] ?? ''));
+    $legacyName = strcasecmp($name, 'Piano base') === 0;
+    $legacyPrices = (int) ($row['antenna_cents'] ?? 0) === 15000
+        && (int) ($row['badge_cents'] ?? 0) === 500;
+    if (!$legacyName && !$legacyPrices) {
+        return;
+    }
+    $official = null;
+    foreach (hqBillingCatalogPlans() as $p) {
+        if ((string) $p['code'] === 'base') {
+            $official = $p;
+            break;
+        }
+    }
+    if (!$official) {
+        return;
+    }
+    $pdo->prepare(
+        'UPDATE billing_plans
+         SET name = ?, included_users = ?, user_month_cents = ?, antenna_cents = ?,
+             badge_cents = ?, badge_extra_min = ?, active = 1, sort_order = ?, notes = ?
+         WHERE id = ?'
+    )->execute([
+        (string) $official['name'],
+        (int) $official['included_users'],
+        (int) $official['user_month_cents'],
+        (int) $official['antenna_cents'],
+        (int) $official['badge_cents'],
+        (int) $official['badge_extra_min'],
+        (int) $official['sort_order'],
+        (string) $official['notes'],
+        (int) $row['id'],
+    ]);
 }
 
 /**

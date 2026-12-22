@@ -21,12 +21,12 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 | Voce | Path | Uso |
 |------|------|-----|
 | Dashboard | `platform/index.php` | Hub KPI + grafici (MRR, past due, preventivi, incassi in euro, pipeline per stato) · problematiche · ultimi pagamenti |
-| Tenant | `platform/tenants.php` | Crea/modifica aziende (filtri live), anagrafica fiscale, partner, Apri ambiente |
+| Tenant | `platform/tenants.php` | Crea/modifica aziende (filtri live), anagrafica fiscale, partner, Apri ambiente. In elenco il piano è quello di listino (Start/Base/Plus/Scale). |
 | Vendite indirette | `platform/partners.php` | Partner/rivenditori **o Office Rent** (`kind`), margine, login console partner |
 | Utenti | `platform/users.php` | Account platform / partner / tenant con **login**; filtri + raggruppo per azienda |
 | Simula utenti | `platform/impersonate.php` | Simula un login **oppure** Apri ambiente su tenant anche senza utenti |
 | Piani e listino | `platform/plans.php` | €/utente, antenna, badge, minimi |
-| Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti. In Gestisci si vedono noleggio e durata; la stima include la rata. |
+| Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti. In Gestisci si vedono noleggio e durata; la stima include la rata. Il banner «offerta iniziale mancante» compare solo se il tenant non ha ancora materiale pagato. |
 | Antenne Edge | `platform/edge_devices.php` | Token per-sede per reader outdoor → HTTPS cloud (no VPN) |
 | Dashboard | `platform/index.php` | KPI / grafici hub (`includes/stats.php`) |
 | **Posta Core-One** | `platform/mail.php` | **Tua** email notifiche (`support@…`) + SMTP invio (Aruba). Non è la posta del cliente. |
@@ -55,7 +55,7 @@ Le liste lunghe (utenti, tenant, partner, log) hanno **filtri live** in cima (co
 
 ## 3. Ciclo di vita tenant (vendita diretta)
 
-1. **Crea tenant** (nome, slug, piano). **Utenti fatturati** e **Max utenti** partono dagli utenti del piano (es. Base → 50); alzali solo se ne comprano di più. Listino catalogo: Start / Base / Plus / Scale (antenna outdoor kit €549, badge €1,20; canone €/ut. mese con fattura annuale in offerta).  
+1. **Crea tenant** (nome, slug, piano). **Utenti fatturati** e **Max utenti** partono dagli utenti del piano (es. Base → 50); alzali solo se ne comprano di più. Listino catalogo: Start / Base / Plus / Scale (antenna outdoor kit €549, badge €1,20; canone €/ut. mese con fattura annuale in offerta). Il vecchio «Piano base» di laboratorio viene allineato a Base.  
    Billing: `trialing` = prova, `ok` = in regola, `past_due` = ritardo pagamento, `canceled` = disdetto.  
 2. **Subito dopo: Pagamenti e rinnovi** → registra l’**acquisto iniziale** (offerta che il cliente riceve via email e deve accettare). HostIQ ti porta lì automaticamente alla creazione.  
 3. **Partner di canale** = «Vendita diretta Core-One» (vuoto) oppure collega un partner.  

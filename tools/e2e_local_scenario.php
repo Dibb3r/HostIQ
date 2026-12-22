@@ -170,6 +170,42 @@ function e2eHasPaidOrder(PDO $pdo, int $companyId, string $kind): bool
 echo "=== HostIQ E2E local scenario ===\n";
 echo "base_url={$baseUrl}\n";
 
+hqBillingEnsureSchema($pdo);
+$labPlanCodes = [
+    'demo' => 'base',
+    'e2e-cliente-nord' => 'base',
+    'e2e-cliente-sud' => 'plus',
+    'e2e-diretto-alpha' => 'start',
+    'e2e-diretto-beta' => 'scale',
+];
+$plan = hqBillingPlanByCode($pdo, 'base') ?: hqBillingDefaultPlan($pdo);
+if (!$plan) {
+    fwrite(STDERR, "Catalog plan Base missing\n");
+    exit(1);
+}
+$planId = (int) ($plan['id'] ?? 0);
+echo "plan_id={$planId} code=" . (string) ($plan['code'] ?? '') . " name=" . (string) ($plan['name'] ?? '') . "\n";
+
+function e2eLabPlanId(PDO $pdo, string $slug, int $fallbackId): int
+{
+    global $labPlanCodes;
+    $code = (string) ($labPlanCodes[$slug] ?? 'base');
+    $row = hqBillingPlanByCode($pdo, $code);
+    $id = (int) ($row['id'] ?? 0);
+    return $id > 0 ? $id : $fallbackId;
+}
+
+function e2eAssignLabPlan(PDO $pdo, string $slug, int $fallbackId): void
+{
+    $co = hqCompanyBySlug($pdo, $slug);
+    if (!$co) {
+        return;
+    }
+    $pid = e2eLabPlanId($pdo, $slug, $fallbackId);
+    $pdo->prepare('UPDATE companies SET plan_id = ? WHERE id = ?')->execute([$pid, (int) $co['id']]);
+    echo "lab_plan {$slug} plan_id={$pid}\n";
+}
+
 if (!$skipDemo) {
     $demo = hqCompanyBySlug($pdo, 'demo');
     if (!$demo) {
@@ -182,51 +218,7 @@ if (!$skipDemo) {
     } else {
         echo "demo_company=ok id=" . (int) $demo['id'] . "\n";
     }
-}
-
-$plan = hqBillingDefaultPlan($pdo);
-if (!$plan) {
-    $save = hqBillingPlanSave($pdo, [
-        'code' => 'base',
-        'name' => 'Piano base',
-        'included_users' => 100,
-        'user_month_cents' => 50,
-        'antenna_cents' => 15000,
-        'badge_cents' => 500,
-        'badge_extra_min' => 20,
-        'active' => 1,
-        'sort_order' => 10,
-        'notes' => 'E2E default',
-    ]);
-    if (empty($save['ok'])) {
-        fwrite(STDERR, 'Cannot create billing plan: ' . ($save['error'] ?? '?') . "\n");
-        exit(1);
-    }
-    $plan = hqBillingDefaultPlan($pdo);
-}
-$planId = (int) ($plan['id'] ?? 0);
-echo "plan_id={$planId} code=" . (string) ($plan['code'] ?? '') . "\n";
-
-// Realistic HW prices for E2E if still zero
-    $antennaCents = (int) ($plan['antenna_cents'] ?? 0);
-$badgeCents = (int) ($plan['badge_cents'] ?? 0);
-// Prezzi HW assenti o residuo bug (1 cent) → listino E2E realistico
-if ($antennaCents < 100 || $badgeCents < 100) {
-    hqBillingPlanSave($pdo, [
-        'code' => (string) $plan['code'],
-        'name' => (string) $plan['name'],
-        'included_users' => (int) ($plan['included_users'] ?? 100),
-        'user_month_cents' => (int) ($plan['user_month_cents'] ?? 50),
-        'antenna_cents' => $antennaCents < 100 ? 15000 : $antennaCents,
-        'badge_cents' => $badgeCents < 100 ? 500 : $badgeCents,
-        'badge_extra_min' => (int) ($plan['badge_extra_min'] ?? 20),
-        'active' => 1,
-        'sort_order' => (int) ($plan['sort_order'] ?? 10),
-        'notes' => (string) ($plan['notes'] ?? ''),
-    ], $planId);
-    $plan = hqBillingPlanById($pdo, $planId) ?: $plan;
-    echo "plan_prices_updated antenna_cents=" . (int) $plan['antenna_cents']
-        . " badge_cents=" . (int) $plan['badge_cents'] . "\n";
+    e2eAssignLabPlan($pdo, 'demo', $planId);
 }
 
 $partnersSpec = [
@@ -328,13 +320,14 @@ foreach ($partnersSpec as $ps) {
     $accounts[] = "partner|{$ps['login']}|" . E2E_PARTNER_PASS;
 
     $client = $ps['client'];
+    $clientPlanId = e2eLabPlanId($pdo, $client['slug'], $planId);
     $co = hqCompanyBySlug($pdo, $client['slug']);
     if ($co) {
         $cid = hqSaveCompany($pdo, [
             'name' => $client['name'],
             'slug' => $client['slug'],
             'plan' => 'business',
-            'plan_id' => $planId,
+            'plan_id' => $clientPlanId,
             'status' => 'active',
             'billing_status' => 'ok',
             'billing_email' => $client['admin_email'],
@@ -348,7 +341,7 @@ foreach ($partnersSpec as $ps) {
             'name' => $client['name'],
             'slug' => $client['slug'],
             'plan' => 'business',
-            'plan_id' => $planId,
+            'plan_id' => $clientPlanId,
             'status' => 'active',
             'billing_status' => 'ok',
             'billing_email' => $client['admin_email'],
@@ -387,13 +380,15 @@ foreach ($partnersSpec as $ps) {
 }
 
 foreach ($directSpec as $ds) {
+    $directPlanId = e2eLabPlanId($pdo, $ds['slug'], $planId);
+    $directPlan = hqBillingPlanById($pdo, $directPlanId) ?: $plan;
     $co = hqCompanyBySlug($pdo, $ds['slug']);
     if ($co) {
         $cid = hqSaveCompany($pdo, [
             'name' => $ds['name'],
             'slug' => $ds['slug'],
             'plan' => 'business',
-            'plan_id' => $planId,
+            'plan_id' => $directPlanId,
             'status' => 'active',
             'billing_status' => 'ok',
             'billing_email' => $ds['admin_email'],
@@ -407,7 +402,7 @@ foreach ($directSpec as $ds) {
             'name' => $ds['name'],
             'slug' => $ds['slug'],
             'plan' => 'business',
-            'plan_id' => $planId,
+            'plan_id' => $directPlanId,
             'status' => 'active',
             'billing_status' => 'ok',
             'billing_email' => $ds['admin_email'],
@@ -444,13 +439,13 @@ foreach ($directSpec as $ds) {
     $kioskUrls[$ds['slug']] = $baseUrl . '/kiosk/?g=' . $gate['token'];
 
     $employees = 12;
-    $extraMin = (int) ($plan['badge_extra_min'] ?? 20);
+    $extraMin = (int) ($directPlan['badge_extra_min'] ?? 20);
     $badges = $employees + $extraMin;
-    $users = (int) ($plan['included_users'] ?? 100);
+    $users = (int) ($directPlan['included_users'] ?? 100);
 
     if (!e2eHasPaidOrder($pdo, $cid, 'initial')) {
         $ord = hqBillingPlaceOrder($pdo, $cid, 'initial', [
-            'plan_id' => $planId,
+            'plan_id' => $directPlanId,
             'employees_declared' => $employees,
             'users_qty' => $users,
             'antennas_qty' => 2,
@@ -469,7 +464,7 @@ foreach ($directSpec as $ds) {
 
     if (!e2eHasPaidOrder($pdo, $cid, 'renewal')) {
         $ren = hqBillingPlaceOrder($pdo, $cid, 'renewal', [
-            'plan_id' => $planId,
+            'plan_id' => $directPlanId,
             'users_qty' => $users,
             'source' => 'platform',
         ], 'paid', date('Y-m', strtotime('+1 month')), 'E2E renewal');

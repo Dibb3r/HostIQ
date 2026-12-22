@@ -284,6 +284,10 @@ if ($orders) {
         }
     }
 }
+$hasPaidMaterial = $company ? hqBillingCompanyHasPaidMaterial($pdo, $company) : false;
+if ($hasPaidMaterial) {
+    $hasInitialPaid = true;
+}
 $billingTab = (string) ($_GET['tab'] ?? '');
 if (!in_array($billingTab, ['requests', 'orders', 'payments'], true)) {
     $billingTab = $openRequests ? 'requests' : 'orders';
@@ -356,7 +360,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                     </form>
                 </span>
             </p>
-        <?php elseif (!$hasInitialOffer && !$hasInitialPaid): ?>
+        <?php elseif (!$hasInitialOffer && !$hasPaidMaterial): ?>
             <p class="banner is-warn hq-billing-alert" role="status">
                 <strong>Offerta iniziale mancante.</strong>
                 Registra un «Acquisto iniziale» (poi Invia offerta → email al cliente).

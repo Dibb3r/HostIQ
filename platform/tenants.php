@@ -180,7 +180,7 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                         <div class="hq-muted"><?php echo e((string) $c['slug']); ?><?php echo (int) $c['id'] === $activeId ? ' · attiva in sessione' : ''; ?></div>
                     </td>
                     <td><?php echo $pRow ? e((string) $pRow['firm_name']) : 'Diretto'; ?></td>
-                    <td><?php echo e((string) $c['plan']); ?></td>
+                    <td><?php echo e(hqBillingCompanyPlanLabel($pdo, $c)); ?></td>
                     <td><?php echo e($fiscal['deployment_mode'] === 'onprem' ? 'on-prem' : 'cloud'); ?></td>
                     <td><?php echo e((string) $c['status']); ?></td>
                     <td><?php echo e((string) $c['billing_status']); ?></td>

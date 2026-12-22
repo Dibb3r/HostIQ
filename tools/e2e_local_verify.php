@@ -207,17 +207,37 @@ if ($beta) {
     e2eAssert($ren && (int) ($ren['hw_lease_monthly_cents'] ?? 0) === 0, 'renewal lease monthly 0');
 }
 
-// Catalogo ufficiale: start/plus/scale; base può restare legacy se già presente
-foreach (['start', 'plus', 'scale'] as $code) {
-    $st = $pdo->prepare('SELECT id, active, antenna_cents, badge_cents FROM billing_plans WHERE code = ?');
+// Catalogo ufficiale Start/Base/Plus/Scale
+foreach (['start', 'base', 'plus', 'scale'] as $code) {
+    $st = $pdo->prepare('SELECT id, name, active, antenna_cents, badge_cents, user_month_cents FROM billing_plans WHERE code = ?');
     $st->execute([$code]);
     $p = $st->fetch(PDO::FETCH_ASSOC) ?: null;
     e2eAssert($p && (int) ($p['active'] ?? 0) === 1, "catalog plan {$code} active");
     e2eAssert($p && (int) ($p['antenna_cents'] ?? 0) === 54900, "catalog plan {$code} antenna 549 EUR");
 }
 $basePlan = hqBillingPlanByCode($pdo, 'base');
-if ($basePlan && strcasecmp((string) ($basePlan['name'] ?? ''), 'Base') !== 0) {
-    echo "NOTE catalog: plan code=base is still «" . (string) $basePlan['name'] . "» (legacy lab), not official Base\n";
+e2eAssert($basePlan && strcasecmp((string) ($basePlan['name'] ?? ''), 'Base') === 0, 'catalog plan base named Base');
+e2eAssert($basePlan && (int) ($basePlan['badge_cents'] ?? 0) === 120, 'catalog plan base badge 1.20 EUR');
+e2eAssert($basePlan && (int) ($basePlan['user_month_cents'] ?? 0) === 39, 'catalog plan base user 0.39 EUR');
+
+$labPlans = [
+    'demo' => 'base',
+    'e2e-cliente-nord' => 'base',
+    'e2e-cliente-sud' => 'plus',
+    'e2e-diretto-alpha' => 'start',
+    'e2e-diretto-beta' => 'scale',
+];
+foreach ($labPlans as $slug => $code) {
+    $co = hqCompanyBySlug($pdo, $slug);
+    $planRow = $co ? hqBillingPlanById($pdo, (int) ($co['plan_id'] ?? 0)) : null;
+    e2eAssert($planRow && (string) ($planRow['code'] ?? '') === $code, "lab tenant {$slug} on plan {$code}");
+    if ($co) {
+        e2eAssert(hqBillingCompanyPlanLabel($pdo, $co) === (string) ($planRow['name'] ?? ''), "lab tenant {$slug} plan label");
+    }
+}
+$nordPaid = hqCompanyBySlug($pdo, 'e2e-cliente-nord');
+if ($nordPaid) {
+    e2eAssert(hqBillingCompanyHasPaidMaterial($pdo, $nordPaid), 'nord paid material hides initial-offer banner');
 }
 
 // Dashboard stats
@@ -329,18 +349,20 @@ $paths = [
 ];
 foreach ($paths as $path) {
     $url = $httpBase . $path;
-    $ctx = stream_context_create(['http' => [
-        'timeout' => 5,
-        'ignore_errors' => true,
-        'follow_location' => 0,
-    ]]);
-    $http_response_header = [];
-    @file_get_contents($url, false, $ctx);
-    $headers = $http_response_header ?? [];
-    $statusLine = $headers[0] ?? '';
     $code = 0;
-    if (preg_match('/\s(\d{3})\s/', $statusLine, $m)) {
-        $code = (int) $m[1];
+    for ($attempt = 0; $attempt < 2 && $code === 0; $attempt++) {
+        $ctx = stream_context_create(['http' => [
+            'timeout' => 12,
+            'ignore_errors' => true,
+            'follow_location' => 0,
+        ]]);
+        $http_response_header = [];
+        @file_get_contents($url, false, $ctx);
+        $headers = $http_response_header ?? [];
+        $statusLine = $headers[0] ?? '';
+        if (preg_match('/\s(\d{3})\s/', $statusLine, $m)) {
+            $code = (int) $m[1];
+        }
     }
     // login 200; protected areas often 302 to login — both fine for smoke
     e2eAssert($code >= 200 && $code < 400, "HTTP {$path} → {$code}");
