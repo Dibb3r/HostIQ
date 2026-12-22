@@ -106,6 +106,7 @@ Senza template Meta approvato l’invio business-initiated non parte.
 
 ## 5. Kiosk e badge
 
+- Il totem mostra nome azienda e sede del **varco** (token ingresso), anche se un admin è già loggato su un altro tenant.
 - Walk-in / invito QR: check-in ospite con **ack informativa privacy** obbligatorio.  
 - RFID **consulente/fornitore/cliente**: ingresso permanente (**referente interno obbligatorio**, scelto da menù dipendenti; email/telefono dal referente).  
 - RFID **dipendente**: bloccato al totem ospiti (timbratura aziendale); selezioni il dipendente dall’anagrafica; **referente interno opzionale** (H&S / sicurezza).  

@@ -47,8 +47,28 @@ function hqStatsPartnerOrderMargin(PDO $pdo, array $order): array
         return ['hw_cents' => 0, 'monthly_cents' => 0];
     }
     $a = hqBillingResolveOrderAmounts($pdo, $order);
-    $hw = max(0, (int) ($a['customer_total_cents'] ?? 0) - (int) ($a['channel_total_cents'] ?? 0));
-    $monthly = max(0, (int) ($a['customer_monthly_cents'] ?? 0) - (int) ($a['channel_monthly_cents'] ?? 0));
+    $mode = (string) ($a['hw_payment_mode'] ?? 'upfront');
+    $leaseMonthly = (int) ($a['hw_lease_monthly_cents'] ?? 0);
+    $custTotal = (int) ($a['customer_total_cents'] ?? 0);
+    $chanTotal = (int) ($a['channel_total_cents'] ?? 0);
+    $custMonthly = (int) ($a['customer_monthly_cents'] ?? 0);
+    $chanMonthly = (int) ($a['channel_monthly_cents'] ?? 0);
+
+    if ($mode === 'lease' && $leaseMonthly > 0) {
+        // Noleggio: il cliente paga l'HW a rate; il partner anticipa il listino a Core-One.
+        // Margine HW = markup sull'HW noleggiato + markup sull'intervento one-shot.
+        $installList = max(0, (int) ($order['install_amount_cents'] ?? 0));
+        $customerHw = (int) ($a['customer_hw_cents'] ?? 0);
+        $channelHw = max(0, $chanTotal - $installList);
+        $hw = max(0, ($customerHw - $channelHw) + ($custTotal - $installList));
+        $saasCustomer = max(0, $custMonthly - $leaseMonthly);
+        $monthly = max(0, $saasCustomer - $chanMonthly);
+
+        return ['hw_cents' => $hw, 'monthly_cents' => $monthly];
+    }
+
+    $hw = max(0, $custTotal - $chanTotal);
+    $monthly = max(0, $custMonthly - $chanMonthly);
 
     return ['hw_cents' => $hw, 'monthly_cents' => $monthly];
 }

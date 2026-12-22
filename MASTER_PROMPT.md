@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 21/12/2026 — Antenne Edge: collocazione azienda, sede e posizione
+> **Ultimo aggiornamento:** 22/12/2026 — Fix dashboard grafici, margine noleggio, PDF, kiosk varco
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -452,6 +452,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 22/12/2026 | Fix E2E: grafici dashboard in euro; margine noleggio (markup HW, canone solo SaaS); PDF prezzi cliente; Platform stima/noleggio; kiosk dal varco |
 | 21/12/2026 | Antenne Edge: sezione Collocazione con azienda, sede, indirizzo e posizione di montaggio |
 | 21/12/2026 | Git pull solo Platform Core-One; tolto dal menu amministratore azienda |
 | 21/12/2026 | Sedi: linguette Zone e Antenne Edge; Schermo welcome resta fuori; ogni linguetta solo col permesso |

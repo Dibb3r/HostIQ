@@ -13,9 +13,14 @@ declare(strict_types=1);
  *  - ordine initial (pagato) + renewal (pagato) sui 2 clienti diretti
  *  - flusso offerte:
  *      canale Nord: request → Invia offerta (quoted) → Segna pagato
- *      canale Sud: request HW+utenti lasciata quoted (UI partner)
+ *      canale Sud: request HW+utenti (quoted se ancora aperta)
  *      diretto Alpha: request → issue_quote → mark_paid
  *      diretto Beta: request utenti-only → issue_quote (quoted, non pagata)
+ *      noleggio 24 mesi + intervento:
+ *          Nord: offerta canale quoted (non pagata)
+ *          Sud: offerta canale quoted
+ *          Alpha: offerta diretta quoted
+ *          Beta: rinnovo con POST lease → deve restare upfront
  *  - assicura Demo SpA (seed_demo) se manca
  *
  * Uso:
@@ -654,6 +659,139 @@ if ($beta) {
     } else {
         echo "direct_beta users status=" . (string) $row['status'] . " order_id=" . (int) $row['id'] . "\n";
     }
+}
+
+echo "\n=== Lease / install / renewal-upfront ===\n";
+
+const E2E_INSTALL_CENTS = 25000; // 250,00 EUR intervento one-shot
+
+/**
+ * @param array<string,mixed> $in
+ */
+function e2eEnsureQuotedLease(
+    PDO $pdo,
+    int $companyId,
+    string $tag,
+    array $in,
+    ?int $partnerId = null
+): array {
+    $row = e2eFindOpenAddon($pdo, $companyId, $tag);
+    if ($row && in_array((string) ($row['status'] ?? ''), ['quoted', 'paid', 'pending'], true)) {
+        return $row;
+    }
+    if (!$row) {
+        $req = hqBillingRequestHardware(
+            $pdo,
+            $companyId,
+            (int) ($in['antennas_qty'] ?? 1),
+            (int) ($in['badges_qty'] ?? 4),
+            $tag,
+            (int) ($in['users_qty'] ?? 0)
+        );
+        if (empty($req['ok'])) {
+            throw new RuntimeException("lease request {$tag}: " . ($req['error'] ?? '?'));
+        }
+        $oid = (int) $req['order_id'];
+    } else {
+        $oid = (int) $row['id'];
+    }
+    $offerIn = [
+        'users_qty' => (int) ($in['users_qty'] ?? 0),
+        'antennas_qty' => (int) ($in['antennas_qty'] ?? 1),
+        'badges_qty' => (int) ($in['badges_qty'] ?? 4),
+        'install_qty' => 1,
+        'install_unit_cents' => E2E_INSTALL_CENTS,
+        'install_note' => 'E2E intervento',
+        'hw_payment_mode' => 'lease',
+        'hw_lease_months' => (int) ($in['hw_lease_months'] ?? 24),
+        'note' => $tag,
+    ];
+    if ($partnerId !== null && $partnerId > 0) {
+        $offer = hqBillingPartnerUpdateOffer($pdo, $partnerId, $oid, $offerIn, 'quoted');
+    } else {
+        $offer = hqBillingIssueQuote($pdo, $oid, $offerIn);
+    }
+    if (empty($offer['ok'])) {
+        throw new RuntimeException("lease offer {$tag}: " . ($offer['error'] ?? '?'));
+    }
+    if (function_exists('hqQuotePdfStore')) {
+        hqQuotePdfStore($pdo, $oid);
+    }
+    $fresh = hqBillingOrderById($pdo, $oid);
+    return $fresh ?: ['id' => $oid];
+}
+
+try {
+    $nordCo = hqCompanyBySlug($pdo, 'e2e-cliente-nord');
+    $nordPartner = e2eFindPartnerByCode($pdo, 'e2e-nord');
+    if ($nordCo && $nordPartner) {
+        $o = e2eEnsureQuotedLease($pdo, (int) $nordCo['id'], 'E2E-NORD-LEASE-24', [
+            'antennas_qty' => 1,
+            'badges_qty' => 4,
+            'hw_lease_months' => 24,
+        ], (int) $nordPartner['id']);
+        echo 'nord_lease status=' . (string) ($o['status'] ?? '') . ' order_id=' . (int) ($o['id'] ?? 0)
+            . ' mode=' . (string) ($o['hw_payment_mode'] ?? '')
+            . ' months=' . (int) ($o['hw_lease_months'] ?? 0)
+            . ' lease_m=' . (int) ($o['hw_lease_monthly_cents'] ?? 0)
+            . ' customer_total=' . (int) ($o['customer_total_cents'] ?? 0)
+            . ' channel_total=' . (int) ($o['channel_total_cents'] ?? 0) . "\n";
+    }
+
+    $sudCo = hqCompanyBySlug($pdo, 'e2e-cliente-sud');
+    $sudPartner = e2eFindPartnerByCode($pdo, 'e2e-sud');
+    if ($sudCo && $sudPartner) {
+        $o = e2eEnsureQuotedLease($pdo, (int) $sudCo['id'], 'E2E-SUD-LEASE-24', [
+            'antennas_qty' => 1,
+            'badges_qty' => 3,
+            'users_qty' => 5,
+            'hw_lease_months' => 24,
+        ], (int) $sudPartner['id']);
+        echo 'sud_lease status=' . (string) ($o['status'] ?? '') . ' order_id=' . (int) ($o['id'] ?? 0)
+            . ' mode=' . (string) ($o['hw_payment_mode'] ?? '')
+            . ' months=' . (int) ($o['hw_lease_months'] ?? 0) . "\n";
+    }
+
+    $alpha = hqCompanyBySlug($pdo, 'e2e-diretto-alpha');
+    if ($alpha) {
+        $o = e2eEnsureQuotedLease($pdo, (int) $alpha['id'], 'E2E-ALPHA-LEASE-24', [
+            'antennas_qty' => 1,
+            'badges_qty' => 2,
+            'hw_lease_months' => 24,
+        ], null);
+        echo 'alpha_lease status=' . (string) ($o['status'] ?? '') . ' order_id=' . (int) ($o['id'] ?? 0)
+            . ' mode=' . (string) ($o['hw_payment_mode'] ?? '')
+            . ' months=' . (int) ($o['hw_lease_months'] ?? 0)
+            . ' customer_total=' . (int) ($o['customer_total_cents'] ?? 0) . "\n";
+    }
+
+    $beta = hqCompanyBySlug($pdo, 'e2e-diretto-beta');
+    if ($beta) {
+        $cid = (int) $beta['id'];
+        $tag = 'E2E-BETA-RENEWAL-LEASE';
+        $st = $pdo->prepare("SELECT * FROM company_orders WHERE company_id = ? AND note LIKE ? ORDER BY id DESC LIMIT 1");
+        $st->execute([$cid, '%' . $tag . '%']);
+        $row = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+        if (!$row) {
+            $ren = hqBillingPlaceOrder($pdo, $cid, 'renewal', [
+                'users_qty' => (int) ($beta['billed_users'] ?? 20),
+                'hw_payment_mode' => 'lease',
+                'hw_lease_months' => 24,
+                'source' => 'platform',
+            ], 'quoted', date('Y-m'), $tag);
+            if (empty($ren['ok'])) {
+                throw new RuntimeException('beta renewal lease: ' . ($ren['error'] ?? '?'));
+            }
+            $row = hqBillingOrderById($pdo, (int) $ren['order_id']);
+        }
+        echo 'beta_renewal status=' . (string) ($row['status'] ?? '')
+            . ' mode=' . (string) ($row['hw_payment_mode'] ?? '')
+            . ' months=' . (int) ($row['hw_lease_months'] ?? 0)
+            . ' lease_m=' . (int) ($row['hw_lease_monthly_cents'] ?? 0) . "\n";
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, $e->getMessage() . "\n");
+    exit(1);
 }
 
 // Demo gate URL if present

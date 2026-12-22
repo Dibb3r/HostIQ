@@ -340,7 +340,7 @@ accLayoutStart($isOfficeRent ? 'Affittuari' : 'Console partner', 'partner/index.
     <div class="hq-dash-card hq-dash-tint-green">
         <div class="hq-dash-card-inner">
             <div>
-                <span class="hq-dash-stat-label">Pagamenti 30 gg (Core-One→te)</span>
+                <span class="hq-dash-stat-label">Pagamenti 30 gg (te→Core-One)</span>
                 <div class="hq-dash-stat-value"><?php echo e($eur((int) $sec['paid_30d_cents'])); ?></div>
             </div>
             <div class="hq-dash-icon is-green" aria-hidden="true">€</div>

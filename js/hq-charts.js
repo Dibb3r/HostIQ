@@ -118,27 +118,34 @@
             if (horizontal) {
                 options.indexAxis = 'y';
             }
+            var moneyTick = function (v) { return eurosFromCents(v); };
+            var xTicks = {
+                color: theme.tick,
+                font: { weight: '600', size: 11 },
+                maxRotation: horizontal ? 0 : 45,
+                autoSkip: false
+            };
+            var yTicks = {
+                color: theme.tick,
+                font: { weight: '600', size: 11 }
+            };
+            if (opts.stepSize) {
+                yTicks.stepSize = opts.stepSize;
+            }
+            // Valori in centesimi: euro sull'asse dei numeri, etichette di categoria intatte.
+            if (opts.money && horizontal) {
+                xTicks.callback = moneyTick;
+            } else if (opts.money) {
+                yTicks.callback = moneyTick;
+            }
             options.scales = {
                 x: {
                     grid: { color: horizontal ? theme.grid : 'transparent', display: !!horizontal },
-                    ticks: {
-                        color: theme.tick,
-                        font: { weight: '600', size: 11 },
-                        callback: opts.money
-                            ? function (v) { return eurosFromCents(v); }
-                            : undefined
-                    }
+                    ticks: xTicks
                 },
                 y: {
                     grid: { color: horizontal ? 'transparent' : theme.grid, display: !horizontal },
-                    ticks: {
-                        color: theme.tick,
-                        font: { weight: '600', size: 11 },
-                        stepSize: opts.stepSize || undefined,
-                        callback: opts.money && horizontal
-                            ? function (v) { return eurosFromCents(v); }
-                            : undefined
-                    },
+                    ticks: yTicks,
                     beginAtZero: true
                 }
             };

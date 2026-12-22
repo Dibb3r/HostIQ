@@ -570,7 +570,20 @@ function hqBillingOrderListMonthlyCents(array $order): int
     if ($fromUsers > 0) {
         return $fromUsers;
     }
+    // Su noleggio monthly_cents include la rata HW: non è il canone SaaS di listino.
+    if ((string) ($order['hw_payment_mode'] ?? '') === 'lease') {
+        return 0;
+    }
     return max(0, (int) ($order['monthly_cents'] ?? 0));
+}
+
+/** Importo salvato, anche se zero. Null/assente → fallback. */
+function hqBillingStoredCents(array $order, string $key, int $fallback): int
+{
+    if (!array_key_exists($key, $order) || $order[$key] === null || $order[$key] === '') {
+        return $fallback;
+    }
+    return (int) $order[$key];
 }
 
 /**
@@ -603,9 +616,9 @@ function hqBillingResolveOrderAmounts(PDO $pdo, array $order): array
             'customer_total_cents' => ($mode === 'lease' || $custStored > 0)
                 ? $custStored
                 : (int) $computed['customer_total_cents'],
-            'list_monthly_cents' => (int) ($order['list_monthly_cents'] ?? $computed['list_monthly_cents']),
-            'channel_monthly_cents' => (int) (($order['channel_monthly_cents'] ?? 0) ?: $computed['channel_monthly_cents']),
-            'customer_monthly_cents' => (int) (($order['customer_monthly_cents'] ?? 0) ?: $computed['customer_monthly_cents']),
+            'list_monthly_cents' => hqBillingStoredCents($order, 'list_monthly_cents', (int) $computed['list_monthly_cents']),
+            'channel_monthly_cents' => hqBillingStoredCents($order, 'channel_monthly_cents', (int) $computed['channel_monthly_cents']),
+            'customer_monthly_cents' => hqBillingStoredCents($order, 'customer_monthly_cents', (int) $computed['customer_monthly_cents']),
             'hw_payment_mode' => $mode !== 'lease' ? 'upfront' : 'lease',
             'hw_lease_months' => (int) ($order['hw_lease_months'] ?? 0),
             'hw_lease_monthly_cents' => (int) ($order['hw_lease_monthly_cents'] ?? 0),
@@ -1634,11 +1647,14 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
     $leaseLine = '';
     $leaseLineHtml = '';
     if ($hwMode === 'lease' && $hwLeaseMonths > 0 && $hwLeaseMonthly > 0) {
-        $leaseLine = "Noleggio operativo HW: {$hwLeaseMonths} rate da " . $fmt($hwLeaseMonthly)
-            . " (canone totale mese cliente: " . $fmt($custMonthly) . ")\n";
+        $saasAfterLease = max(0, $custMonthly - $hwLeaseMonthly);
+        $leaseLine = "Noleggio operativo HW: {$hwLeaseMonths} rate da " . $fmt($hwLeaseMonthly) . "\n";
         $leaseLineHtml = '<p>Noleggio operativo HW: <strong>' . e((string) $hwLeaseMonths)
-            . ' rate da ' . e($fmt($hwLeaseMonthly)) . '</strong>'
-            . ' · canone mese cliente <strong>' . e($fmt($custMonthly)) . '</strong></p>';
+            . ' rate da ' . e($fmt($hwLeaseMonthly)) . '</strong></p>';
+        if ($saasAfterLease > 0) {
+            $leaseLine .= 'Canone SaaS cliente: ' . $fmt($saasAfterLease) . " / mese\n";
+            $leaseLineHtml .= '<p>Canone SaaS cliente: <strong>' . e($fmt($saasAfterLease)) . ' / mese</strong></p>';
+        }
         if ($customerCents <= 0) {
             $totalCustomer = 'noleggio ' . $hwLeaseMonths . '× ' . $fmt($hwLeaseMonthly);
         }
@@ -1646,8 +1662,11 @@ function hqBillingNotifyOrderStatusChange(PDO $pdo, int $orderId, string $toStat
     $saasLine = '';
     $saasLineHtml = '';
     // Canone SaaS (utenti): sempre se > 0 e non già coperto dalla riga noleggio-only.
+    $saasCustMonthly = ($hwMode === 'lease' && $hwLeaseMonthly > 0)
+        ? max(0, $custMonthly - $hwLeaseMonthly)
+        : $custMonthly;
     $saasOnly = $hwMode !== 'lease' || $hwLeaseMonthly <= 0;
-    if ($saasOnly && ($listMonthly > 0 || $custMonthly > 0 || $channelMonthly > 0)) {
+    if ($saasOnly && ($listMonthly > 0 || $saasCustMonthly > 0 || $channelMonthly > 0)) {
         if ($hasPartner) {
             $saasLine = 'Canone listino (SaaS): ' . $fmt($listMonthly) . " / mese\n"
                 . 'Offerta cliente (canone): ' . $fmt($custMonthly) . " / mese\n"

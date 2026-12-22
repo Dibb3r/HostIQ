@@ -20,13 +20,13 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 
 | Voce | Path | Uso |
 |------|------|-----|
-| Dashboard | `platform/index.php` | Hub KPI + grafici (MRR, past due, preventivi, incassi, pipeline) · problematiche · ultimi pagamenti |
+| Dashboard | `platform/index.php` | Hub KPI + grafici (MRR, past due, preventivi, incassi in euro, pipeline per stato) · problematiche · ultimi pagamenti |
 | Tenant | `platform/tenants.php` | Crea/modifica aziende (filtri live), anagrafica fiscale, partner, Apri ambiente |
 | Vendite indirette | `platform/partners.php` | Partner/rivenditori **o Office Rent** (`kind`), margine, login console partner |
 | Utenti | `platform/users.php` | Account platform / partner / tenant con **login**; filtri + raggruppo per azienda |
 | Simula utenti | `platform/impersonate.php` | Simula un login **oppure** Apri ambiente su tenant anche senza utenti |
 | Piani e listino | `platform/plans.php` | €/utente, antenna, badge, minimi |
-| Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti |
+| Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti. In Gestisci si vedono noleggio e durata; la stima include la rata. |
 | Antenne Edge | `platform/edge_devices.php` | Token per-sede per reader outdoor → HTTPS cloud (no VPN) |
 | Dashboard | `platform/index.php` | KPI / grafici hub (`includes/stats.php`) |
 | **Posta Core-One** | `platform/mail.php` | **Tua** email notifiche (`support@…`) + SMTP invio (Aruba). Non è la posta del cliente. |

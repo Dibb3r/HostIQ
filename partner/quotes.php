@@ -510,7 +510,6 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
             leaseM = Math.ceil(custHw / hwMonths);
             custShow = custInstall;
             msg += ' Noleggio ' + hwMonths + '× ' + euros(leaseM) + '. Intervento one-shot ' + euros(custInstall) + '.';
-            custM += leaseM;
         }
         document.getElementById('po-sum-list').textContent = euros(listTotal);
         document.getElementById('po-sum-cust').textContent = hwMode === 'lease' && leaseM > 0

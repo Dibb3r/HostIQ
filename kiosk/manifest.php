@@ -7,8 +7,12 @@ require __DIR__ . '/_init.php';
 $token = (string) $gate['token'];
 $start = accAppUrl('kiosk/index.php?g=' . urlencode($token));
 $product = accProductName();
-$company = accCompany($pdo);
-$theme = accBrandTheme($pdo);
+$tenantCid = (int) ($GLOBALS['hq_kiosk_tenant_company_id'] ?? 0);
+$tenant = $tenantCid > 0 && function_exists('hqCompanyById') ? hqCompanyById($pdo, $tenantCid) : null;
+$company = $tenant && trim((string) ($tenant['name'] ?? '')) !== ''
+    ? (string) $tenant['name']
+    : accCompany($pdo);
+$theme = accBrandTheme($pdo, $tenantCid > 0 ? $tenantCid : null);
 $gateName = trim((string) ($gate['name'] ?? ''));
 $short = $gateName !== '' ? $gateName : $company;
 

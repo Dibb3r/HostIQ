@@ -113,25 +113,51 @@ function hqQuotePdfLines(PDO $pdo, array $order): array
     $lines[] = '';
     $lines[] = 'Voci (IVA esclusa)';
 
+    $markup = 0.0;
+    if (!empty($amounts['has_partner'])) {
+        $companyId = (int) ($order['company_id'] ?? 0);
+        $company = $companyId > 0 && function_exists('hqCompanyById') ? hqCompanyById($pdo, $companyId) : null;
+        $partner = $company && function_exists('hqPartnerForCompany') ? hqPartnerForCompany($pdo, $company) : null;
+        if (is_array($partner)) {
+            $markup = (float) ($partner['reseller_markup_rate'] ?? 0);
+            $cap = (float) ($partner['reseller_markup_cap'] ?? 30);
+            if ($cap < 0) {
+                $cap = 0;
+            }
+            if ($markup < 0) {
+                $markup = 0;
+            }
+            if ($markup > $cap) {
+                $markup = $cap;
+            }
+        }
+    }
+    $customerUnit = static function (int $listCents) use ($markup): int {
+        if ($markup <= 0) {
+            return $listCents;
+        }
+        return (int) round($listCents * (1 + $markup / 100));
+    };
+
     $users = (int) ($order['users_qty'] ?? 0);
     $antennas = (int) ($order['antennas_qty'] ?? 0);
     $badges = (int) ($order['badges_qty'] ?? 0);
     if ($users > 0) {
-        $unit = (int) ($order['user_unit_cents'] ?? 0);
+        $unit = $customerUnit((int) ($order['user_unit_cents'] ?? 0));
         $lines[] = 'Utenti: ' . $users . ' x ' . $fmt($unit) . ' / mese';
     }
     if ($antennas > 0) {
-        $unit = (int) ($order['antenna_unit_cents'] ?? 0);
+        $unit = $customerUnit((int) ($order['antenna_unit_cents'] ?? 0));
         $lines[] = 'Antenne RFID: ' . $antennas . ' x ' . $fmt($unit)
             . ' = ' . $fmt($antennas * $unit);
     }
     if ($badges > 0) {
-        $unit = (int) ($order['badge_unit_cents'] ?? 0);
+        $unit = $customerUnit((int) ($order['badge_unit_cents'] ?? 0));
         $lines[] = 'Badge: ' . $badges . ' x ' . $fmt($unit)
             . ' = ' . $fmt($badges * $unit);
     }
     if ((int) ($order['install_qty'] ?? 0) > 0 || (int) ($order['install_amount_cents'] ?? 0) > 0) {
-        $inst = 'Intervento installazione / configurazione: ' . $fmt((int) ($order['install_amount_cents'] ?? 0));
+        $inst = 'Intervento installazione / configurazione: ' . $fmt($customerUnit((int) ($order['install_amount_cents'] ?? 0)));
         $note = trim((string) ($order['install_note'] ?? ''));
         if ($note !== '') {
             $inst .= ' — ' . $note;
@@ -150,6 +176,7 @@ function hqQuotePdfLines(PDO $pdo, array $order): array
         if ($cust > 0) {
             $lines[] = 'One-shot (intervento): ' . $fmt($cust);
         }
+        $monthly = max(0, $monthly - $leaseMonthly);
     } else {
         $lines[] = 'Totale one-shot cliente: ' . $fmt($cust);
     }

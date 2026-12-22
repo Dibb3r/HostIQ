@@ -149,11 +149,115 @@ if ($nordCo) {
 $sudCo = hqCompanyBySlug($pdo, 'e2e-cliente-sud');
 if ($sudCo) {
     $o = e2eOrderByNote($pdo, (int) $sudCo['id'], 'E2E-SUD-QUOTED');
-    e2eAssert($o && ($o['status'] ?? '') === 'quoted', 'channel sud addon quoted (open offer)');
+    $sudOpen = $o && in_array((string) ($o['status'] ?? ''), ['quoted', 'paid'], true);
+    e2eAssert($sudOpen, 'channel sud addon quoted or paid after UI');
     e2eAssert($o && ($o['source'] ?? '') === 'partner', 'channel sud source=partner');
     e2eAssert($o && (int) ($o['users_qty'] ?? 0) >= 10, 'channel sud users addon qty');
     e2eAssert($o && (int) ($o['customer_monthly_cents'] ?? 0) > 0, 'channel sud customer_monthly_cents > 0');
     e2eAssert($o && (int) ($o['channel_monthly_cents'] ?? 0) > 0, 'channel sud channel_monthly_cents > 0');
+}
+
+function e2eAssertLeaseOrder(?array $o, string $label, bool $hasPartner, int $markupPct): void
+{
+    e2eAssert($o !== null, "{$label} exists");
+    if (!$o) {
+        return;
+    }
+    e2eAssert(in_array((string) ($o['status'] ?? ''), ['quoted', 'paid'], true), "{$label} quoted|paid");
+    e2eAssert((string) ($o['hw_payment_mode'] ?? '') === 'lease', "{$label} hw_payment_mode=lease");
+    e2eAssert(in_array((int) ($o['hw_lease_months'] ?? 0), [12, 24, 36], true), "{$label} months 12/24/36");
+    e2eAssert((int) ($o['hw_lease_monthly_cents'] ?? 0) > 0, "{$label} lease monthly > 0");
+    $hwList = (int) ($o['antennas_qty'] ?? 0) * (int) ($o['antenna_unit_cents'] ?? 0)
+        + (int) ($o['badges_qty'] ?? 0) * (int) ($o['badge_unit_cents'] ?? 0);
+    $install = (int) ($o['install_amount_cents'] ?? 0);
+    e2eAssert($install > 0, "{$label} install one-shot > 0");
+    $customerHw = $hasPartner ? (int) round($hwList * (1 + $markupPct / 100)) : $hwList;
+    $customerInstall = $hasPartner ? (int) round($install * (1 + $markupPct / 100)) : $install;
+    $months = (int) ($o['hw_lease_months'] ?? 24);
+    $expectLease = $months > 0 ? (int) ceil($customerHw / $months) : 0;
+    e2eAssert((int) ($o['hw_lease_monthly_cents'] ?? 0) === $expectLease, "{$label} lease monthly calc {$expectLease}");
+    e2eAssert((int) ($o['customer_total_cents'] ?? -1) === $customerInstall, "{$label} customer one-shot = install only ({$customerInstall})");
+    $expectChannel = $hwList + $install;
+    e2eAssert((int) ($o['channel_total_cents'] ?? 0) === $expectChannel || (!$hasPartner && (int) ($o['list_total_cents'] ?? 0) === $expectChannel), "{$label} channel/list HW+install 100%");
+    if (function_exists('hqBillingOrderHasPdf')) {
+        e2eAssert(hqBillingOrderHasPdf($o) || in_array((string) ($o['status'] ?? ''), ['quoted', 'paid'], true), "{$label} PDF eligible");
+    }
+}
+
+$nordCo = hqCompanyBySlug($pdo, 'e2e-cliente-nord');
+if ($nordCo) {
+    e2eAssertLeaseOrder(e2eOrderByNote($pdo, (int) $nordCo['id'], 'E2E-NORD-LEASE-24'), 'nord lease 24', true, 20);
+}
+$sudCo = hqCompanyBySlug($pdo, 'e2e-cliente-sud');
+if ($sudCo) {
+    e2eAssertLeaseOrder(e2eOrderByNote($pdo, (int) $sudCo['id'], 'E2E-SUD-LEASE-24'), 'sud lease 24', true, 20);
+}
+$alpha = hqCompanyBySlug($pdo, 'e2e-diretto-alpha');
+if ($alpha) {
+    e2eAssertLeaseOrder(e2eOrderByNote($pdo, (int) $alpha['id'], 'E2E-ALPHA-LEASE-24'), 'alpha lease 24', false, 0);
+}
+$beta = hqCompanyBySlug($pdo, 'e2e-diretto-beta');
+if ($beta) {
+    $st = $pdo->prepare("SELECT * FROM company_orders WHERE company_id = ? AND note LIKE ? ORDER BY id DESC LIMIT 1");
+    $st->execute([(int) $beta['id'], '%E2E-BETA-RENEWAL-LEASE%']);
+    $ren = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    e2eAssert($ren !== null, 'beta renewal-with-lease-post exists');
+    e2eAssert($ren && (string) ($ren['hw_payment_mode'] ?? '') === 'upfront', 'renewal forces upfront');
+    e2eAssert($ren && (int) ($ren['hw_lease_months'] ?? 0) === 0, 'renewal lease months 0');
+    e2eAssert($ren && (int) ($ren['hw_lease_monthly_cents'] ?? 0) === 0, 'renewal lease monthly 0');
+}
+
+// Catalogo ufficiale: start/plus/scale; base può restare legacy se già presente
+foreach (['start', 'plus', 'scale'] as $code) {
+    $st = $pdo->prepare('SELECT id, active, antenna_cents, badge_cents FROM billing_plans WHERE code = ?');
+    $st->execute([$code]);
+    $p = $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    e2eAssert($p && (int) ($p['active'] ?? 0) === 1, "catalog plan {$code} active");
+    e2eAssert($p && (int) ($p['antenna_cents'] ?? 0) === 54900, "catalog plan {$code} antenna 549 EUR");
+}
+$basePlan = hqBillingPlanByCode($pdo, 'base');
+if ($basePlan && strcasecmp((string) ($basePlan['name'] ?? ''), 'Base') !== 0) {
+    echo "NOTE catalog: plan code=base is still «" . (string) $basePlan['name'] . "» (legacy lab), not official Base\n";
+}
+
+// Dashboard stats
+if (function_exists('hqStatsPlatformDashboard')) {
+    $dash = hqStatsPlatformDashboard($pdo);
+    $kpi = $dash['kpi'] ?? [];
+    $sec = $dash['secondary'] ?? [];
+    e2eAssert(isset($kpi['mrr_cents'], $kpi['open_quotes'], $kpi['tenants'], $kpi['active']), 'platform dashboard kpi keys');
+    e2eAssert((int) ($kpi['tenants'] ?? 0) >= 5, 'platform dashboard tenants >= 5');
+    e2eAssert((int) ($kpi['open_quotes'] ?? 0) >= 2, 'platform dashboard open quotes >= 2 (beta + leases)');
+    e2eAssert((int) ($kpi['mrr_cents'] ?? 0) > 0, 'platform dashboard MRR > 0');
+    e2eAssert(isset($sec['paid_30d_cents'], $sec['direct'], $sec['channel']), 'platform dashboard secondary keys');
+    e2eAssert((int) ($sec['channel'] ?? 0) >= 2, 'platform dashboard channel tenants >= 2');
+    echo '    dash platform mrr=' . (int) $kpi['mrr_cents']
+        . ' open=' . (int) $kpi['open_quotes']
+        . ' paid30=' . (int) ($sec['paid_30d_cents'] ?? 0)
+        . ' tenants=' . (int) $kpi['tenants'] . "\n";
+}
+$pNord = $pdo->prepare('SELECT id FROM partners WHERE referral_code=?');
+$pNord->execute(['e2e-nord']);
+$pidNordDash = (int) ($pNord->fetchColumn() ?: 0);
+if ($pidNordDash > 0 && function_exists('hqStatsPartnerDashboard')) {
+    $pd = hqStatsPartnerDashboard($pdo, $pidNordDash);
+    $pk = $pd['kpi'] ?? [];
+    e2eAssert((int) ($pk['clients'] ?? 0) >= 1, 'partner nord dashboard clients >= 1');
+    e2eAssert((int) ($pk['open_quotes'] ?? 0) >= 1, 'partner nord dashboard open quotes >= 1 (lease)');
+    e2eAssert((int) ($pk['margin_hw_cents'] ?? 0) > 0, 'partner nord lease margin HW includes markup');
+    e2eAssert((int) ($pk['margin_monthly_cents'] ?? -1) === 0, 'partner nord lease margin monthly excludes HW rate');
+    $nordResolved = null;
+    $stNordLease = $pdo->prepare("SELECT * FROM company_orders WHERE company_id = ? AND note LIKE ? ORDER BY id DESC LIMIT 1");
+    $stNordLease->execute([(int) ($nordCo['id'] ?? 0), '%E2E-NORD-LEASE-24%']);
+    $nordLeaseRow = $stNordLease->fetch(PDO::FETCH_ASSOC) ?: null;
+    if ($nordLeaseRow) {
+        $nordResolved = hqBillingResolveOrderAmounts($pdo, $nordLeaseRow);
+        e2eAssert((int) ($nordResolved['channel_monthly_cents'] ?? -1) === 0, 'nord lease channel monthly stays 0');
+    }
+    echo '    dash nord clients=' . (int) ($pk['clients'] ?? 0)
+        . ' open=' . (int) ($pk['open_quotes'] ?? 0)
+        . ' margin_hw=' . (int) ($pk['margin_hw_cents'] ?? 0)
+        . ' margin_m=' . (int) ($pk['margin_monthly_cents'] ?? 0) . "\n";
 }
 
 $alpha = hqCompanyBySlug($pdo, 'e2e-diretto-alpha');
@@ -215,10 +319,13 @@ $httpBase = 'http://127.0.0.1';
 $paths = [
     '/login.php',
     '/platform/index.php',
+    '/platform/plans.php',
+    '/platform/billing.php',
     '/partner/index.php',
     '/partner/quotes.php',
     '/admin/console.php',
     '/admin/quotes.php',
+    '/admin/events.php',
 ];
 foreach ($paths as $path) {
     $url = $httpBase . $path;

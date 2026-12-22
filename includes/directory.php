@@ -130,14 +130,34 @@ function accBranchIsHq(int $branchId): bool
 function accKioskWelcomeLead(int $branchId): string
 {
     global $pdo;
-    $company = ($pdo instanceof PDO) ? accCompany($pdo) : (function_exists('accProductName') ? accProductName() : 'HostIQ');
+    $fallback = function_exists('accProductName') ? accProductName() : 'HostIQ';
+    $company = $fallback;
+    $name = '';
+    $isHq = false;
+    if ($pdo instanceof PDO && $branchId > 0 && function_exists('hqBranchById')) {
+        $branch = hqBranchById($pdo, $branchId);
+        if ($branch) {
+            $name = trim((string) ($branch['name'] ?? ''));
+            $isHq = !empty($branch['is_hq']);
+            $cid = (int) ($branch['company_id'] ?? 0);
+            $co = $cid > 0 && function_exists('hqCompanyById') ? hqCompanyById($pdo, $cid) : null;
+            if ($co && trim((string) ($co['name'] ?? '')) !== '') {
+                $company = (string) $co['name'];
+            }
+        }
+    }
+    if ($company === $fallback && $pdo instanceof PDO) {
+        $company = accCompany($pdo);
+    }
     if ($branchId <= 0) {
         return 'Benvenuto in ' . $company;
     }
-    if (accBranchIsHq($branchId)) {
+    if ($isHq) {
         return 'Benvenuto in ' . $company;
     }
-    $name = accBranchName($branchId);
+    if ($name === '') {
+        $name = 'Sede ' . $branchId;
+    }
     $kind = ($pdo instanceof PDO && function_exists('hqSiteKindFromBranchId'))
         ? hqSiteKindFromBranchId($pdo, $branchId)
         : 'office';

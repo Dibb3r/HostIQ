@@ -37,7 +37,7 @@ Non far sparire Core-One: va citata come sub-responsabile.
 
 | Azione | Come |
 |--------|------|
-| **Dashboard canale** | Home partner: KPI clienti, preventivi in attesa, margini HW/canone, grafici billing/vendite/pipeline, clienti a rischio |
+| **Dashboard canale** | Home partner: KPI clienti, preventivi in attesa, margini HW/canone, grafici billing/vendite/pipeline, clienti a rischio. Sul noleggio il margine HW è il markup (l’HW lo anticipi a Core-One); il margine canone è solo il SaaS, senza la rata. |
 | Elenco clienti | Sezione «I miei clienti» sotto la dashboard |
 | **Nuovo cliente** | Form «Nuovo» → apre onboarding |
 | **Apri ambiente** | Entri nel tenant: **barra sticky cyan** in alto («Ambiente cliente (partner) · … · canale …») |
@@ -118,7 +118,7 @@ Tutti **bozze** fino a revisione avvocato.
    Flash «Segnato pagato»: se le mail falliscono vedi solo un conteggio; il dettaglio è in Platform → Log email.
 
 Su canale l’offerta ufficiale la emetti **tu**, non Core-One (Platform può comunque intervenire in supporto).  
-L’intervento di installazione/configurazione parte dal listino e lo puoi correggere in offerta (one-shot, anche con noleggio HW). Dopo **Invia offerta** il PDF è scaricabile dalla riga; lo storico resta in Offerte canale.
+L’intervento di installazione/configurazione parte dal listino e lo puoi correggere in offerta (one-shot, anche con noleggio HW). Dopo **Invia offerta** il PDF è scaricabile dalla riga; lo storico resta in Offerte canale. Il PDF riporta i prezzi cliente (markup incluso). Sul noleggio la rata è separata dal canone SaaS.
 
 Core-One può **collegare/scollegare** clienti al tuo canale da Platform → Vendite indirette → Modifica partner (o da Aziende → Partner di canale).
 

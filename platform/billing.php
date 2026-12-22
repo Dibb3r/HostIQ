@@ -429,7 +429,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                                     <?php endif; ?>
                                 </td>
                                 <td class="hq-muted"><?php echo e($hqBillingQtyBits($req)); ?></td>
-                                <td><?php echo e(hqBillingFormatEur((int) $req['total_cents'])); ?></td>
+                                <td><?php echo e(hqBillingOrderCustomerFacingTotalLabel($pdo, $req)); ?></td>
                                 <td><?php echo e(hqBillingStatusLabel((string) $req['status'])); ?></td>
                                 <td class="hq-muted"><?php echo e(mb_substr((string) ($req['note'] ?: '—'), 0, 48)); ?></td>
                                 <td class="btn-row">
@@ -607,6 +607,32 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                                placeholder="Opzionale">
                     </label>
                 </div>
+                <?php
+                $reqKind = (string) ($req['kind'] ?? '');
+                $reqHwMode = (string) ($req['hw_payment_mode'] ?? 'upfront');
+                if ($reqHwMode !== 'lease') {
+                    $reqHwMode = 'upfront';
+                }
+                $reqLeaseMonths = (int) ($req['hw_lease_months'] ?? 24);
+                if (!in_array($reqLeaseMonths, [12, 24, 36], true)) {
+                    $reqLeaseMonths = 24;
+                }
+                ?>
+                <?php if ($reqKind !== 'renewal'): ?>
+                    <label>Pagamento HW<?php echo hqFieldHelp('Noleggio: il cliente paga l’HW a rate; il canale resta 100% listino.'); ?>
+                        <select name="hw_payment_mode">
+                            <option value="upfront" <?php echo $reqHwMode === 'upfront' ? 'selected' : ''; ?>>Acquisto one-shot</option>
+                            <option value="lease" <?php echo $reqHwMode === 'lease' ? 'selected' : ''; ?>>Noleggio operativo</option>
+                        </select>
+                    </label>
+                    <label>Durata noleggio
+                        <select name="hw_lease_months">
+                            <option value="12" <?php echo $reqLeaseMonths === 12 ? 'selected' : ''; ?>>12 mesi</option>
+                            <option value="24" <?php echo $reqLeaseMonths === 24 ? 'selected' : ''; ?>>24 mesi</option>
+                            <option value="36" <?php echo $reqLeaseMonths === 36 ? 'selected' : ''; ?>>36 mesi</option>
+                        </select>
+                    </label>
+                <?php endif; ?>
                 <label>Dettaglio intervento<?php echo hqFieldHelp('Cosa comprende installazione e configurazione.'); ?>
                     <input name="install_note" maxlength="255" value="<?php echo e((string) ($req['install_note'] ?? '')); ?>" placeholder="Opzionale">
                 </label>
