@@ -301,6 +301,7 @@ function accSearchReferents(string $query, int $branchId = 0): array
                     'formazione_id' => 0,
                     'name' => (string) $row['full_name'],
                     'email' => $email,
+                    'phone' => '',
                     'branch_id' => (int) ($row['branch_id'] ?? 0),
                     'hint' => '',
                     'rank' => ($branchId > 0 && (int) ($row['branch_id'] ?? 0) === $branchId) ? 0 : 1,
@@ -337,6 +338,7 @@ function accSearchReferents(string $query, int $branchId = 0): array
                     'formazione_id' => (int) $row['id'],
                     'name' => (string) $row['full_name'],
                     'email' => $email,
+                    'phone' => '',
                     'branch_id' => (int) ($row['branch_id'] ?? 0),
                     'hint' => $hint,
                     'rank' => ($branchId > 0 && (int) ($row['branch_id'] ?? 0) === $branchId) ? 0 : 1,
@@ -347,11 +349,109 @@ function accSearchReferents(string $query, int $branchId = 0): array
         }
     }
 
+    global $pdo;
+    if ($pdo instanceof PDO && function_exists('hqSearchPeople')) {
+        $companyId = 0;
+        if ($branchId > 0 && function_exists('hqCompanyIdFromBranchId')) {
+            $companyId = hqCompanyIdFromBranchId($pdo, $branchId);
+        }
+        if ($companyId <= 0 && !empty($GLOBALS['hq_kiosk_tenant_company_id'])) {
+            $companyId = (int) $GLOBALS['hq_kiosk_tenant_company_id'];
+        }
+        if ($companyId <= 0 && function_exists('accWorkingCompanyId')) {
+            $companyId = accWorkingCompanyId();
+        }
+        $needle = mb_strtolower($query);
+        if ($companyId > 0) {
+            foreach (hqSearchPeople($pdo, $query, $companyId, 'employee', 20) as $person) {
+                $email = strtolower(trim((string) ($person['email'] ?? '')));
+                $phone = trim((string) ($person['phone'] ?? ''));
+                $personName = (string) ($person['name'] ?? '');
+                $nameHit = $personName !== '' && mb_strpos(mb_strtolower($personName), $needle) !== false;
+                $emailHit = $email !== '' && mb_strpos($email, $needle) !== false;
+                if (!$nameHit && !$emailHit) {
+                    continue;
+                }
+                $key = $email !== '' ? $email : 'p-' . (int) $person['id'];
+                if (isset($found[$key])) {
+                    if ($phone !== '' && trim((string) ($found[$key]['phone'] ?? '')) === '') {
+                        $found[$key]['phone'] = $phone;
+                    }
+                    if (trim((string) ($found[$key]['name'] ?? '')) === '') {
+                        $found[$key]['name'] = (string) $person['name'];
+                    }
+                    continue;
+                }
+                $found[$key] = [
+                    'id' => 0,
+                    'formazione_id' => 0,
+                    'name' => (string) $person['name'],
+                    'email' => $email,
+                    'phone' => $phone,
+                    'branch_id' => $branchId,
+                    'hint' => (string) ($person['hint'] ?? 'Dipendente'),
+                    'rank' => 0,
+                ];
+            }
+        }
+    }
+
     $rows = array_values($found);
     usort($rows, static function (array $a, array $b): int {
         return [$a['rank'], $a['name']] <=> [$b['rank'], $b['name']];
     });
     return array_slice($rows, 0, 20);
+}
+
+/**
+ * Sul totem i contatti del referente restano oscurati: se il form non li invia in chiaro,
+ * li riprende dall’anagrafica quando il nome corrisponde a una sola persona.
+ *
+ * @param array<string,mixed> $in
+ * @return array<string,mixed>
+ */
+function accFillKioskHostContacts(array $in, int $branchId = 0): array
+{
+    $email = trim((string) ($in['host_email'] ?? ''));
+    $phone = trim((string) ($in['host_phone'] ?? ''));
+    if (str_contains($email, '•')) {
+        $email = '';
+        $in['host_email'] = '';
+    }
+    if (str_contains($phone, '•')) {
+        $phone = '';
+        $in['host_phone'] = '';
+    }
+    if ($email !== '' && $phone !== '') {
+        return $in;
+    }
+    $name = trim((string) ($in['host_name'] ?? ''));
+    if (mb_strlen($name) < 2) {
+        return $in;
+    }
+    $matches = [];
+    foreach (accSearchReferents($name, $branchId) as $row) {
+        if (mb_strtolower(trim((string) ($row['name'] ?? ''))) === mb_strtolower($name)) {
+            $matches[] = $row;
+        }
+    }
+    if (count($matches) !== 1) {
+        return $in;
+    }
+    $row = $matches[0];
+    if ($email === '') {
+        $in['host_email'] = (string) ($row['email'] ?? '');
+    }
+    if ($phone === '') {
+        $in['host_phone'] = (string) ($row['phone'] ?? '');
+    }
+    if ((int) ($in['host_user_id'] ?? 0) <= 0 && (int) ($row['id'] ?? 0) > 0) {
+        $in['host_user_id'] = (int) $row['id'];
+    }
+    if ((int) ($in['host_formazione_id'] ?? 0) <= 0 && (int) ($row['formazione_id'] ?? 0) > 0) {
+        $in['host_formazione_id'] = (int) $row['formazione_id'];
+    }
+    return $in;
 }
 
 function accLookupHost(int $sdUserId, int $formazioneId): ?array

@@ -362,6 +362,19 @@ tr:last-child td { border-bottom: 0; }
 .btn-danger { background: var(--err); color: #fff; border-color: var(--err); }
 .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
 label { display: grid; gap: 6px; font-weight: 600; }
+label:has(> .hq-help) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 2px;
+    row-gap: 6px;
+}
+label:has(> .hq-help) > input,
+label:has(> .hq-help) > select,
+label:has(> .hq-help) > textarea {
+    flex: 1 0 100%;
+    width: 100%;
+}
 input, select {
     min-height: 48px;
     border: 1px solid var(--line);
@@ -376,6 +389,7 @@ input, select {
 fieldset { border: 1px solid var(--line); border-radius: 16px; padding: 14px; background: var(--card); }
 legend { padding: 0 6px; font-family: var(--font); }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.choices[hidden] { display: none; }
 .choice {
     display: flex;
     gap: 10px;
@@ -498,18 +512,20 @@ body:has([name=area][value=warehouse]:checked) .when-cantiere { display: none; }
 body:has([name=area][value=cantiere]:checked) .when-office,
 body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
 .referent { position: relative; display: grid; gap: 12px; }
+.referent-search { position: relative; }
 .suggests {
     position: absolute;
     z-index: 3;
     left: 0;
     right: 0;
-    top: 78px;
+    top: calc(100% + 4px);
     background: #fff;
     border: 1px solid var(--line);
     border-radius: 12px;
     box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
     display: grid;
 }
+.suggests[hidden] { display: none; }
 .suggest {
     text-align: left;
     background: #fff;
@@ -521,6 +537,9 @@ body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
 }
 .suggest:last-child { border-bottom: 0; }
 .suggest:hover { background: rgba(var(--brand-green-rgb), 0.1); }
+input.is-masked,
+input[readonly] { background: #f3f4f3; }
+input.is-masked { letter-spacing: 0.04em; }
 .filters { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; align-items: end; }
 .filters label { font-size: 0.95rem; }
 .hq-toolbar .filters { margin: 0; }
@@ -1242,6 +1261,24 @@ body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
     letter-spacing: 0.02em;
     text-shadow: 0 2px 14px rgba(0, 0, 0, 0.55);
 }
+.stage-company {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #fff;
+    font-size: clamp(1.15rem, 2.2vw, 1.45rem);
+    font-weight: 700;
+    text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
+}
+.stage-company-logo {
+    height: 42px;
+    width: auto;
+    max-width: 140px;
+    object-fit: contain;
+    background: rgba(255, 255, 255, 0.94);
+    border-radius: 10px;
+    padding: 4px;
+}
 .stage-lead,
 .stage-meta {
     margin: 0;
@@ -1347,6 +1384,7 @@ body:has([name=area][value=cantiere]:checked) .when-warehouse { display: none; }
 .stage-panel .stage-title,
 .stage-panel .stage-lead,
 .stage-panel .stage-meta,
+.stage-panel .stage-company,
 .stage-panel .stage-back,
 .stage-panel .stage-scan-head {
     color: #fff;

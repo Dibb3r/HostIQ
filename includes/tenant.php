@@ -296,6 +296,17 @@ function accUserCompanyId(?array $user = null): int
 }
 
 /**
+ * Azienda dello scope corrente. Sul totem vale il varco, non la sessione di un admin già collegato.
+ */
+function hqScopeCompanyId(): int
+{
+    if (!empty($GLOBALS['hq_kiosk_gate']) && !empty($GLOBALS['hq_kiosk_tenant_company_id'])) {
+        return (int) $GLOBALS['hq_kiosk_tenant_company_id'];
+    }
+    return function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+}
+
+/**
  * Azienda attiva in sessione.
  * Platform può switchare; company_admin resta sulla propria.
  */

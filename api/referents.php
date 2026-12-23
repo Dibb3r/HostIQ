@@ -14,13 +14,17 @@ if (!accUser() && !$gate) {
 }
 $branchId = (int) ($gate['sd_branch_id'] ?? 0);
 $rows = accSearchReferents((string) ($_GET['q'] ?? ''), $branchId);
+$obscure = (bool) $gate;
 $out = [];
 foreach ($rows as $row) {
+    $email = (string) $row['email'];
+    $phone = (string) ($row['phone'] ?? '');
     $out[] = [
         'id' => (int) $row['id'],
         'formazione_id' => (int) $row['formazione_id'],
         'name' => (string) $row['name'],
-        'email' => (string) $row['email'],
+        'email' => $obscure ? hqMaskEmail($email) : $email,
+        'phone' => $obscure ? hqMaskPhone($phone) : $phone,
         'hint' => (string) $row['hint'],
     ];
 }

@@ -34,6 +34,26 @@ function accRenderVisitForm(
         $placeRef = accOfficePlaceRefFromVisit($preset);
     }
     $hasOfficePlaces = $rooms || $offices;
+    $hasWarehouse = $zones !== [];
+    $hasCantiere = $cantiereZones !== [];
+    $areaChoices = [];
+    if ($hasOfficePlaces || (!$hasOfficePlaces && !$hasWarehouse && !$hasCantiere)) {
+        $areaChoices[] = 'office';
+    }
+    if ($hasWarehouse) {
+        $areaChoices[] = 'warehouse';
+    }
+    if ($hasCantiere) {
+        $areaChoices[] = 'cantiere';
+    }
+    if (!in_array($area, $areaChoices, true)) {
+        $area = $areaChoices[0];
+    }
+    $showOffice = in_array('office', $areaChoices, true);
+    $maskHost = $gateToken !== '';
+    $hostEmail = trim((string) ($preset['host_email'] ?? ''));
+    $hostPhone = trim((string) ($preset['host_phone'] ?? ''));
+    $hostContactsLocked = $maskHost && ($hostEmail !== '' || $hostPhone !== '');
     ?>
 <form class="stack" method="post" action="<?php echo e($action); ?>">
     <?php if ($csrf): ?>
@@ -96,19 +116,31 @@ function accRenderVisitForm(
             <input type="hidden" name="host_user_id" value="<?php echo e((string) ($preset['host_user_id'] ?? '')); ?>">
             <input type="hidden" name="host_formazione_id" value="<?php echo e((string) ($preset['host_formazione_id'] ?? '')); ?>">
         <?php else: ?>
-            <div class="referent">
-                <label>Chi lo riceve<?php echo hqFieldHelp('Referente interno che riceve l’ospite. Digita per cercare in anagrafica.'); ?>
-                    <input name="host_name" required maxlength="160" autocomplete="off" data-referent-search data-gate="<?php echo e($gateToken); ?>" data-url="<?php echo e(accAppUrl('api/referents.php')); ?>" value="<?php echo e((string) ($preset['host_name'] ?? '')); ?>">
-                </label>
-                <div class="suggests" data-referent-list hidden></div>
+            <div class="referent"<?php echo $maskHost ? ' data-mask-host="1"' : ''; ?>>
+                <div class="referent-search">
+                    <label>Chi lo riceve<?php echo hqFieldHelp('Referente interno che riceve l’ospite. Digita il nome: compaiono le persone simili.'); ?>
+                        <input name="host_name" required maxlength="160" autocomplete="off" data-referent-search data-gate="<?php echo e($gateToken); ?>" data-url="<?php echo e(accAppUrl('api/referents.php')); ?>" value="<?php echo e((string) ($preset['host_name'] ?? '')); ?>">
+                    </label>
+                    <div class="suggests" data-referent-list hidden></div>
+                </div>
                 <input type="hidden" name="host_user_id" value="<?php echo e((string) ($preset['host_user_id'] ?? '')); ?>">
                 <input type="hidden" name="host_formazione_id" value="<?php echo e((string) ($preset['host_formazione_id'] ?? '')); ?>">
                 <div class="grid-2">
-                    <label>Email referente<?php echo hqFieldHelp('Email del referente (per notifiche di ingresso).'); ?>
-                        <input name="host_email" type="email" maxlength="190" value="<?php echo e((string) ($preset['host_email'] ?? '')); ?>">
+                    <label>Email referente<?php echo hqFieldHelp($maskHost ? 'Email del referente, mostrata oscurata se scelta dall’elenco.' : 'Email del referente (per notifiche di ingresso).'); ?>
+                        <?php if ($maskHost): ?>
+                            <input type="hidden" name="host_email" value="<?php echo e($hostEmail); ?>">
+                            <input type="text" maxlength="190" data-host-email-show autocomplete="off" value="<?php echo e($hostContactsLocked ? hqMaskEmail($hostEmail) : $hostEmail); ?>" <?php echo $hostContactsLocked ? 'readonly' : ''; ?>>
+                        <?php else: ?>
+                            <input name="host_email" type="email" maxlength="190" value="<?php echo e($hostEmail); ?>">
+                        <?php endif; ?>
                     </label>
-                    <label>Telefono referente<?php echo hqFieldHelp('Telefono del referente interno.'); ?>
-                        <input name="host_phone" type="tel" maxlength="60" value="<?php echo e((string) ($preset['host_phone'] ?? '')); ?>">
+                    <label>Telefono referente<?php echo hqFieldHelp($maskHost ? 'Telefono del referente, mostrato oscurato se scelto dall’elenco.' : 'Telefono del referente interno.'); ?>
+                        <?php if ($maskHost): ?>
+                            <input type="hidden" name="host_phone" value="<?php echo e($hostPhone); ?>">
+                            <input type="text" maxlength="60" data-host-phone-show autocomplete="off" value="<?php echo e($hostContactsLocked ? hqMaskPhone($hostPhone) : $hostPhone); ?>" <?php echo $hostContactsLocked ? 'readonly' : ''; ?>>
+                        <?php else: ?>
+                            <input name="host_phone" type="tel" maxlength="60" value="<?php echo e($hostPhone); ?>">
+                        <?php endif; ?>
                     </label>
                 </div>
                 <p class="hint" id="shift-note" data-shift-url="<?php echo e(accAppUrl('api/shift.php')); ?>"></p>
@@ -118,11 +150,18 @@ function accRenderVisitForm(
 
     <fieldset>
         <legend>Dove si trova</legend>
-        <div class="choices">
+        <div class="choices"<?php echo count($areaChoices) < 2 ? ' hidden' : ''; ?>>
+            <?php if ($showOffice): ?>
             <label class="choice"><input type="radio" name="area" value="office" <?php echo $area === 'office' ? 'checked' : ''; ?>><span><strong>Uffici o sala</strong><small>Ufficio preciso o sala riunioni</small></span></label>
+            <?php endif; ?>
+            <?php if ($hasWarehouse): ?>
             <label class="choice"><input type="radio" name="area" value="warehouse" <?php echo $area === 'warehouse' ? 'checked' : ''; ?>><span><strong>Magazzino</strong><small>Serve la zona</small></span></label>
+            <?php endif; ?>
+            <?php if ($hasCantiere): ?>
             <label class="choice"><input type="radio" name="area" value="cantiere" <?php echo $area === 'cantiere' ? 'checked' : ''; ?>><span><strong>Cantiere</strong><small>Serve la zona di cantiere</small></span></label>
+            <?php endif; ?>
         </div>
+        <?php if ($showOffice): ?>
         <div class="when-office">
             <?php if ($hasOfficePlaces): ?>
                 <label>Sala o ufficio<?php echo hqFieldHelp('Dove si troverà l’ospite (ufficio o sala riunioni).'); ?>
@@ -153,34 +192,31 @@ function accRenderVisitForm(
                 <p class="hint">Nessuna zona ufficio configurata. Un amministratore le aggiunge in Zone (tipo Ufficio).</p>
             <?php endif; ?>
         </div>
+        <?php endif; ?>
+        <?php if ($hasWarehouse): ?>
         <div class="when-warehouse">
-            <?php if ($zones): ?>
-                <label>Zona di magazzino<?php echo hqFieldHelp('Zona del magazzino in cui si trova l’ospite.'); ?>
-                    <select name="zone_id">
-                        <option value="">Scegli</option>
-                        <?php foreach ($zones as $zone): ?>
-                            <option value="<?php echo (int) $zone['id']; ?>" <?php echo $area === 'warehouse' && (int) ($preset['zone_id'] ?? 0) === (int) $zone['id'] ? 'selected' : ''; ?>><?php echo e((string) $zone['name']); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </label>
-            <?php else: ?>
-                <p class="hint">Nessuna zona magazzino configurata. Un amministratore le aggiunge in Zone (tipo Magazzino).</p>
-            <?php endif; ?>
+            <label>Zona di magazzino<?php echo hqFieldHelp('Zona del magazzino in cui si trova l’ospite.'); ?>
+                <select name="zone_id">
+                    <option value="">Scegli</option>
+                    <?php foreach ($zones as $zone): ?>
+                        <option value="<?php echo (int) $zone['id']; ?>" <?php echo $area === 'warehouse' && (int) ($preset['zone_id'] ?? 0) === (int) $zone['id'] ? 'selected' : ''; ?>><?php echo e((string) $zone['name']); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
         </div>
+        <?php endif; ?>
+        <?php if ($hasCantiere): ?>
         <div class="when-cantiere">
-            <?php if ($cantiereZones): ?>
-                <label>Zona di cantiere<?php echo hqFieldHelp('Area del cantiere in cui si trova l’ospite (es. lotto, basamento, prefabbricati).'); ?>
-                    <select name="cantiere_zone_id">
-                        <option value="">Scegli</option>
-                        <?php foreach ($cantiereZones as $zone): ?>
-                            <option value="<?php echo (int) $zone['id']; ?>" <?php echo $area === 'cantiere' && (int) ($preset['zone_id'] ?? 0) === (int) $zone['id'] ? 'selected' : ''; ?>><?php echo e((string) $zone['name']); ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                </label>
-            <?php else: ?>
-                <p class="hint">Nessuna zona cantiere configurata. Un amministratore le aggiunge in Zone (tipo Cantiere).</p>
-            <?php endif; ?>
+            <label>Zona di cantiere<?php echo hqFieldHelp('Area del cantiere in cui si trova l’ospite (es. lotto, basamento, prefabbricati).'); ?>
+                <select name="cantiere_zone_id">
+                    <option value="">Scegli</option>
+                    <?php foreach ($cantiereZones as $zone): ?>
+                        <option value="<?php echo (int) $zone['id']; ?>" <?php echo $area === 'cantiere' && (int) ($preset['zone_id'] ?? 0) === (int) $zone['id'] ? 'selected' : ''; ?>><?php echo e((string) $zone['name']); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
         </div>
+        <?php endif; ?>
     </fieldset>
 
     <?php if (!$lockHost): ?>
@@ -202,7 +238,7 @@ function accRenderVisitForm(
     <button class="btn btn-primary" type="submit"><?php echo e($submit); ?></button>
 </form>
 <?php if (!$lockHost): ?>
-<script src="<?php echo e(accAppUrl('js/referent.js')); ?>"></script>
+<script src="<?php echo e(accAppUrl('js/referent.js')); ?>?v=<?php echo e((string) @filemtime(dirname(__DIR__) . '/js/referent.js')); ?>"></script>
 <?php endif; ?>
     <?php
 }

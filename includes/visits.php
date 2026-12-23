@@ -272,7 +272,7 @@ function accZones(
     bool $allBranches = false,
     string $kind = 'warehouse'
 ): array {
-    $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    $cid = function_exists('hqScopeCompanyId') ? hqScopeCompanyId() : (function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0);
     if ($allBranches && $cid <= 0) {
         // Senza tenant attivo non si espongono zone di tutti i clienti.
         return [];
@@ -324,7 +324,7 @@ function accZone(PDO $pdo, int $id, ?string $kind = null): ?array
     if ($id <= 0) {
         return null;
     }
-    $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    $cid = function_exists('hqScopeCompanyId') ? hqScopeCompanyId() : (function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0);
     $sql = 'SELECT z.* FROM zones z
             INNER JOIN branches b ON b.id = z.sd_branch_id';
     $args = [];

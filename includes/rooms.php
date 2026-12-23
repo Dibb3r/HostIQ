@@ -424,7 +424,7 @@ function hqBranchClearMusterPhoto(PDO $pdo, int $branchId): void
 function hqRooms(PDO $pdo, int $branchId = 0, bool $activeOnly = true): array
 {
     hqEnsureRoomsSchema($pdo);
-    $cid = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
+    $cid = function_exists('hqScopeCompanyId') ? hqScopeCompanyId() : (function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0);
     $sql = 'SELECT r.*, b.name AS branch_name FROM meeting_rooms r
             INNER JOIN branches b ON b.id = r.branch_id WHERE 1=1';
     $args = [];

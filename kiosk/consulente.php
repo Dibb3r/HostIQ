@@ -138,6 +138,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($open) {
         $_POST['relocate'] = '1';
     }
+    if (!$lockHost && function_exists('accFillKioskHostContacts')) {
+        $_POST = accFillKioskHostContacts($_POST, $branchId);
+    }
     $result = accOpenWalkIn($pdo, $_POST, $gate, 'walkin');
     if (!empty($result['ok'])) {
         header('Location: ' . accAppUrl('kiosk/index.php?g=' . $token));

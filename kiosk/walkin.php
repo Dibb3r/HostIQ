@@ -30,6 +30,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isBuilding && !$liveEvent) {
         if ($branchId > 0 && empty($post['sd_branch_id'])) {
             $post['sd_branch_id'] = $branchId;
         }
+        if (function_exists('accFillKioskHostContacts')) {
+            $post = accFillKioskHostContacts($post, $branchId);
+        }
         $result = accOpenWalkIn($pdo, $post, $gate, 'walkin');
         if (!empty($result['ok']) && !empty($result['visit'])) {
             header('Location: ' . accAppUrl(
@@ -75,14 +78,33 @@ $playlist = accKioskStageBegin($pdo, 'Registrazione', $gate);
             <?php elseif (!$ready): ?>
                 <p class="stage-banner is-err">Questo ingresso non ha una sede. Chiedi in portineria di assegnarla in Ingressi.</p>
             <?php else: ?>
-                <p class="stage-lead"><?php echo e(accBranchName($branchId) . ' — serve un referente interno. Indica ufficio/sala, magazzino o zona cantiere.'); ?></p>
+                <?php
+                $walkCompanyName = '';
+                if ($rfidCompany > 0 && function_exists('hqCompanyById')) {
+                    $walkCo = hqCompanyById($pdo, $rfidCompany);
+                    $walkCompanyName = trim((string) ($walkCo['name'] ?? ''));
+                }
+                if ($walkCompanyName === '') {
+                    $walkCompanyName = accCompany($pdo);
+                }
+                $walkLogo = function_exists('accCompanyLogoUrl') ? accCompanyLogoUrl($pdo, $rfidCompany > 0 ? $rfidCompany : null) : '';
+                ?>
+                <div class="stage-company">
+                    <?php if ($walkLogo !== ''): ?>
+                        <img class="stage-company-logo" src="<?php echo e($walkLogo); ?>" alt="">
+                    <?php endif; ?>
+                    <strong><?php echo e($walkCompanyName); ?></strong>
+                </div>
+                <p class="stage-lead">Procedi con la compilazione dei seguenti campi.</p>
                 <?php if ($error): ?><p class="stage-banner is-err" role="alert"><?php echo e($error); ?></p><?php endif; ?>
                 <?php
                 accRenderVisitForm(
                     accAppUrl('kiosk/walkin.php?g=' . $token),
                     $rooms,
                     $warehouses,
-                    $_SERVER['REQUEST_METHOD'] === 'POST' ? $_POST : [],
+                    $_SERVER['REQUEST_METHOD'] === 'POST'
+                        ? (function_exists('accFillKioskHostContacts') ? accFillKioskHostContacts($_POST, $branchId) : $_POST)
+                        : [],
                     (string) $gate['token'],
                     false,
                     $walkCta,

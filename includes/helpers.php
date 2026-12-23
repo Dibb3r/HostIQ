@@ -6,6 +6,43 @@ declare(strict_types=1);
  * Icona «?» con descrizione al passaggio del mouse (form inserimento/modifica).
  * Uso: <label>Ordine<?php echo hqFieldHelp('Posizione nel listino…'); ?>
  */
+function hqMaskEmail(string $email): string
+{
+    $email = trim($email);
+    if ($email === '') {
+        return '';
+    }
+    $at = strpos($email, '@');
+    if ($at === false) {
+        return '•••';
+    }
+    $local = substr($email, 0, $at);
+    $domain = substr($email, $at + 1);
+    $localMask = ($local !== '' ? $local[0] : '') . '•••';
+    $dot = strpos($domain, '.');
+    if ($dot === false) {
+        $domainMask = ($domain !== '' ? $domain[0] : '') . '•••';
+    } else {
+        $domainMask = ($domain !== '' ? $domain[0] : '') . '•••' . substr($domain, $dot);
+    }
+    return $localMask . '@' . $domainMask;
+}
+
+function hqMaskPhone(string $phone): string
+{
+    $phone = trim($phone);
+    if ($phone === '') {
+        return '';
+    }
+    $digits = preg_replace('/\D+/', '', $phone) ?? '';
+    if ($digits === '') {
+        return '•••';
+    }
+    $keep = min(3, strlen($digits));
+    $hidden = max(3, strlen($digits) - $keep);
+    return str_repeat('•', $hidden) . substr($digits, -$keep);
+}
+
 function hqFieldHelp(string $text): string
 {
     $text = trim($text);
