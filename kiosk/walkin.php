@@ -56,14 +56,15 @@ $walkCta = $nextBadge
     ? ('Entra e prendi il badge n° ' . (int) $nextBadge['badge_number'])
     : 'Entra (nessun badge disponibile)';
 
+$places = accKioskPlaceLists($pdo, $branchId);
 $rooms = ($isBuilding && $partnerId > 0 && function_exists('hqOrBuildingMeetingRooms'))
     ? hqOrBuildingMeetingRooms($pdo, $partnerId)
-    : accMeetingRooms($branchId);
+    : $places['rooms'];
 $offices = ($isBuilding && $partnerId > 0 && function_exists('hqOrBuildingOffices'))
     ? hqOrBuildingOffices($pdo, $partnerId)
-    : accOffices($pdo, $branchId);
-$warehouses = accZones($pdo, $branchId);
-$cantieri = accZones($pdo, $branchId, true, false, 'cantiere');
+    : $places['offices'];
+$warehouses = $places['warehouses'];
+$cantieri = $places['cantieri'];
 
 accKioskStart($pdo, $gate, 'Registrazione', false, true);
 $playlist = accKioskStageBegin($pdo, 'Registrazione', $gate);

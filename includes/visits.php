@@ -319,6 +319,49 @@ function accOffices(PDO $pdo, int $branchId = 0, bool $activeOnly = true, bool $
     return accZones($pdo, $branchId, $activeOnly, $allBranches, 'office');
 }
 
+/**
+ * Luoghi del totem: tutte le zone e sale attive dell’azienda del varco.
+ * Il filtro sulla sola sede del gate nascondeva uffici creati su un’altra sede della stessa azienda.
+ *
+ * @return array{rooms:list<array{id:int,name:string,location:string}>,offices:list<array<string,mixed>>,warehouses:list<array<string,mixed>>,cantieri:list<array<string,mixed>>}
+ */
+function accKioskPlaceLists(PDO $pdo, int $branchId): array
+{
+    $companyWide = !empty($GLOBALS['hq_kiosk_gate'])
+        && function_exists('hqScopeCompanyId')
+        && hqScopeCompanyId() > 0;
+    if (!$companyWide) {
+        return [
+            'rooms' => accMeetingRooms($branchId),
+            'offices' => accOffices($pdo, $branchId),
+            'warehouses' => accZones($pdo, $branchId),
+            'cantieri' => accZones($pdo, $branchId, true, false, 'cantiere'),
+        ];
+    }
+
+    $rooms = [];
+    if (function_exists('hqRooms')) {
+        foreach (hqRooms($pdo, 0, true) as $row) {
+            $label = (string) ($row['name'] ?? '');
+            if (!empty($row['location'])) {
+                $label .= ' — ' . $row['location'];
+            }
+            $rooms[] = [
+                'id' => (int) ($row['id'] ?? 0),
+                'name' => $label,
+                'location' => (string) ($row['location'] ?? ''),
+            ];
+        }
+    }
+
+    return [
+        'rooms' => $rooms,
+        'offices' => accOffices($pdo, 0, true, true),
+        'warehouses' => accZones($pdo, 0, true, true, 'warehouse'),
+        'cantieri' => accZones($pdo, 0, true, true, 'cantiere'),
+    ];
+}
+
 function accZone(PDO $pdo, int $id, ?string $kind = null): ?array
 {
     if ($id <= 0) {

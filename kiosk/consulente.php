@@ -173,10 +173,11 @@ $playlist = accKioskStageBegin($pdo, $kindLabel);
             <p class="stage-lead"><?php echo e($lead); ?></p>
             <?php if ($error): ?><p class="stage-banner is-err" role="alert"><?php echo e($error); ?></p><?php endif; ?>
             <?php
+            $places = accKioskPlaceLists($pdo, $branchId);
             accRenderVisitForm(
                 accAppUrl('kiosk/consulente.php?g=' . $token . '&b=' . urlencode((string) $badge['token'])),
-                accMeetingRooms($branchId),
-                accZones($pdo, $branchId),
+                $places['rooms'],
+                $places['warehouses'],
                 $preset,
                 (string) $gate['token'],
                 false,
@@ -184,8 +185,8 @@ $playlist = accKioskStageBegin($pdo, $kindLabel);
                 true,
                 $lockHost,
                 true,
-                accOffices($pdo, $branchId),
-                accZones($pdo, $branchId, true, false, 'cantiere')
+                $places['offices'],
+                $places['cantieri']
             );
             ?>
             <button type="button" class="stage-back" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/index.php?g=' . $token)); ?>">Annulla</button>
