@@ -38,6 +38,8 @@ $playlist = accKioskStageBegin($pdo, 'Badge', $gate);
             <?php endif; ?>
             <p class="stage-kicker">Ingresso confermato</p>
             <h1 class="stage-title"><?php echo e((string) $visit['visitor_name']); ?></h1>
+            <?php // Dopo: chiamata API per sapere se il dirigente è in sede. ?>
+            <p class="stage-lead">Attendi qui, il referente sta arrivando.</p>
             <?php if ($number !== ''): ?>
                 <p class="stage-lead">Prendi il badge fisico</p>
                 <p style="font-size:clamp(3.5rem,12vw,6rem);font-weight:700;margin:8px 0 18px;letter-spacing:.04em">
@@ -45,7 +47,7 @@ $playlist = accKioskStageBegin($pdo, 'Badge', $gate);
                 </p>
                 <p class="hint">Riconsegnalo in uscita al totem o in reception.</p>
             <?php else: ?>
-                <p class="stage-lead">Ingresso registrato. Chiedi il badge in reception.</p>
+                <p class="hint">Ingresso registrato. Chiedi il badge in reception.</p>
             <?php endif; ?>
             <button type="button" class="welcome-cta welcome-cta-in stage-cta-single" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/index.php?g=' . $g)); ?>">
                 <?php echo accIcon('in'); ?><span>Fine</span>
