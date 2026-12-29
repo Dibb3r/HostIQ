@@ -1322,7 +1322,9 @@ function accSendInviteMail(PDO $mailPdo, array $visit): bool
         return hqEventSendInviteMail($mailPdo, $visit);
     }
 
-    $url = accAppUrl('pass.php?t=' . $visit['token']);
+    $url = function_exists('hqMailAppUrl')
+        ? hqMailAppUrl($mailPdo, 'pass.php?t=' . $visit['token'])
+        : accAppUrl('pass.php?t=' . $visit['token']);
     $code = accNormalizeInviteCode((string) ($visit['invite_code'] ?? ''));
     $when = accFormatWhen((string) ($visit['expected_from'] ?? ''));
     if (!empty($visit['expected_until'])) {
@@ -1350,7 +1352,10 @@ function accSendInviteMail(PDO $mailPdo, array $visit): bool
         . '<li>oppure usare l\'allegato <em>ingresso-qr.png</em>.</li></ul>'
         . '<p style="margin:0 0 6px"><a href="' . e($url) . '">' . e($url) . '</a></p>';
     $pngPath = null;
-    $png = accQrPng(accQrVisitPayload((string) $visit['token']));
+    $qrPayload = function_exists('hqMailAppUrl')
+        ? hqMailAppUrl($mailPdo, 't.php?t=' . rawurlencode((string) $visit['token']))
+        : accQrVisitPayload((string) $visit['token']);
+    $png = accQrPng($qrPayload);
     $attachments = [];
     if ($png) {
         $pngPath = tempnam(sys_get_temp_dir(), 'accqr');

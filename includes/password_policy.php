@@ -181,7 +181,16 @@ function hqNotifyNewAccountCredentials(
         return ['ok' => false, 'skipped' => true, 'reason' => 'no_email'];
     }
     $product = function_exists('accProductName') ? accProductName() : 'HostIQ';
-    $loginUrl = accAppUrl('login.php');
+    $tenantIdForUrl = ($companyId !== null && $companyId > 0) ? $companyId : 0;
+    if ($tenantIdForUrl > 0 && function_exists('hqCompanyById') && function_exists('accDeployMode') && accDeployMode() !== 'onprem') {
+        $coUrl = hqCompanyById($pdo, $tenantIdForUrl);
+        if ($coUrl && (string) ($coUrl['deployment_mode'] ?? '') === 'onprem' && trim((string) ($coUrl['onprem_base_url'] ?? '')) === '') {
+            return ['ok' => false, 'error' => 'Tenant on-prem senza URL HTTPS del server cliente: aggiorna il tenant prima di inviare le credenziali.'];
+        }
+    }
+    $loginUrl = function_exists('hqMailAppUrl')
+        ? hqMailAppUrl($pdo, 'login.php', $companyId)
+        : accAppUrl('login.php');
     $isReset = $kind === 'reset';
     $subject = $isReset
         ? ($product . ': accesso ripristinato')

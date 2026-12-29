@@ -185,7 +185,14 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                     </td>
                     <td><?php echo $pRow ? e((string) $pRow['firm_name']) : 'Diretto'; ?></td>
                     <td><?php echo e(hqBillingCompanyPlanLabel($pdo, $c)); ?></td>
-                    <td><?php echo e($fiscal['deployment_mode'] === 'onprem' ? 'on-prem' : 'cloud'); ?></td>
+                    <td>
+                        <?php echo e($fiscal['deployment_mode'] === 'onprem' ? 'on-prem' : 'cloud'); ?>
+                        <?php if (($fiscal['deployment_mode'] ?? '') === 'onprem' && trim((string) ($c['onprem_base_url'] ?? '')) !== ''): ?>
+                            <div class="hq-muted"><?php echo e((string) $c['onprem_base_url']); ?></div>
+                        <?php elseif (($fiscal['deployment_mode'] ?? '') === 'onprem'): ?>
+                            <div class="hq-muted">URL mancante</div>
+                        <?php endif; ?>
+                    </td>
                     <td><?php echo e((string) $c['status']); ?></td>
                     <td><?php echo e((string) $c['billing_status']); ?></td>
                     <td><?php echo $fiscal['complete'] ? e($fiscal['vat_number']) : 'incompleta'; ?></td>
@@ -263,12 +270,24 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                     </label>
                     <p class="banner is-warn" id="tenant-plan-upsell-warn" hidden role="status" style="grid-column:1/-1;margin:0"></p>
                     <label>Modalità<?php echo hqFieldHelp('Cloud SaaS oppure installazione on-premises presso il cliente.'); ?>
-                        <select name="deployment_mode">
+                        <select name="deployment_mode" id="tenant-deployment-mode">
                             <?php foreach (['cloud' => 'Cloud (SaaS)', 'onprem' => 'On-premises'] as $dm => $dl): ?>
                                 <option value="<?php echo e($dm); ?>" <?php echo (($form['deployment_mode'] ?? 'cloud') === $dm) ? 'selected' : ''; ?>><?php echo e($dl); ?></option>
                             <?php endforeach; ?>
                         </select>
                     </label>
+                    <div class="hq-onprem-box" id="tenant-onprem-box" <?php echo (($form['deployment_mode'] ?? 'cloud') === 'onprem') ? '' : 'hidden'; ?>>
+                        <label>URL HTTPS del server cliente<?php echo hqFieldHelp('Dominio pubblico dell’installazione on-prem. Le mail di accesso e i pass useranno questo indirizzo, non la piattaforma SaaS.'); ?>
+                            <input name="onprem_base_url" id="tenant-onprem-url" type="url" maxlength="255" inputmode="url"
+                                   value="<?php echo e((string) ($form['onprem_base_url'] ?? '')); ?>"
+                                   placeholder="https://hostiq.cliente.example"
+                                   autocomplete="off" spellcheck="false"
+                                   <?php echo (($form['deployment_mode'] ?? 'cloud') === 'onprem') ? 'required' : ''; ?>>
+                        </label>
+                        <p class="hq-muted">Gli utenti operativi si creano sul server del cliente, non su questa piattaforma.
+                            Procedura: <a href="<?php echo e(accAppUrl('platform/onprem.php')); ?>">guida installazione on-premises</a>.
+                        </p>
+                    </div>
                     <label>Stato<?php echo hqFieldHelp('active = operativo; suspended = sospeso; churned = cessato.'); ?>
                         <select name="status">
                             <?php foreach (['active','suspended','churned'] as $s): ?>
@@ -352,6 +371,26 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
   var maxUsers = document.getElementById('tenant-max-users');
   var slug = document.getElementById('tenant-slug');
   var form = document.getElementById('tenant-save-form');
+  var deploy = document.getElementById('tenant-deployment-mode');
+  var onpremBox = document.getElementById('tenant-onprem-box');
+  var onpremUrl = document.getElementById('tenant-onprem-url');
+
+  function syncOnpremFields() {
+    var on = deploy && deploy.value === 'onprem';
+    if (onpremBox) {
+      onpremBox.hidden = !on;
+    }
+    if (onpremUrl) {
+      onpremUrl.required = !!on;
+      if (!on) {
+        onpremUrl.setCustomValidity('');
+      }
+    }
+  }
+  if (deploy) {
+    deploy.addEventListener('change', syncOnpremFields);
+    syncOnpremFields();
+  }
 
   function normalizeSlug(v, trimEnds) {
     var out = String(v || '')

@@ -105,7 +105,9 @@ Bootstrap tenant solo:
 docker compose -f docker-compose.onprem.yml exec -T app php tools/bootstrap_onprem_tenant.php --name='…'
 ```
 
-Poi restano manuali: TLS/proxy, logo, posta, test check-in, tenant CRM su SaaS Core-One.
+Sul SaaS Core-One, nel tenant, modalità **On-premises** + lo stesso URL HTTPS. Gli utenti del cliente si creano **sul server on-prem** (Platform → guida `platform/onprem.php`): le mail di accesso usano quel dominio, non `hostiq.core-one.eu`.
+
+Poi restano manuali: TLS/proxy, logo, posta, test check-in.
 
 ### Immagine sealed
 

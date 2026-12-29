@@ -56,7 +56,7 @@ Le liste lunghe (utenti, tenant, partner, log) hanno **filtri live** in cima (co
 
 ## 3. Ciclo di vita tenant (vendita diretta)
 
-1. **Crea tenant** (nome, slug, piano). **Utenti fatturati** e **Max utenti** partono dagli utenti del piano (es. Base → 50); alzali solo se ne comprano di più. Listino catalogo: Start / Base / Plus / Scale (antenna outdoor kit €549, badge €1,20; canone €/ut. mese con fattura annuale in offerta). Il vecchio «Piano base» di laboratorio viene allineato a Base.  
+1. **Crea tenant** (nome, slug, piano). Se la modalità è **On-premises**, indica l’URL HTTPS del server cliente: le mail di accesso usano quel dominio. Guida: `platform/onprem.php`. **Utenti fatturati** e **Max utenti** partono dagli utenti del piano (es. Base → 50); alzali solo se ne comprano di più. Listino catalogo: Start / Base / Plus / Scale (antenna outdoor kit €549, badge €1,20; canone €/ut. mese con fattura annuale in offerta). Il vecchio «Piano base» di laboratorio viene allineato a Base.  
    Billing: `trialing` = prova, `ok` = in regola, `past_due` = ritardo pagamento, `canceled` = disdetto.  
 2. **Subito dopo: Pagamenti e rinnovi** → registra l’**acquisto iniziale** (offerta che il cliente riceve via email e deve accettare). HostIQ ti porta lì automaticamente alla creazione.  
 3. **Partner di canale** = «Vendita diretta Core-One» (vuoto) oppure collega un partner.  

@@ -512,7 +512,10 @@ function hqEventSendInviteMail(PDO $pdo, array $visit, ?array $event = null): bo
         return false;
     }
 
-    $url = accAppUrl('pass.php?t=' . $visit['token']);
+    $eventCompanyId = (int) ($event['company_id'] ?? 0) ?: null;
+    $url = function_exists('hqMailAppUrl')
+        ? hqMailAppUrl($pdo, 'pass.php?t=' . $visit['token'], $eventCompanyId)
+        : accAppUrl('pass.php?t=' . $visit['token']);
     $code = function_exists('accNormalizeInviteCode')
         ? accNormalizeInviteCode((string) ($visit['invite_code'] ?? ''))
         : trim((string) ($visit['invite_code'] ?? ''));
@@ -592,8 +595,11 @@ function hqEventSendInviteMail(PDO $pdo, array $visit, ?array $event = null): bo
 
     $pngPath = null;
     $attachments = [];
-    $png = function_exists('accQrPng') && function_exists('accQrVisitPayload')
-        ? accQrPng(accQrVisitPayload((string) $visit['token']))
+    $qrPayload = function_exists('hqMailAppUrl')
+        ? hqMailAppUrl($pdo, 't.php?t=' . rawurlencode((string) $visit['token']), $eventCompanyId)
+        : (function_exists('accQrVisitPayload') ? accQrVisitPayload((string) $visit['token']) : '');
+    $png = function_exists('accQrPng') && $qrPayload !== ''
+        ? accQrPng($qrPayload)
         : null;
     if ($png) {
         $pngPath = tempnam(sys_get_temp_dir(), 'evqr');

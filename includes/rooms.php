@@ -1297,10 +1297,15 @@ function hqBookingGuestPass(PDO $pdo, array $booking, string $email, array $atte
     $code = function_exists('accNormalizeInviteCode')
         ? accNormalizeInviteCode((string) ($visit['invite_code'] ?? ''))
         : strtoupper(trim((string) ($visit['invite_code'] ?? '')));
-    $url = $token !== '' ? accAppUrl('pass.php?t=' . $token) : '';
+    $url = $token !== ''
+        ? (function_exists('hqMailAppUrl') ? hqMailAppUrl($pdo, 'pass.php?t=' . $token) : accAppUrl('pass.php?t=' . $token))
+        : '';
     $pngPath = '';
-    if ($token !== '' && function_exists('accQrPng') && function_exists('accQrVisitPayload')) {
-        $png = accQrPng(accQrVisitPayload($token));
+    if ($token !== '' && function_exists('accQrPng')) {
+        $qrPayload = function_exists('hqMailAppUrl')
+            ? hqMailAppUrl($pdo, 't.php?t=' . rawurlencode($token))
+            : (function_exists('accQrVisitPayload') ? accQrVisitPayload($token) : '');
+        $png = $qrPayload !== '' ? accQrPng($qrPayload) : null;
         if (is_string($png) && $png !== '') {
             $tmp = tempnam(sys_get_temp_dir(), 'accqr');
             if ($tmp !== false) {

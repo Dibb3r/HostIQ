@@ -30,6 +30,7 @@ function migrateHostIqTenantSchema(PDO $pdo): void
           pec_email VARCHAR(190) NOT NULL DEFAULT '',
           sdi_code VARCHAR(7) NOT NULL DEFAULT '',
           deployment_mode ENUM('cloud','onprem') NOT NULL DEFAULT 'cloud',
+          onprem_base_url VARCHAR(255) NOT NULL DEFAULT '',
           max_users INT UNSIGNED NOT NULL DEFAULT 10,
           notes TEXT NULL,
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -169,6 +170,7 @@ function migrateHostIqTenantSchema(PDO $pdo): void
         'pec_email' => "ALTER TABLE companies ADD COLUMN pec_email VARCHAR(190) NOT NULL DEFAULT '' AFTER legal_country",
         'sdi_code' => "ALTER TABLE companies ADD COLUMN sdi_code VARCHAR(7) NOT NULL DEFAULT '' AFTER pec_email",
         'deployment_mode' => "ALTER TABLE companies ADD COLUMN deployment_mode ENUM('cloud','onprem') NOT NULL DEFAULT 'cloud' AFTER sdi_code",
+        'onprem_base_url' => "ALTER TABLE companies ADD COLUMN onprem_base_url VARCHAR(255) NOT NULL DEFAULT '' AFTER deployment_mode",
     ];
     foreach ($fiscalCols as $col => $sql) {
         try {

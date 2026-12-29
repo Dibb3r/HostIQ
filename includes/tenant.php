@@ -94,6 +94,77 @@ function hqCompanyFiscalParty(array $co): array
 }
 
 /**
+ * URL pubblico del server on-prem (origine HTTPS, senza slash finale).
+ * Stringa vuota se assente. Lancia se valorizzato ma non valido.
+ */
+function hqNormalizeOnpremBaseUrl(string $raw): string
+{
+    $raw = trim($raw);
+    if ($raw === '') {
+        return '';
+    }
+    if (!preg_match('#^https?://#i', $raw)) {
+        $raw = 'https://' . ltrim($raw, '/');
+    }
+    $raw = rtrim($raw, '/');
+    $parts = parse_url($raw);
+    if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+        throw new InvalidArgumentException('URL on-prem non valido. Usa https://dominio.cliente');
+    }
+    if (!empty($parts['user']) || !empty($parts['pass']) || !empty($parts['query']) || !empty($parts['fragment'])) {
+        throw new InvalidArgumentException('L’URL on-prem deve contenere solo schema, dominio ed eventuale porta.');
+    }
+    $scheme = strtolower((string) $parts['scheme']);
+    $host = strtolower((string) $parts['host']);
+    $isLocal = in_array($host, ['localhost', '127.0.0.1'], true);
+    if ($scheme !== 'https' && !($scheme === 'http' && $isLocal)) {
+        throw new InvalidArgumentException('L’URL on-prem deve essere HTTPS (http solo per localhost di prova).');
+    }
+    $port = isset($parts['port']) ? ':' . (int) $parts['port'] : '';
+    $path = isset($parts['path']) ? rtrim((string) $parts['path'], '/') : '';
+    if ($path === '/') {
+        $path = '';
+    }
+    return $scheme . '://' . $host . $port . $path;
+}
+
+/**
+ * Base URL da usare nei link inviati al cliente (mail, pass, kiosk).
+ * Sul cloud, un tenant on-prem usa il dominio salvato sul tenant.
+ * Sull’istanza on-prem resta APP_BASE_URL del server.
+ */
+function hqCompanyPublicBaseUrl(?array $co): string
+{
+    $fallback = rtrim((string) accCfg('APP_BASE_URL', ''), '/');
+    if (function_exists('accDeployMode') && accDeployMode() === 'onprem') {
+        return $fallback;
+    }
+    if (!$co) {
+        return $fallback;
+    }
+    $mode = (string) ($co['deployment_mode'] ?? 'cloud');
+    $onprem = rtrim(trim((string) ($co['onprem_base_url'] ?? '')), '/');
+    if ($mode === 'onprem' && $onprem !== '') {
+        return $onprem;
+    }
+    return $fallback;
+}
+
+function hqMailAppUrl(PDO $pdo, string $path = '', ?int $companyId = null): string
+{
+    if ($companyId === null || $companyId <= 0) {
+        $companyId = function_exists('hqScopeCompanyId') ? hqScopeCompanyId() : 0;
+    }
+    $co = ($companyId > 0 && function_exists('hqCompanyById')) ? hqCompanyById($pdo, $companyId) : null;
+    $base = hqCompanyPublicBaseUrl($co);
+    $path = ltrim($path, '/');
+    if ($base === '') {
+        return $path === '' ? '/' : '/' . $path;
+    }
+    return $path === '' ? $base : $base . '/' . $path;
+}
+
+/**
  * Normalizza uno slug azienda (a-z, 0-9, -).
  */
 function hqNormalizeCompanySlug(string $raw): string
@@ -149,6 +220,7 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
     $pecEmail = strtolower(trim((string) ($in['pec_email'] ?? '')));
     $sdiCode = strtoupper(trim((string) ($in['sdi_code'] ?? '')));
     $deployment = (string) ($in['deployment_mode'] ?? 'cloud');
+    $onpremUrl = hqNormalizeOnpremBaseUrl((string) ($in['onprem_base_url'] ?? ''));
     $maxUsers = max(1, (int) ($in['max_users'] ?? 10));
     $billedUsers = max(1, (int) ($in['billed_users'] ?? $maxUsers));
     $notes = trim((string) ($in['notes'] ?? ''));
@@ -245,19 +317,36 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
     if (!in_array($deployment, ['cloud', 'onprem'], true)) {
         $deployment = 'cloud';
     }
+    if ($deployment === 'onprem') {
+        if ($onpremUrl === '' && function_exists('accDeployMode') && accDeployMode() === 'onprem') {
+            $onpremUrl = hqNormalizeOnpremBaseUrl((string) accCfg('APP_BASE_URL', ''));
+        }
+        if ($onpremUrl === '') {
+            throw new InvalidArgumentException('Per un tenant on-premises indica l’URL HTTPS del server cliente (es. https://hostiq.cliente.it).');
+        }
+        if (function_exists('accDeployMode') && accDeployMode() !== 'onprem') {
+            $saasHost = strtolower((string) (parse_url((string) accCfg('APP_BASE_URL', ''), PHP_URL_HOST) ?: ''));
+            $onpremHost = strtolower((string) (parse_url($onpremUrl, PHP_URL_HOST) ?: ''));
+            if ($saasHost !== '' && $onpremHost !== '' && $saasHost === $onpremHost) {
+                throw new InvalidArgumentException('L’URL on-prem deve essere il dominio del server cliente, non quello della piattaforma SaaS.');
+            }
+        }
+    } else {
+        $onpremUrl = '';
+    }
     if (!preg_match('/^[A-Z]{2}$/', $legalCountry)) {
         $legalCountry = 'IT';
     }
     $fiscal = [
         $legalName, $vatNumber, $taxCode, $legalAddress, $legalCity, $legalPostal,
-        $legalCountry, $pecEmail, $sdiCode, $deployment,
+        $legalCountry, $pecEmail, $sdiCode, $deployment, $onpremUrl,
     ];
     try {
         if ($id) {
             $pdo->prepare(
                 'UPDATE companies SET slug=?, name=?, plan=?, plan_id=?, status=?, billing_status=?, billing_email=?,
                     legal_name=?, vat_number=?, tax_code=?, legal_address=?, legal_city=?, legal_postal=?,
-                    legal_country=?, pec_email=?, sdi_code=?, deployment_mode=?,
+                    legal_country=?, pec_email=?, sdi_code=?, deployment_mode=?, onprem_base_url=?,
                     max_users=?, billed_users=?, notes=?, partner_id=? WHERE id=?'
             )->execute(array_merge(
                 [$slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email],
@@ -270,9 +359,9 @@ function hqSaveCompany(PDO $pdo, array $in, ?int $id = null): int
             'INSERT INTO companies (
                 partner_id, slug, name, plan, plan_id, status, billing_status, billing_email,
                 legal_name, vat_number, tax_code, legal_address, legal_city, legal_postal,
-                legal_country, pec_email, sdi_code, deployment_mode,
+                legal_country, pec_email, sdi_code, deployment_mode, onprem_base_url,
                 max_users, billed_users, notes, onboarding_completed
-             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)'
+             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)'
         )->execute(array_merge(
             [$partnerId > 0 ? $partnerId : null, $slug, $name, $plan, $planId > 0 ? $planId : null, $status, $billing, $email],
             $fiscal,

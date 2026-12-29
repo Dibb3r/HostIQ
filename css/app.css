@@ -2320,6 +2320,17 @@ html[lang="zh-CN"] {
     font-size: 0.82rem;
     font-weight: 650;
 }
+.hq-onprem-box {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid var(--line, #dbe3ea);
+    border-radius: 10px;
+    background: #f8fafc;
+}
+.hq-onprem-box[hidden] { display: none; }
+.hq-onprem-box label { display: grid; gap: 6px; }
 .hq-form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
