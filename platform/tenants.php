@@ -19,15 +19,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             }
             if ($id) {
                 accFlash('Azienda aggiornata.');
-                // Chiudi il popup: niente ?edit= dopo un salvataggio ok.
                 accRedirect('platform/tenants.php');
             }
-            // Prima cosa dopo un nuovo tenant: offerta iniziale in Billing.
             accFlash(
-                'Azienda creata. Prima cosa da fare: in Pagamenti e rinnovi registra l’acquisto iniziale '
-                . '(offerta che il cliente riceverà via email e dovrà accettare).'
+                'Azienda creata. Prima cosa dopo il salvataggio: vai su Pagamenti e rinnovi e crea l’acquisto iniziale '
+                . '(antenne + badge + utenti). È l’offerta che il cliente riceve via email e deve accettare.'
             );
-            accRedirect('platform/billing.php?company_id=' . (int) $cid . '&new=1');
+            accRedirect('platform/tenants.php');
         }
         if ($action === 'switch') {
             $cid = (int) ($_POST['company_id'] ?? 0);
@@ -43,6 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         accFlash($e->getMessage(), 'err');
         if ($action === 'save') {
             $_SESSION['hq_tenant_form_draft'] = $_POST;
+            $_SESSION['hq_tenant_form_error'] = $e->getMessage();
             $keepId = (int) ($_POST['id'] ?? 0);
             accRedirect($keepId > 0 ? ('platform/tenants.php?edit=' . $keepId) : 'platform/tenants.php?new=1');
         }
@@ -101,6 +100,11 @@ foreach ($partners as $pp) {
 $editId = (int) ($_GET['edit'] ?? 0);
 $edit = $editId > 0 ? hqCompanyById($pdo, $editId) : null;
 $draft = null;
+$formError = '';
+if (!empty($_SESSION['hq_tenant_form_error'])) {
+    $formError = trim((string) $_SESSION['hq_tenant_form_error']);
+    unset($_SESSION['hq_tenant_form_error']);
+}
 if (!empty($_SESSION['hq_tenant_form_draft']) && is_array($_SESSION['hq_tenant_form_draft'])) {
     $draft = $_SESSION['hq_tenant_form_draft'];
     unset($_SESSION['hq_tenant_form_draft']);
@@ -216,12 +220,8 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo e((string) ($form['id'] ?? 0)); ?>">
-                <?php if (!$isExisting): ?>
-                    <p class="banner is-warn" role="status">
-                        <strong>Prima cosa dopo il salvataggio:</strong> vai su
-                        <em>Pagamenti e rinnovi</em> e crea l’acquisto iniziale (antenne + badge + utenti).
-                        È l’offerta che il cliente riceve via email e deve accettare.
-                    </p>
+                <?php if ($formError !== ''): ?>
+                    <p class="banner is-err" role="alert"><?php echo e($formError); ?></p>
                 <?php endif; ?>
                 <p class="hq-muted hq-form-intro">Utenti fatturati e max utenti partono dal piano. Slug: solo a-z, 0-9 e trattino (underscore convertito da solo). Billing: trialing = prova, ok = in regola, past_due = ritardo, canceled = disdetto.</p>
                 <div class="hq-form-grid">
@@ -393,6 +393,13 @@ accLayoutStart('Tenant HostIQ', 'platform/tenants.php');
           return;
         }
         slug.setCustomValidity('');
+      }
+      if (ev.defaultPrevented) {
+        return;
+      }
+      var submitBtn = form.querySelector('button[type=submit]');
+      if (submitBtn) {
+        submitBtn.disabled = true;
       }
     });
   }
