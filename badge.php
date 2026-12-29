@@ -12,7 +12,7 @@ if ($badgeToken !== '') {
     $permanent = accBadgeByToken($pdo, $badgeToken);
     if (!$permanent) {
         http_response_code(404);
-        exit('Badge non trovato.');
+        exit(__('badge.not_found'));
     }
 } elseif (!empty($_GET['id']) && accUser()) {
     $visit = accVisitById($pdo, (int) $_GET['id']);
@@ -20,14 +20,23 @@ if ($badgeToken !== '') {
     $gate = accGateByToken($pdo, (string) ($_GET['g'] ?? ''));
     if (!$gate && !accUser()) {
         http_response_code(403);
-        exit('Ingresso non riconosciuto.');
+        exit(__('badge.gate_unknown'));
     }
     $visit = accVisitByToken($pdo, (string) $_GET['t']);
 }
 
 if (!$visit && !$permanent) {
     http_response_code(404);
-    exit('Badge non trovato.');
+    exit(__('badge.not_found'));
+}
+
+if ($visit && function_exists('hqApplyVisitGuestLocale')) {
+    hqApplyVisitGuestLocale($pdo, $visit);
+} elseif ($permanent && function_exists('hqKioskApplyBadgeLocale') && function_exists('hqI18nForceLocale')) {
+    $loc = hqPersonLocale($pdo, (int) ($permanent['person_id'] ?? 0));
+    if ($loc !== '') {
+        hqI18nForceLocale($loc);
+    }
 }
 
 if ($permanent) {
@@ -65,7 +74,7 @@ if ($permanent) {
     $companyName = (string) ($visit['company'] ?? '');
     $badgeCode = (string) $visit['badge_code'];
     $footer = ($visit['category'] ?? '') === 'visitor'
-        ? 'Da riconsegnare all\'uscita.'
+        ? __('badge.return')
         : '';
 }
 
@@ -78,20 +87,20 @@ if (!$permanent && ($category === 'visitor' || $category === 'consultant')) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="it">
+<html lang="<?php echo e(function_exists('hqHtmlLang') ? hqHtmlLang() : 'it'); ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Badge <?php echo e($titleName); ?></title>
+    <title><?php echo e(__('badge.title', ['name' => $titleName])); ?></title>
     <link rel="stylesheet" href="<?php echo e(accAppUrl('css/app.css')); ?>">
 </head>
 <body>
 <main class="content no-print">
     <p class="btn-row">
-        <button class="btn btn-primary" type="button" onclick="window.print()">Stampa badge</button>
-        <a class="btn" href="<?php echo e($back); ?>">Fatto</a>
+        <button class="btn btn-primary" type="button" onclick="window.print()"><?php echo e(__('badge.print')); ?></button>
+        <a class="btn" href="<?php echo e($back); ?>"><?php echo e(__('badge.done')); ?></a>
     </p>
-    <p class="hint">Nella finestra di stampa scegli la stampante termica e un foglio da 80 mm.</p>
+    <p class="hint"><?php echo e(__('badge.print_hint')); ?></p>
 </main>
 <article class="badge-sheet">
     <p class="badge-kicker"><?php echo e($company); ?></p>
@@ -101,13 +110,13 @@ if (!$permanent && ($category === 'visitor' || $category === 'consultant')) {
     <h2><?php echo e($titleName); ?></h2>
     <?php if ($companyName !== ''): ?><p><?php echo e($companyName); ?></p><?php endif; ?>
     <?php if ($hostName !== ''): ?>
-        <p>Referente<br><strong><?php echo e($hostName); ?></strong></p>
+        <p><?php echo e(__('badge.host')); ?><br><strong><?php echo e($hostName); ?></strong></p>
     <?php endif; ?>
     <?php if ($visit): ?>
         <p><?php echo e(accAreaLabel((string) $visit['area'])); ?><br><strong><?php echo e((string) $visit['place_label']); ?></strong></p>
     <?php endif; ?>
-    <img class="badge-qr" alt="QR di ingresso e uscita" src="<?php echo e($qr); ?>">
-    <p>Badge <?php echo e($badgeCode); ?><?php
+    <img class="badge-qr" alt="<?php echo e(__('badge.qr_alt')); ?>" src="<?php echo e($qr); ?>">
+    <p><?php echo e(__('badge.code', ['code' => $badgeCode])); ?><?php
         if ($visit) {
             echo ' · ' . e(accFormatWhen((string) ($visit['checked_in_at'] ?: $visit['expected_from'])));
         }

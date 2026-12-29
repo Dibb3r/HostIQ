@@ -11,14 +11,14 @@ $back = $out
     ? accAppUrl('kiosk/index.php?g=' . $token)
     : accAppUrl('kiosk/menu.php?g=' . $token);
 
-accKioskStart($pdo, $gate, 'Inquadra il QR', false, true);
-$playlist = accKioskStageBegin($pdo, $out ? 'Uscita' : 'Check-in');
+accKioskStart($pdo, $gate, __('kiosk.scan_title'), false, true);
+$playlist = accKioskStageBegin($pdo, $out ? __('kiosk.checkout_title') : __('kiosk.checkin_title'));
 ?>
         <div class="stage-panel stage-scan">
             <header class="stage-scan-head">
-                <p class="stage-kicker"><?php echo $out ? 'Uscita' : 'Check-in'; ?></p>
-                <h1 class="stage-title">Inquadra il QR</h1>
-                <p class="stage-lead" id="scan-status">Avvio fotocamera…</p>
+                <p class="stage-kicker"><?php echo e($out ? __('kiosk.checkout_title') : __('kiosk.checkin_title')); ?></p>
+                <h1 class="stage-title"><?php echo e(__('kiosk.scan_title')); ?></h1>
+                <p class="stage-lead" id="scan-status"><?php echo e(__('kiosk.scan_starting')); ?></p>
             </header>
 
             <div class="reader stage-scan-reader">
@@ -29,13 +29,13 @@ $playlist = accKioskStageBegin($pdo, $out ? 'Uscita' : 'Check-in');
             </div>
 
             <div class="stage-scan-manual">
-                <label class="stage-scan-manual-label" for="scan-manual">Oppure codice RFID / invito / link pass</label>
+                <label class="stage-scan-manual-label" for="scan-manual"><?php echo e(__('kiosk.scan_manual')); ?></label>
                 <div class="stage-scan-manual-row">
-                    <input id="scan-manual" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Es. DEMOE62879, H4K2M9QX o link pass">
-                    <button type="button" class="btn" id="scan-manual-go">Usa</button>
-                    <button type="button" class="btn" data-kiosk-nav="<?php echo e($back); ?>">Annulla</button>
+                    <input id="scan-manual" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="<?php echo e(__('kiosk.scan_manual_ph')); ?>">
+                    <button type="button" class="btn" id="scan-manual-go"><?php echo e(__('kiosk.scan_use')); ?></button>
+                    <button type="button" class="btn" data-kiosk-nav="<?php echo e($back); ?>"><?php echo e(__('common.cancel')); ?></button>
                 </div>
-                <p class="hint" style="margin-top:8px">Digita il codice stampato sul badge RFID, il codice invito della mail, oppure il link del pass.</p>
+                <p class="hint" style="margin-top:8px"><?php echo e(__('kiosk.scan_hint')); ?></p>
             </div>
         </div>
 <?php

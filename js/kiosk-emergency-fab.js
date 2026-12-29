@@ -71,6 +71,11 @@
         }
     }
 
+    function t(key, fallback) {
+        var map = window.HQ_I18N || {};
+        return map[key] || fallback || key;
+    }
+
     function openConfirm() {
         if (overlay) return;
         overlay = document.createElement('div');
@@ -80,12 +85,12 @@
         overlay.setAttribute('aria-labelledby', 'emergency-confirm-title');
         overlay.innerHTML =
             '<div class="emergency-confirm-panel">' +
-            '<p class="emergency-confirm-kicker">Sicurezza</p>' +
-            '<h2 id="emergency-confirm-title">Attenzione, attivazione del piano di sicurezza</h2>' +
-            '<p class="emergency-confirm-text">Sei sicuro di proseguire?</p>' +
+            '<p class="emergency-confirm-kicker">' + t('emKicker', 'Emergenza') + '</p>' +
+            '<h2 id="emergency-confirm-title">' + t('emTitle', 'Attenzione, attivazione del piano di sicurezza') + '</h2>' +
+            '<p class="emergency-confirm-text">' + t('emText', 'Sei sicuro di proseguire?') + '</p>' +
             '<div class="emergency-confirm-actions">' +
-            '<button type="button" class="btn emergency-confirm-cancel">Annulla</button>' +
-            '<button type="button" class="btn btn-danger emergency-confirm-go">Prosegui</button>' +
+            '<button type="button" class="btn emergency-confirm-cancel">' + t('emCancel', 'Annulla') + '</button>' +
+            '<button type="button" class="btn btn-danger emergency-confirm-go">' + t('emGo', 'Prosegui') + '</button>' +
             '</div>' +
             '</div>';
         document.body.appendChild(overlay);

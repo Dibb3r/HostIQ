@@ -9,7 +9,7 @@ hqEnsureTenantSchema($pdo);
 
 $companyId = accWorkingCompanyId();
 if ($companyId <= 0 && !accIsPlatform()) {
-    accFlash('Nessuna azienda assegnata al tuo utente.', 'err');
+    accFlash(__('people.no_company'), 'err');
     accRedirect('index.php');
 }
 
@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'visits' => (int) ($res['visits'] ?? 0),
                 ]);
             }
-            accFlash('Persona anonimizzata (' . (int) ($res['visits'] ?? 0) . ' visite).');
+            accFlash(__('people.anonymized', ['count' => (string) (int) ($res['visits'] ?? 0)]));
             accRedirect('admin/people.php');
         }
         if ($action === 'delete') {
@@ -41,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'full_name' => (string) ($res['name'] ?? ''),
                 ]);
             }
-            accFlash('Persona eliminata' . (!empty($res['name']) ? ': ' . $res['name'] : '') . '.');
+            accFlash(__('people.deleted') . (!empty($res['name']) ? ': ' . $res['name'] : '') . '.');
             accRedirect('admin/people.php');
         }
         $id = (int) ($_POST['id'] ?? 0) ?: null;
@@ -52,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             'category' => (string) ($_POST['category'] ?? ''),
             'safety_roles' => hqSafetyRolesToCsv($_POST['safety_roles'] ?? []),
         ]);
-        $msg = $id ? 'Persona aggiornata.' : 'Persona creata.';
+        $msg = $id ? __('people.updated') : __('people.created');
         $cid = (int) ($_POST['company_id'] ?? 0);
         $appAccess = (string) ($_POST['app_access'] ?? '');
         if ($appAccess !== '' && $cid > 0 && function_exists('hqPersonSyncAppAccess')) {
@@ -175,7 +175,7 @@ $appAccessDefs = hqPersonAppAccessList();
 $privDefs = accPrivilegeList();
 
 require dirname(__DIR__) . '/includes/layout.php';
-accLayoutStart('Anagrafiche', 'admin/people.php');
+accLayoutStart(__('people.title'), 'admin/people.php');
 ?>
 <?php if ($overageBanner): ?>
     <p class="note" role="status"><?php echo e($overageBanner); ?></p>
@@ -183,35 +183,32 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
 <section class="hq-panel">
     <header class="hq-panel-head hq-toolbar">
         <div>
-            <h2>Elenco</h2>
+            <h2><?php echo e(__('people.list')); ?></h2>
             <p>
-                Dipendenti, fornitori, clienti e ospiti dell’azienda attiva.
-                <?php echo count($people); ?> record.
-                <strong>Utenti</strong> (Console) e <strong>Simula utenti</strong> mostrano solo chi ha un
-                <em>accesso app</em> (login), non le sole anagrafiche.
-                Nome ed email di chi ha un login restano gli stessi in anagrafica e nell’account.
+                <?php echo e(__('people.lead', ['count' => (string) count($people)])); ?>
+                <?php echo e(__('people.lead_users')); ?>
             </p>
         </div>
         <div class="btn-row">
             <form class="filters" method="get">
-                <label>Filtro
+                <label><?php echo e(__('people.filter')); ?>
                     <select name="cat" onchange="this.form.submit()">
-                        <option value="">Tutti</option>
+                        <option value=""><?php echo e(__('people.filter_all')); ?></option>
                         <?php foreach (['employee','supplier','client','consultant','visitor'] as $c): ?>
                             <option value="<?php echo $c; ?>" <?php echo $filter === $c ? 'selected' : ''; ?>><?php echo e(hqPersonCategoryLabel($c)); ?></option>
                         <?php endforeach; ?>
                     </select>
                 </label>
             </form>
-            <a class="btn btn-primary" href="<?php echo e(accAppUrl('admin/people.php?new=1')); ?>">Nuovo</a>
+            <a class="btn btn-primary" href="<?php echo e(accAppUrl('admin/people.php?new=1')); ?>"><?php echo e(__('common.new')); ?></a>
         </div>
     </header>
     <?php if (!$people): ?>
-        <p class="note">Nessuna anagrafica.</p>
+        <p class="note"><?php echo e(__('people.empty')); ?></p>
     <?php else: ?>
         <div class="hq-table-wrap">
             <table class="hq-table">
-                <thead><tr><th>Nome</th><th>Tipo</th><th>Accesso app</th><th>Ruoli sicurezza</th><th>Stato</th><th>Ente</th><th>Contatti</th><th></th></tr></thead>
+                <thead><tr><th><?php echo e(__('people.col_name')); ?></th><th><?php echo e(__('people.col_type')); ?></th><th><?php echo e(__('people.col_access')); ?></th><th><?php echo e(__('people.col_safety')); ?></th><th><?php echo e(__('people.col_status')); ?></th><th><?php echo e(__('people.col_org')); ?></th><th><?php echo e(__('people.col_contacts')); ?></th><th><?php echo e(__('people.col_lang')); ?></th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($people as $p): ?>
                     <?php
@@ -236,7 +233,7 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                                     <div class="hq-muted"><?php echo e((string) $linkedUser['username']); ?></div>
                                 <?php endif; ?>
                             <?php else: ?>
-                                <span class="hq-muted">Senza login</span>
+                                <span class="hq-muted"><?php echo e(__('people.no_login')); ?></span>
                             <?php endif; ?>
                         </td>
                         <td>
@@ -250,9 +247,9 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                         </td>
                         <td>
                             <?php if ($isBlocked): ?>
-                                <span class="hq-chip">Bloccata (piano)</span>
+                                <span class="hq-chip"><?php echo e(__('people.blocked')); ?></span>
                             <?php else: ?>
-                                <span class="hq-muted">Attiva</span>
+                                <span class="hq-muted"><?php echo e(__('people.active')); ?></span>
                             <?php endif; ?>
                         </td>
                         <td><?php echo e((string) ($p['company'] ?: '—')); ?></td>
@@ -260,14 +257,15 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                             <?php echo e((string) ($p['email'] ?: '—')); ?>
                             <?php if (!empty($p['phone'])): ?><div class="hq-muted"><?php echo e((string) $p['phone']); ?></div><?php endif; ?>
                         </td>
+                        <td><?php echo e(hqLocaleNativeName((string) ($p['locale'] ?? 'it'))); ?></td>
                         <td>
                             <div class="btn-row" style="justify-content:flex-end;flex-wrap:wrap;gap:6px">
-                                <a class="btn" href="<?php echo e(accAppUrl('admin/people.php?edit=' . (int) $p['id'] . ($filter !== '' ? '&cat=' . rawurlencode($filter) : ''))); ?>">Modifica</a>
-                                <form method="post" style="display:inline;margin:0" onsubmit="return confirm('Eliminare definitivamente «<?php echo e((string) $p['full_name']); ?>»? Le visite restano in storico senza anagrafica.');">
+                                <a class="btn" href="<?php echo e(accAppUrl('admin/people.php?edit=' . (int) $p['id'] . ($filter !== '' ? '&cat=' . rawurlencode($filter) : ''))); ?>"><?php echo e(__('common.edit')); ?></a>
+                                <form method="post" style="display:inline;margin:0" onsubmit="return confirm(<?php echo json_encode(__('people.confirm_delete', ['name' => (string) $p['full_name']]), JSON_UNESCAPED_UNICODE); ?>);">
                                     <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                     <input type="hidden" name="action" value="delete">
                                     <input type="hidden" name="id" value="<?php echo (int) $p['id']; ?>">
-                                    <button class="btn btn-danger" type="submit">Elimina</button>
+                                    <button class="btn btn-danger" type="submit"><?php echo e(__('common.delete')); ?></button>
                                 </form>
                             </div>
                         </td>
@@ -283,24 +281,24 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
     <div class="hq-glass-dialog" role="dialog" aria-modal="true" aria-labelledby="person-form-title">
         <header class="hq-glass-head" data-hq-dialog-drag>
             <div>
-                <h2 id="person-form-title"><?php echo $edit ? 'Modifica persona' : 'Nuova persona'; ?></h2>
-                <p class="hq-muted">Anagrafica, ruoli sicurezza e (opzionale) accesso all’app HostIQ.</p>
+                <h2 id="person-form-title"><?php echo e($edit ? __('people.edit_title') : __('people.new_title')); ?></h2>
+                <p class="hq-muted"><?php echo e(__('people.form_lead')); ?></p>
             </div>
-            <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="Chiudi">&times;</button>
+            <button type="button" class="hq-glass-close" data-hq-dialog-close aria-label="<?php echo e(__('common.close')); ?>">&times;</button>
         </header>
         <div class="hq-glass-body">
             <?php if ($edit && (($edit['status'] ?? 'active') === 'blocked')): ?>
-                <p class="note">Questa anagrafica è bloccata per superamento piano: non può fare check-in/badge finché non si regolarizza.</p>
+                <p class="note"><?php echo e(__('people.blocked_note')); ?></p>
             <?php endif; ?>
             <form class="stack" method="post">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
                 <div class="hq-form-grid">
-                    <label>Nome completo<?php echo hqFieldHelp('Nome e cognome della persona in anagrafica.'); ?>
+                    <label><?php echo e(__('people.full_name')); ?><?php echo hqFieldHelp(__('people.full_name_help')); ?>
                         <input name="full_name" required maxlength="160" value="<?php echo e((string) ($edit['full_name'] ?? '')); ?>">
                     </label>
-                    <label>Tipologia<?php echo hqFieldHelp('Categoria della persona (dipendente, fornitore, cliente, consulente, visitatore). Influisce su badge e conteggi fatturabili.'); ?>
+                    <label><?php echo e(__('people.category')); ?><?php echo hqFieldHelp(__('people.category_help')); ?>
                         <select name="category">
                             <?php foreach (['employee','supplier','client','consultant','visitor'] as $c): ?>
                                 <option value="<?php echo $c; ?>" <?php echo (($edit['category'] ?? 'employee') === $c) ? 'selected' : ''; ?>>
@@ -309,18 +307,19 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Azienda / ente<?php echo hqFieldHelp('Azienda o ente di appartenenza (opzionale), utile per visitatori e fornitori.'); ?>
-                        <input name="company" maxlength="160" value="<?php echo e((string) ($edit['company'] ?? '')); ?>" placeholder="Opzionale">
+                    <label><?php echo e(__('people.company')); ?><?php echo hqFieldHelp(__('people.company_help')); ?>
+                        <input name="company" maxlength="160" value="<?php echo e((string) ($edit['company'] ?? '')); ?>" placeholder="<?php echo e(__('common.optional')); ?>">
                     </label>
-                    <label>Email<?php echo hqFieldHelp('Obbligatoria se assegni un accesso app (credenziali e notifiche).'); ?>
+                    <label><?php echo e(__('people.email')); ?><?php echo hqFieldHelp(__('people.email_help')); ?>
                         <input name="email" type="email" maxlength="190" value="<?php echo e((string) ($edit['email'] ?? '')); ?>">
                     </label>
-                    <label>Telefono<?php echo hqFieldHelp('Numero di telefono di contatto (opzionale).'); ?>
+                    <label><?php echo e(__('people.phone')); ?><?php echo hqFieldHelp(__('people.phone_help')); ?>
                         <input name="phone" maxlength="60" value="<?php echo e((string) ($edit['phone'] ?? '')); ?>">
                     </label>
                 </div>
+                <?php echo hqPersonLocalePickerHtml((string) ($edit['locale'] ?? 'it')); ?>
                 <fieldset class="hq-priv">
-                    <legend>Permessi app<?php echo hqFieldHelp('Come in Console: ruolo di login + privilegi. Serve un’email valida.'); ?></legend>
+                    <legend><?php echo e(__('people.app_access')); ?><?php echo hqFieldHelp(__('people.app_access_help')); ?></legend>
                     <div class="choices">
                         <?php foreach ($appAccessDefs as $ak => $alabel): ?>
                             <label class="choice">
@@ -330,11 +329,11 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                                 <span>
                                     <strong><?php echo e($alabel); ?></strong>
                                     <?php if ($ak === 'company_admin'): ?>
-                                        <small>Tutti i privilegi del tenant</small>
+                                        <small><?php echo e(__('people.access_admin_hint')); ?></small>
                                     <?php elseif ($ak === 'reception'): ?>
-                                        <small>Desk operativo; spunta sotto i moduli consentiti</small>
+                                        <small><?php echo e(__('people.access_reception_hint')); ?></small>
                                     <?php else: ?>
-                                        <small>Solo anagrafica, senza login</small>
+                                        <small><?php echo e(__('people.access_none_hint')); ?></small>
                                     <?php endif; ?>
                                 </span>
                             </label>
@@ -342,7 +341,7 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                     </div>
                 </fieldset>
                 <fieldset class="hq-priv" id="hq-person-privs">
-                    <legend>Moduli consentiti<?php echo hqFieldHelp('Stessi privilegi della Console azienda. Valgono per il Receptionist (l’Amministratore li ha già tutti).'); ?></legend>
+                    <legend><?php echo e(__('people.modules')); ?><?php echo hqFieldHelp(__('people.modules_help')); ?></legend>
                     <?php foreach ($privDefs as $pk => $plabel): ?>
                         <label class="choice">
                             <input type="checkbox" name="priv[<?php echo e($pk); ?>]" value="1"
@@ -352,7 +351,7 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                     <?php endforeach; ?>
                 </fieldset>
                 <fieldset class="hq-priv">
-                    <legend>Ruoli sicurezza<?php echo hqFieldHelp('Responsabilità H&S sull’anagrafica (RLS, RSPP, …). Si possono cumulare. Entrano anche tra i destinatari mail emergenza.'); ?></legend>
+                    <legend><?php echo e(__('people.safety')); ?><?php echo hqFieldHelp(__('people.safety_help')); ?></legend>
                     <?php foreach ($safetyDefs as $sk => $slabel): ?>
                         <label class="choice">
                             <input type="checkbox" name="safety_roles[<?php echo e($sk); ?>]" value="1"
@@ -361,37 +360,33 @@ accLayoutStart('Anagrafiche', 'admin/people.php');
                         </label>
                     <?php endforeach; ?>
                 </fieldset>
-                <p class="hint">
-                    «Nessun accesso app» = solo anagrafica (badge, presenti, emergenza H&amp;S): non compare in Console → Utenti né in Simula utenti.
-                    Con Amministratore o Receptionist viene creato/aggiornato il login (password temporanea + mail se possibile).
-                    I ruoli sicurezza (addetto evacuazione, RLS, …) non creano l’account.
-                </p>
+                <p class="hint"><?php echo e(__('people.hint')); ?></p>
                 <div class="btn-row">
-                    <button class="btn btn-primary" type="submit"><?php echo $edit ? 'Salva' : 'Aggiungi'; ?></button>
+                    <button class="btn btn-primary" type="submit"><?php echo e($edit ? __('common.save') : __('people.add')); ?></button>
                     <?php if ($edit): ?>
-                        <a class="btn" href="<?php echo e(accAppUrl('admin/people.php' . ($filter !== '' ? '?cat=' . rawurlencode($filter) : ''))); ?>">Annulla</a>
+                        <a class="btn" href="<?php echo e(accAppUrl('admin/people.php' . ($filter !== '' ? '?cat=' . rawurlencode($filter) : ''))); ?>"><?php echo e(__('common.cancel')); ?></a>
                     <?php else: ?>
-                        <button type="button" class="btn" data-hq-dialog-close>Chiudi</button>
+                        <button type="button" class="btn" data-hq-dialog-close><?php echo e(__('common.close')); ?></button>
                     <?php endif; ?>
                 </div>
             </form>
             <?php if ($edit && (int) ($edit['id'] ?? 0) > 0): ?>
                 <div class="btn-row" style="margin-top:12px;flex-wrap:wrap">
-                    <a class="btn" href="<?php echo e(accAppUrl('admin/export_person.php?id=' . (int) $edit['id'])); ?>">Esporta dati (JSON)</a>
-                    <form method="post" style="margin:0" onsubmit="return confirm('Eliminare definitivamente «<?php echo e((string) ($edit['full_name'] ?? '')); ?>»? Le visite restano in storico senza anagrafica.');">
+                    <a class="btn" href="<?php echo e(accAppUrl('admin/export_person.php?id=' . (int) $edit['id'])); ?>"><?php echo e(__('people.export')); ?></a>
+                    <form method="post" style="margin:0" onsubmit="return confirm(<?php echo json_encode(__('people.confirm_delete', ['name' => (string) ($edit['full_name'] ?? '')]), JSON_UNESCAPED_UNICODE); ?>);">
                         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                         <input type="hidden" name="action" value="delete">
                         <input type="hidden" name="id" value="<?php echo (int) $edit['id']; ?>">
-                        <button class="btn btn-danger" type="submit">Elimina</button>
+                        <button class="btn btn-danger" type="submit"><?php echo e(__('common.delete')); ?></button>
                     </form>
-                    <form method="post" style="margin:0" onsubmit="return confirm('Anonimizzare questa anagrafica e le visite chiuse collegate?');">
+                    <form method="post" style="margin:0" onsubmit="return confirm(<?php echo json_encode(__('people.confirm_anonymize'), JSON_UNESCAPED_UNICODE); ?>);">
                         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                         <input type="hidden" name="action" value="anonymize">
                         <input type="hidden" name="id" value="<?php echo (int) $edit['id']; ?>">
-                        <button class="btn" type="submit">Anonimizza</button>
+                        <button class="btn" type="submit"><?php echo e(__('people.anonymize')); ?></button>
                     </form>
                 </div>
-                <p class="hint">Esporta = pacchetto DSAR per il titolare (admin). Elimina cancella l’anagrafica. Anonimizza lascia il record senza dati personali e anonimizza le visite chiuse.</p>
+                <p class="hint"><?php echo e(__('people.export_hint')); ?></p>
             <?php endif; ?>
         </div>
     </div>

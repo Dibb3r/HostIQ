@@ -603,25 +603,40 @@ function hqSavePerson(PDO $pdo, array $in, ?int $id = null): int
     $email = strtolower(trim((string) ($in['email'] ?? '')));
     $phone = trim((string) ($in['phone'] ?? ''));
     $cat = (string) ($in['category'] ?? 'visitor');
+    $locale = function_exists('hqNormalizeLocale')
+        ? hqNormalizeLocale((string) ($in['locale'] ?? 'it'), true)
+        : 'it';
     $safetyCsv = hqSafetyRolesToCsv($in['safety_roles'] ?? ($in['safety'] ?? []));
     if ($name === '') {
-        throw new InvalidArgumentException('Nome obbligatorio.');
+        throw new InvalidArgumentException(function_exists('__') ? __('people.name_required') : 'Nome obbligatorio.');
     }
     if (!in_array($cat, ['visitor', 'consultant', 'employee', 'supplier', 'client'], true)) {
         $cat = 'visitor';
     }
     if ($id) {
         $pdo->prepare(
-            'UPDATE people SET company_id=?, full_name=?, company=?, email=?, phone=?, category=?, safety_roles=? WHERE id=?'
-        )->execute([$companyId ?: null, $name, $company, $email, $phone, $cat, $safetyCsv, $id]);
+            'UPDATE people SET company_id=?, full_name=?, company=?, email=?, phone=?, locale=?, category=?, safety_roles=? WHERE id=?'
+        )->execute([$companyId ?: null, $name, $company, $email, $phone, $locale, $cat, $safetyCsv, $id]);
         $savedId = $id;
     } else {
         $pdo->prepare(
-            'INSERT INTO people (company_id, full_name, company, email, phone, category, safety_roles) VALUES (?,?,?,?,?,?,?)'
-        )->execute([$companyId ?: null, $name, $company, $email, $phone, $cat, $safetyCsv]);
+            'INSERT INTO people (company_id, full_name, company, email, phone, locale, category, safety_roles) VALUES (?,?,?,?,?,?,?,?)'
+        )->execute([$companyId ?: null, $name, $company, $email, $phone, $locale, $cat, $safetyCsv]);
         $savedId = (int) $pdo->lastInsertId();
     }
     hqSyncUserFromPerson($pdo, $savedId);
+    if (function_exists('hqAppLocales') && in_array($locale, hqAppLocales(), true)) {
+        try {
+            $stU = $pdo->prepare('SELECT user_id FROM people WHERE id = ? LIMIT 1');
+            $stU->execute([$savedId]);
+            $uid = (int) ($stU->fetchColumn() ?: 0);
+            if ($uid > 0) {
+                $pdo->prepare('UPDATE users SET locale = ? WHERE id = ?')->execute([$locale, $uid]);
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
     if ($companyId > 0 && function_exists('hqNotifyUsersOverageIfNeeded')) {
         try {
             hqNotifyUsersOverageIfNeeded($pdo, $companyId);
@@ -698,11 +713,11 @@ function hqDeletePerson(PDO $pdo, int $personId, int $companyId = 0): array
 function hqPersonCategoryLabel(string $cat): string
 {
     return match ($cat) {
-        'employee' => 'Dipendente',
-        'supplier' => 'Fornitore',
-        'client' => 'Cliente',
-        'consultant' => 'Consulente',
-        'visitor' => 'Visitatore',
+        'employee' => function_exists('__') ? __('cat.employee') : 'Dipendente',
+        'supplier' => function_exists('__') ? __('cat.supplier') : 'Fornitore',
+        'client' => function_exists('__') ? __('cat.client') : 'Cliente',
+        'consultant' => function_exists('__') ? __('cat.consultant') : 'Consulente',
+        'visitor' => function_exists('__') ? __('cat.visitor') : 'Visitatore',
         default => $cat,
     };
 }
@@ -714,10 +729,10 @@ function hqSafetyRoleList(): array
         'rspp' => 'RSPP',
         'aspp' => 'ASPP',
         'rls' => 'RLS',
-        'preposto' => 'Preposto',
-        'antincendio' => 'Addetto antincendio',
-        'primo_soccorso' => 'Addetto primo soccorso',
-        'evacuazione' => 'Addetto evacuazione',
+        'preposto' => function_exists('__') ? __('safety.preposto') : 'Preposto',
+        'antincendio' => function_exists('__') ? __('safety.antincendio') : 'Addetto antincendio',
+        'primo_soccorso' => function_exists('__') ? __('safety.primo_soccorso') : 'Addetto primo soccorso',
+        'evacuazione' => function_exists('__') ? __('safety.evacuazione') : 'Addetto evacuazione',
     ];
 }
 
@@ -777,9 +792,9 @@ function hqSafetyRolesToCsv(mixed $raw): string
 function hqPersonAppAccessList(): array
 {
     return [
-        '' => 'Nessun accesso app',
-        'company_admin' => 'Amministratore azienda',
-        'reception' => 'Receptionist',
+        '' => function_exists('__') ? __('people.access_none') : 'Nessun accesso app',
+        'company_admin' => function_exists('__') ? __('role.company_admin') : 'Amministratore azienda',
+        'reception' => function_exists('__') ? __('role.reception') : 'Receptionist',
     ];
 }
 

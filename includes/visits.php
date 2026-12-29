@@ -502,6 +502,9 @@ function accSavePerson(PDO $pdo, string $name, string $company, string $email, s
     }
     $companyId = function_exists('accWorkingCompanyId') ? accWorkingCompanyId() : 0;
     $existing = accFindPerson($pdo, $email, $name);
+    $locale = (function_exists('hqI18nIsKiosk') && hqI18nIsKiosk() && function_exists('currentLocale'))
+        ? currentLocale()
+        : 'it';
     if ($existing) {
         $pdo->prepare(
             'UPDATE people SET company_id = COALESCE(company_id, ?), full_name = ?, company = ?, email = ?, phone = ?, category = ? WHERE id = ?'
@@ -510,8 +513,8 @@ function accSavePerson(PDO $pdo, string $name, string $company, string $email, s
         $cid = (int) ($existing['company_id'] ?? 0) ?: $companyId;
     } else {
         $pdo->prepare(
-            'INSERT INTO people (company_id, full_name, company, email, phone, category) VALUES (?, ?, ?, ?, ?, ?)'
-        )->execute([$companyId > 0 ? $companyId : null, $name, $company, $email, $phone, $category]);
+            'INSERT INTO people (company_id, full_name, company, email, phone, locale, category) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$companyId > 0 ? $companyId : null, $name, $company, $email, $phone, $locale, $category]);
         $savedId = (int) $pdo->lastInsertId();
         $cid = $companyId;
     }

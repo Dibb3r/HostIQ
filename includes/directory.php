@@ -150,19 +150,21 @@ function accKioskWelcomeLead(int $branchId): string
         $company = accCompany($pdo);
     }
     if ($branchId <= 0) {
-        return 'Benvenuto in ' . $company;
+        return function_exists('__') ? __('kiosk.welcome_in', ['company' => $company]) : ('Benvenuto in ' . $company);
     }
     if ($isHq) {
-        return 'Benvenuto in ' . $company;
+        return function_exists('__') ? __('kiosk.welcome_in', ['company' => $company]) : ('Benvenuto in ' . $company);
     }
     if ($name === '') {
-        $name = 'Sede ' . $branchId;
+        $name = function_exists('__') ? __('kiosk.site_n', ['id' => (string) $branchId]) : ('Sede ' . $branchId);
     }
     $kind = ($pdo instanceof PDO && function_exists('hqSiteKindFromBranchId'))
         ? hqSiteKindFromBranchId($pdo, $branchId)
         : 'office';
     $place = function_exists('hqSiteLexicon') ? hqSiteLexicon($kind)['place'] : 'sede';
-    return 'Benvenuto in ' . $company . ' - ' . $place . ' di ' . $name;
+    return function_exists('__')
+        ? __('kiosk.welcome_place', ['company' => $company, 'place' => $place, 'name' => $name])
+        : ('Benvenuto in ' . $company . ' - ' . $place . ' di ' . $name);
 }
 
 function accDefaultBranchId(): int

@@ -24,9 +24,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canPrivacy && accVerifyCsrf($_POST
             if (function_exists('accAudit')) {
                 accAudit($pdo, 'visit.anonymize', 'visit', $vid, []);
             }
-            accFlash('Visita anonimizzata.');
+            accFlash(__('history.anon_ok'));
         } else {
-            accFlash((string) ($res['error'] ?? 'Anonimizzazione non riuscita.'), 'err');
+            accFlash((string) ($res['error'] ?? __('history.anon_fail')), 'err');
         }
         $qs = http_build_query(['from' => $from, 'to' => $to, 'q' => $q, 'status' => $status]);
         accRedirect('history.php' . ($qs !== '' ? '?' . $qs : ''));
@@ -37,31 +37,31 @@ $until = (new DateTimeImmutable($to, accTimezone()))->modify('+1 day')->format('
 $rows = accHistory($pdo, $from . ' 00:00:00', $until, $q, $status);
 
 require __DIR__ . '/includes/layout.php';
-accLayoutStart('Storico accessi', 'history.php');
+accLayoutStart(__('history.title'), 'history.php');
 ?>
 <form class="filters" method="get">
-    <label>Dal <input type="date" name="from" value="<?php echo e($from); ?>"></label>
-    <label>Al <input type="date" name="to" value="<?php echo e($to); ?>"></label>
-    <label>Stato
+    <label><?php echo e(__('history.from')); ?> <input type="date" name="from" value="<?php echo e($from); ?>"></label>
+    <label><?php echo e(__('history.to')); ?> <input type="date" name="to" value="<?php echo e($to); ?>"></label>
+    <label><?php echo e(__('history.status')); ?>
         <select name="status">
-            <option value="">Tutti</option>
-            <?php foreach (['expected' => 'Attesi', 'in' => 'In sede', 'out' => 'Usciti', 'cancelled' => 'Annullati'] as $key => $label): ?>
+            <option value=""><?php echo e(__('history.all')); ?></option>
+            <?php foreach (['expected' => __('history.expected'), 'in' => __('history.in'), 'out' => __('history.out'), 'cancelled' => __('history.cancelled')] as $key => $label): ?>
                 <option value="<?php echo e($key); ?>" <?php echo $status === $key ? 'selected' : ''; ?>><?php echo e($label); ?></option>
             <?php endforeach; ?>
         </select>
     </label>
-    <label>Cerca <input name="q" value="<?php echo e($q); ?>"></label>
-    <button class="btn btn-primary" type="submit">Filtra</button>
+    <label><?php echo e(__('common.search')); ?> <input name="q" value="<?php echo e($q); ?>"></label>
+    <button class="btn btn-primary" type="submit"><?php echo e(__('history.filter')); ?></button>
 </form>
 <div class="table-wrap">
 <table>
-    <thead><tr><th>Persona</th><th>Tipo</th><th>Dove</th><th>Referente</th><th>Entrata</th><th>Uscita</th><th>Stato</th><?php if ($canPrivacy): ?><th></th><?php endif; ?></tr></thead>
+    <thead><tr><th><?php echo e(__('history.col_person')); ?></th><th><?php echo e(__('history.col_type')); ?></th><th><?php echo e(__('history.col_where')); ?></th><th><?php echo e(__('history.col_host')); ?></th><th><?php echo e(__('history.col_in')); ?></th><th><?php echo e(__('history.col_out')); ?></th><th><?php echo e(__('history.col_status')); ?></th><?php if ($canPrivacy): ?><th></th><?php endif; ?></tr></thead>
     <tbody>
     <?php foreach ($rows as $row): ?>
         <tr>
             <td><strong><?php echo e((string) $row['visitor_name']); ?></strong><br><?php echo e((string) $row['company']); ?>
                 <?php if (!empty($row['privacy_ack_at'])): ?>
-                    <div class="hq-muted">Privacy: <?php echo e(accFormatWhen((string) $row['privacy_ack_at'])); ?></div>
+                    <div class="hq-muted"><?php echo e(__('history.privacy', ['when' => accFormatWhen((string) $row['privacy_ack_at'])])); ?></div>
                 <?php endif; ?>
             </td>
             <td><?php echo e(accCategoryLabel((string) $row['category'])); ?><br><?php echo e((string) $row['badge_code']); ?></td>
@@ -70,16 +70,16 @@ accLayoutStart('Storico accessi', 'history.php');
             <td><?php echo e(accFormatWhen((string) $row['checked_in_at'])); ?></td>
             <td><?php echo e(accFormatWhen((string) $row['checked_out_at'])); ?></td>
             <td><?php echo e(accStatusLabel((string) $row['status'])); ?>
-                <?php if (!empty($row['anonymized_at'])): ?><div class="hq-muted">Anonimizzata</div><?php endif; ?>
+                <?php if (!empty($row['anonymized_at'])): ?><div class="hq-muted"><?php echo e(__('history.anonymized')); ?></div><?php endif; ?>
             </td>
             <?php if ($canPrivacy): ?>
                 <td>
                     <?php if (($row['status'] ?? '') !== 'in' && empty($row['anonymized_at'])): ?>
-                        <form method="post" onsubmit="return confirm('Anonimizzare i dati personali di questa visita?');">
+                        <form method="post" onsubmit="return confirm(<?php echo json_encode(__('history.confirm_anonymize'), JSON_UNESCAPED_UNICODE); ?>);">
                             <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                             <input type="hidden" name="action" value="anonymize_visit">
                             <input type="hidden" name="visit_id" value="<?php echo (int) $row['id']; ?>">
-                            <button class="btn" type="submit">Anonimizza</button>
+                            <button class="btn" type="submit"><?php echo e(__('history.anonymize')); ?></button>
                         </form>
                     <?php else: ?>
                         —
@@ -89,7 +89,7 @@ accLayoutStart('Storico accessi', 'history.php');
         </tr>
     <?php endforeach; ?>
     <?php if (!$rows): ?>
-        <tr><td colspan="<?php echo $canPrivacy ? '8' : '7'; ?>">Nessun accesso in questo periodo.</td></tr>
+        <tr><td colspan="<?php echo $canPrivacy ? '8' : '7'; ?>"><?php echo e(__('history.empty')); ?></td></tr>
     <?php endif; ?>
     </tbody>
 </table>

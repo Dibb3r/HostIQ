@@ -88,7 +88,19 @@ function accFormatTime(?string $dt): string
 
 function accCategoryLabel(string $category): string
 {
-    return $category === 'consultant' ? 'Consulente' : 'Visitatore';
+    if ($category === 'consultant') {
+        return function_exists('__') ? __('cat.consultant') : 'Consulente';
+    }
+    if ($category === 'employee') {
+        return function_exists('__') ? __('cat.employee') : 'Dipendente';
+    }
+    if ($category === 'supplier') {
+        return function_exists('__') ? __('cat.supplier') : 'Fornitore';
+    }
+    if ($category === 'client') {
+        return function_exists('__') ? __('cat.client') : 'Cliente';
+    }
+    return function_exists('__') ? __('cat.visitor') : 'Visitatore';
 }
 
 function accLooksLikeEmail(string $value): bool
@@ -98,11 +110,14 @@ function accLooksLikeEmail(string $value): bool
 }
 
 /** Nome da mostrare (mai l’email al posto del cognome). */
-function accVisitorDisplayName(array $visit, string $fallback = 'Ospite'): string
+function accVisitorDisplayName(array $visit, string $fallback = ''): string
 {
     $name = trim((string) ($visit['visitor_name'] ?? ''));
     if ($name !== '' && !accLooksLikeEmail($name)) {
         return $name;
+    }
+    if ($fallback === '') {
+        $fallback = function_exists('__') ? __('cat.visitor_guest') : 'Ospite';
     }
     return $fallback;
 }
@@ -110,9 +125,9 @@ function accVisitorDisplayName(array $visit, string $fallback = 'Ospite'): strin
 function accAreaLabel(string $area): string
 {
     return match ($area) {
-        'warehouse' => 'Magazzino',
-        'cantiere' => 'Cantiere',
-        default => 'Uffici / sale',
+        'warehouse' => function_exists('__') ? __('zone.warehouse') : 'Magazzino',
+        'cantiere' => function_exists('__') ? __('zone.cantiere') : 'Cantiere',
+        default => function_exists('__') ? __('form.offices') : 'Uffici / sale',
     };
 }
 
@@ -120,20 +135,21 @@ function accAreaLabel(string $area): string
 function hqZoneKindLabel(string $kind): string
 {
     return match ($kind) {
-        'warehouse' => 'Magazzino',
-        'cantiere' => 'Cantiere',
-        default => 'Ufficio',
+        'warehouse' => function_exists('__') ? __('zone.warehouse') : 'Magazzino',
+        'cantiere' => function_exists('__') ? __('zone.cantiere') : 'Cantiere',
+        default => function_exists('__') ? __('zone.office') : 'Ufficio',
     };
 }
 
 function accStatusLabel(string $status): string
 {
-    return [
-        'expected' => 'Atteso',
-        'in' => 'In sede',
-        'out' => 'Uscito',
-        'cancelled' => 'Annullato',
-    ][$status] ?? $status;
+    $map = [
+        'expected' => function_exists('__') ? __('status.expected') : 'Atteso',
+        'in' => function_exists('__') ? __('status.in') : 'In sede',
+        'out' => function_exists('__') ? __('status.out') : 'Uscito',
+        'cancelled' => function_exists('__') ? __('status.cancelled') : 'Annullato',
+    ];
+    return $map[$status] ?? $status;
 }
 
 function accCsrf(): string
@@ -196,10 +212,10 @@ function accIsAdmin(?array $user = null): bool
 function accRoleLabel(string $role): string
 {
     return match (accNormalizeRole($role)) {
-        'platform' => 'Platform (Core-One)',
-        'partner' => 'Partner di canale',
-        'company_admin' => 'Amministratore azienda',
-        'reception' => 'Receptionist',
+        'platform' => function_exists('__') ? __('role.platform') : 'Platform (Core-One)',
+        'partner' => function_exists('__') ? __('role.partner') : 'Partner di canale',
+        'company_admin' => function_exists('__') ? __('role.company_admin') : 'Amministratore azienda',
+        'reception' => function_exists('__') ? __('role.reception') : 'Receptionist',
         default => $role,
     };
 }
@@ -208,12 +224,12 @@ function accRoleLabel(string $role): string
 function accPrivilegeList(): array
 {
     return [
-        'meetings' => 'Prenotazione sale riunioni',
-        'badges' => 'Badge RFID e stock',
-        'company' => 'Identità aziendale (logo, Pantone)',
-        'gates' => 'Ingressi / totem',
-        'media' => 'Schermo welcome',
-        'emergency' => 'Assistente sicurezza / punto di raccolta',
+        'meetings' => function_exists('__') ? __('priv.meetings') : 'Prenotazione sale riunioni',
+        'badges' => function_exists('__') ? __('priv.badges') : 'Badge RFID e stock',
+        'company' => function_exists('__') ? __('priv.company') : 'Identità aziendale (logo, Pantone)',
+        'gates' => function_exists('__') ? __('priv.gates') : 'Ingressi / totem',
+        'media' => function_exists('__') ? __('priv.media') : 'Schermo welcome',
+        'emergency' => function_exists('__') ? __('priv.emergency') : 'Assistente sicurezza / punto di raccolta',
     ];
 }
 

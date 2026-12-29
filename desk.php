@@ -8,7 +8,7 @@ require_once __DIR__ . '/includes/visit_form.php';
 $branchId = accWorkingBranchId(isset($_GET['branch']) ? (int) $_GET['branch'] : (isset($_POST['sd_branch_id']) ? (int) $_POST['sd_branch_id'] : null));
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!accVerifyCsrf($_POST['csrf'] ?? null)) {
-        accFlash('Richiesta non valida.', 'err');
+        accFlash(__('common.invalid'), 'err');
         accRedirect('desk.php?branch=' . $branchId);
     }
     $_POST['sd_branch_id'] = $branchId;
@@ -19,7 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $st->execute([$gateId]);
         $gate = $st->fetch() ?: null;
         if ($gate && (int) $gate['sd_branch_id'] !== $branchId) {
-            accFlash('L\'ingresso scelto appartiene a un\'altra sede.', 'err');
+            accFlash(__('desk.gate_other'), 'err');
             accRedirect('desk.php?branch=' . $branchId);
         }
     }
@@ -31,13 +31,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $num = (string) ($result['visit']['badge_code'] ?? '');
         accFlash(
             $num !== ''
-                ? ('Ingresso registrato: consegna il badge n° ' . $num . '.')
-                : 'Ingresso registrato.',
+                ? __('desk.ok_badge', ['n' => $num])
+                : __('desk.ok'),
             'ok'
         );
         accRedirect('index.php?branch=' . $branchId);
     }
-    accFlash((string) ($result['error'] ?? 'Registrazione non riuscita.'), 'err');
+    accFlash((string) ($result['error'] ?? __('desk.failed')), 'err');
     accRedirect('desk.php?branch=' . $branchId);
 }
 
@@ -52,11 +52,11 @@ foreach (accGates($pdo) as $gate) {
     }
 }
 require __DIR__ . '/includes/layout.php';
-accLayoutStart('Registra ingresso', 'desk.php');
+accLayoutStart(__('desk.title'), 'desk.php');
 ?>
-<p class="lead">Per chi arriva senza invito, o quando la reception compila al posto dell'ospite. Solo per la sede selezionata.</p>
+<p class="lead"><?php echo e(__('desk.lead')); ?></p>
 <form method="get" class="filters">
-    <label>Sede in cui ti trovi
+    <label><?php echo e(__('desk.branch')); ?>
         <select name="branch" required onchange="this.form.submit()">
             <?php foreach (accBranches() as $branch): ?>
                 <option value="<?php echo (int) $branch['id']; ?>" <?php echo $branchId === (int) $branch['id'] ? 'selected' : ''; ?>><?php echo e($branch['name']); ?></option>
@@ -65,13 +65,13 @@ accLayoutStart('Registra ingresso', 'desk.php');
     </label>
 </form>
 <?php if ($branchId <= 0): ?>
-    <p class="banner is-err">Scegli la sede prima di registrare un ingresso.</p>
+    <p class="banner is-err"><?php echo e(__('desk.choose_branch')); ?></p>
 <?php else: ?>
 <?php
 $nextBadge = accRfidNextAvailable($pdo, 0, 0, $branchId);
 $deskCta = $nextBadge
-    ? ('Registra e consegna il badge n° ' . (int) $nextBadge['badge_number'])
-    : 'Registra (nessun badge disponibile)';
+    ? __('desk.cta_badge', ['n' => (string) (int) $nextBadge['badge_number']])
+    : __('desk.cta_no_badge');
 accRenderVisitForm(
     accAppUrl('desk.php?branch=' . $branchId),
     $rooms,
@@ -98,12 +98,12 @@ document.querySelectorAll('form.stack').forEach(function (form) {
     }
     if (form.querySelector('[name=gate_id]')) return;
     var wrap = document.createElement('label');
-    wrap.textContent = 'Ingresso ';
+    wrap.textContent = <?php echo json_encode(__('desk.gate') . ' ', JSON_UNESCAPED_UNICODE); ?>;
     var select = document.createElement('select');
     select.name = 'gate_id';
     var empty = document.createElement('option');
     empty.value = '';
-    empty.textContent = 'Non indicato';
+    empty.textContent = <?php echo json_encode(__('desk.gate_none'), JSON_UNESCAPED_UNICODE); ?>;
     select.appendChild(empty);
     <?php foreach ($gates as $gate): ?>
     var option = document.createElement('option');

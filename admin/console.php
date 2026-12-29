@@ -5,7 +5,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/db_connect.php';
 if (!accIsAdmin()) {
     http_response_code(403);
-    exit('Solo un amministratore può aprire la console HostIQ.');
+    exit(__('console.denied'));
 }
 hqRequireTenantOps();
 hqEnsureTenantSchema($pdo);
@@ -35,11 +35,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         $privCsv = implode(',', accParsePrivileges(implode(',', $selected)));
         $companyId = accWorkingCompanyId();
         if ($username === '' || $name === '') {
-            accFlash('Nome e utente obbligatori.', 'err');
+            accFlash(__('console.need_name_user'), 'err');
         } elseif ($password !== '' && strlen($password) < 8) {
-            accFlash('Password minimo 8 caratteri (oppure lascia vuota per quella iniziale automatica).', 'err');
+            accFlash(__('console.password_min'), 'err');
         } elseif ($companyId <= 0 && !accIsPlatform()) {
-            accFlash('Nessuna azienda attiva.', 'err');
+            accFlash(__('console.no_company'), 'err');
         } else {
             try {
                 hqEnsurePasswordPolicySchema($pdo);
@@ -67,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'source' => 'console',
                     'must_change' => 1,
                 ]);
-                $msg = 'Utente creato. Password temporanea: ' . $creds['password'];
+                $msg = __('console.created_pw', ['password' => $creds['password']]);
                 $mail = hqNotifyNewAccountCredentials(
                     $pdo,
                     $email,
@@ -79,27 +79,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 );
                 accFlash(hqAppendCredentialEmailNotice($msg, $mail, 'welcome'));
             } catch (Throwable $e) {
-                accFlash('Utente già presente o non valido.', 'err');
+                accFlash(__('console.user_exists'), 'err');
             }
         }
     } elseif ($action === 'user_delete') {
         $id = (int) ($_POST['user_id'] ?? 0);
         $me = (int) (accUser()['id'] ?? 0);
         if ($id <= 0 || $id === $me) {
-            accFlash('Eliminazione non valida (non puoi eliminare te stesso).', 'err');
+            accFlash(__('console.delete_invalid'), 'err');
         } else {
             $st = $pdo->prepare('SELECT id, username, full_name, role, company_id FROM users WHERE id = ? LIMIT 1');
             $st->execute([$id]);
             $target = $st->fetch() ?: null;
             if (!$target) {
-                accFlash('Utente non trovato.', 'err');
+                accFlash(__('console.user_missing'), 'err');
             } elseif (accNormalizeRole((string) ($target['role'] ?? '')) === 'platform' && !accIsPlatform()) {
-                accFlash('Non puoi eliminare un account platform.', 'err');
+                accFlash(__('console.no_delete_platform'), 'err');
             } else {
                 $cid = accWorkingCompanyId();
                 $targetCid = (int) ($target['company_id'] ?? 0);
                 if ($cid > 0 && $targetCid > 0 && $targetCid !== $cid && !accIsPlatform()) {
-                    accFlash('Utente non appartenente a questa azienda.', 'err');
+                    accFlash(__('console.user_other_company'), 'err');
                 } else {
                     if (function_exists('hqUnlinkPersonFromUser')) {
                         hqUnlinkPersonFromUser($pdo, $id);
@@ -109,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                         'username' => (string) ($target['username'] ?? ''),
                         'source' => 'console',
                     ]);
-                    accFlash('Utente eliminato: ' . (string) ($target['full_name'] ?: $target['username']) . '.');
+                    accFlash(__('console.user_deleted', ['name' => (string) ($target['full_name'] ?: $target['username'])]));
                 }
             }
         }
@@ -117,15 +117,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         $id = (int) ($_POST['user_id'] ?? 0);
         $me = (int) (accUser()['id'] ?? 0);
         if ($id <= 0 || $id === $me) {
-            accFlash('Ripristino non valido (non puoi ripristinare te stesso).', 'err');
+            accFlash(__('console.reset_invalid'), 'err');
         } else {
             $st = $pdo->prepare('SELECT id, username, full_name, email, role, company_id FROM users WHERE id = ? LIMIT 1');
             $st->execute([$id]);
             $target = $st->fetch() ?: null;
             if (!$target) {
-                accFlash('Utente non trovato.', 'err');
+                accFlash(__('console.user_missing'), 'err');
             } elseif (accNormalizeRole((string) ($target['role'] ?? '')) === 'platform' && !accIsPlatform()) {
-                accFlash('Non puoi ripristinare un account platform.', 'err');
+                accFlash(__('console.no_reset_platform'), 'err');
             } else {
                 hqEnsurePasswordPolicySchema($pdo);
                 $creds = accCredentialsForInitialReset((string) $target['username']);
@@ -136,7 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'username' => (string) $target['username'],
                     'source' => 'console',
                 ]);
-                $msg = 'Credenziali reinviate. Password temporanea: ' . $creds['password'];
+                $msg = __('console.reset_ok', ['password' => $creds['password']]);
                 $mail = hqNotifyNewAccountCredentials(
                     $pdo,
                     (string) ($target['email'] ?? ''),
@@ -162,20 +162,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             : implode(',', accParsePrivileges(implode(',', $selected)));
         $password = (string) ($_POST['password'] ?? '');
         if ($id <= 0 || $name === '') {
-            accFlash('Dati utente non validi.', 'err');
+            accFlash(__('console.user_invalid'), 'err');
         } else {
-            // Non permettere a company_admin di promuovere a platform
             $st = $pdo->prepare('SELECT role, company_id FROM users WHERE id = ?');
             $st->execute([$id]);
             $existing = $st->fetch() ?: [];
             if (accNormalizeRole((string) ($existing['role'] ?? '')) === 'platform' && !accIsPlatform()) {
-                accFlash('Non puoi modificare un account platform.', 'err');
+                accFlash(__('console.no_edit_platform'), 'err');
                 accRedirect('admin/console.php');
             }
             hqEnsurePasswordPolicySchema($pdo);
             if ($password !== '') {
                 if (strlen($password) < 8) {
-                    accFlash('Password minimo 8 caratteri.', 'err');
+                    accFlash(__('console.password_min_short'), 'err');
                     accRedirect('admin/console.php');
                 }
                 $pdo->prepare(
@@ -204,7 +203,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'password_changed' => $password !== '',
                 'source' => 'console',
             ]);
-            accFlash('Utente aggiornato.');
+            accFlash(__('console.user_updated'));
         }
     }
     accRedirect('admin/console.php');
@@ -229,29 +228,27 @@ if ($companyId > 0) {
 
 $theme = accBrandTheme($pdo);
 $company = accCompany($pdo);
-$product = accProductName();
-$mode = accDeployMode();
 
 require dirname(__DIR__) . '/includes/layout.php';
-accLayoutStart('Console HostIQ', 'admin/console.php');
+accLayoutStart(__('console.title'), 'admin/console.php');
 ?>
 <section class="hq-hero">
     <div>
-        <p class="hq-kicker"><?php echo e($company); ?> · console cliente</p>
-        <h2 class="hq-title">Configurazione azienda</h2>
-        <p class="hq-lead">Ambiente del cliente: sedi, sale, ingressi, Entra, anagrafiche e utenti reception. La gestione tenant/pagamenti resta sulla Platform Core-One.</p>
+        <p class="hq-kicker"><?php echo e(__('console.kicker', ['company' => $company])); ?></p>
+        <h2 class="hq-title"><?php echo e(__('console.heading')); ?></h2>
+        <p class="hq-lead"><?php echo e(__('console.lead')); ?></p>
     </div>
     <div class="hq-stat-grid">
         <article class="hq-stat">
-            <span>Cliente</span>
+            <span><?php echo e(__('console.client')); ?></span>
             <strong><?php echo e($company); ?></strong>
         </article>
         <article class="hq-stat">
-            <span>Utenti</span>
+            <span><?php echo e(__('console.users')); ?></span>
             <strong><?php echo e((string) count($users)); ?></strong>
         </article>
         <article class="hq-stat">
-            <span>Primario</span>
+            <span><?php echo e(__('console.primary')); ?></span>
             <strong class="hq-swatch" style="--sw:<?php echo e($theme['primary']); ?>"><?php echo e($theme['primary']); ?></strong>
         </article>
     </div>
@@ -259,40 +256,40 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
 
 <section class="hq-grid">
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/people.php')); ?>">
-        <h3>Anagrafiche</h3>
-        <p>Dipendenti, fornitori, clienti e consulenti dell’azienda.</p>
+        <h3><?php echo e(__('console.card_people')); ?></h3>
+        <p><?php echo e(__('console.card_people_p')); ?></p>
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/settings.php')); ?>">
-        <h3>Identità aziendale</h3>
-        <p>Nome, logo, Pantone/hex. La UI e le mail seguono questi colori.</p>
+        <h3><?php echo e(__('console.card_identity')); ?></h3>
+        <p><?php echo e(__('console.card_identity_p')); ?></p>
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/quotes.php')); ?>">
-        <h3>Preventivi hardware</h3>
-        <p>Richiedi a Core-One antenne per i punti di raccolta e badge aggiuntivi.</p>
+        <h3><?php echo e(__('console.card_quotes')); ?></h3>
+        <p><?php echo e(__('console.card_quotes_p')); ?></p>
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/auth_mail.php')); ?>">
-        <h3>Autenticazione aziendale</h3>
-        <p>Microsoft 365, Google Workspace o SMTP: un provider per inviti, emergenza e notifiche.</p>
+        <h3><?php echo e(__('console.card_auth')); ?></h3>
+        <p><?php echo e(__('console.card_auth_p')); ?></p>
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/branches.php')); ?>">
-        <h3>Sedi</h3>
-        <p>Sedi, ingressi, zone, badge e antenne Edge: prima la sede, poi il varco.</p>
+        <h3><?php echo e(__('console.card_sites')); ?></h3>
+        <p><?php echo e(__('console.card_sites_p')); ?></p>
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('admin/rooms.php')); ?>">
-        <h3>Sale riunioni</h3>
-        <p>Sale per sede, email resource mailbox e agenda prenotazioni.</p>
+        <h3><?php echo e(__('console.card_rooms')); ?></h3>
+        <p><?php echo e(__('console.card_rooms_p')); ?></p>
     </a>
     <a class="hq-card" href="<?php echo e(accAppUrl('rooms/index.php')); ?>">
-        <h3>Prenotazioni</h3>
-        <p>Crea riunioni, invita partecipanti, badge QR per gli esterni.</p>
+        <h3><?php echo e(__('console.card_bookings')); ?></h3>
+        <p><?php echo e(__('console.card_bookings_p')); ?></p>
     </a>
 </section>
 
 <section class="hq-panel" id="utenti">
     <header class="hq-panel-head">
         <div>
-            <h2>Utenti e privilegi</h2>
-            <p>Gli admin hanno tutto. Gli altri ruoli ricevono solo i privilegi spuntati.</p>
+            <h2><?php echo e(__('console.users_title')); ?></h2>
+            <p><?php echo e(__('console.users_lead')); ?></p>
         </div>
     </header>
 
@@ -300,10 +297,10 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
         <table class="hq-table">
             <thead>
             <tr>
-                <th>Persona</th>
-                <th>Ruolo</th>
-                <th>Privilegi</th>
-                <th>Stato</th>
+                <th><?php echo e(__('console.col_person')); ?></th>
+                <th><?php echo e(__('console.col_role')); ?></th>
+                <th><?php echo e(__('console.col_privs')); ?></th>
+                <th><?php echo e(__('console.col_status')); ?></th>
                 <th></th>
             </tr>
             </thead>
@@ -322,36 +319,36 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                     <td><?php echo e(accRoleLabel((string) $u['role'])); ?></td>
                     <td>
                         <?php if (accNormalizeRole((string) ($u['role'] ?? '')) === 'company_admin'): ?>
-                            <span class="hq-chip">tutti</span>
+                            <span class="hq-chip"><?php echo e(__('console.all')); ?></span>
                         <?php elseif (!$privs): ?>
-                            <span class="hq-muted">reception base</span>
+                            <span class="hq-muted"><?php echo e(__('console.reception_base')); ?></span>
                         <?php else: ?>
                             <?php foreach ($privs as $p): ?>
-                                <span class="hq-chip"><?php echo e($p); ?></span>
+                                <span class="hq-chip"><?php echo e((string) ($privDefs[$p] ?? $p)); ?></span>
                             <?php endforeach; ?>
                         <?php endif; ?>
                     </td>
                     <td>
-                        <?php echo e((string) $u['status']); ?>
+                        <?php echo e(($u['status'] ?? '') === 'inactive' ? __('console.status_inactive') : __('console.status_active')); ?>
                         <?php if (!empty($u['must_change_password'])): ?>
-                            <div><span class="hq-chip">cambio password obbligatorio</span></div>
+                            <div><span class="hq-chip"><?php echo e(__('console.must_change')); ?></span></div>
                         <?php endif; ?>
                     </td>
                     <td>
                         <div class="btn-row" style="flex-wrap:wrap;gap:6px;justify-content:flex-end">
-                            <button type="button" class="btn" data-hq-edit="<?php echo e((string) $uid); ?>">Modifica</button>
+                            <button type="button" class="btn" data-hq-edit="<?php echo e((string) $uid); ?>"><?php echo e(__('common.edit')); ?></button>
                             <?php if ($uid !== (int) (accUser()['id'] ?? 0)): ?>
-                                <form method="post" style="display:inline;margin:0" onsubmit="return confirm('Reinviare le credenziali? Verrà generata una nuova password temporanea casuale, obbligato il cambio al login e inviata l’email (se presente).');">
+                                <form method="post" style="display:inline;margin:0" onsubmit="return confirm(<?php echo json_encode(__('console.reset_confirm'), JSON_UNESCAPED_UNICODE); ?>);">
                                     <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                     <input type="hidden" name="action" value="user_reset_initial">
                                     <input type="hidden" name="user_id" value="<?php echo e((string) $uid); ?>">
-                                    <button class="btn" type="submit">Reinvia credenziali</button>
+                                    <button class="btn" type="submit"><?php echo e(__('console.reset')); ?></button>
                                 </form>
-                                <form method="post" style="display:inline;margin:0" onsubmit="return confirm('Eliminare definitivamente l’utente «<?php echo e((string) $u['full_name']); ?>»?');">
+                                <form method="post" style="display:inline;margin:0" onsubmit="return confirm(<?php echo json_encode(__('console.delete_confirm', ['name' => (string) $u['full_name']]), JSON_UNESCAPED_UNICODE); ?>);">
                                     <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                                     <input type="hidden" name="action" value="user_delete">
                                     <input type="hidden" name="user_id" value="<?php echo e((string) $uid); ?>">
-                                    <button class="btn btn-danger" type="submit">Elimina</button>
+                                    <button class="btn btn-danger" type="submit"><?php echo e(__('common.delete')); ?></button>
                                 </form>
                             <?php endif; ?>
                         </div>
@@ -364,27 +361,27 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                             <input type="hidden" name="action" value="user_update">
                             <input type="hidden" name="user_id" value="<?php echo e((string) $uid); ?>">
                             <div class="hq-form-grid">
-                                <label>Nome<?php echo hqFieldHelp('Nome e cognome visualizzato in console.'); ?> <input name="full_name" required value="<?php echo e((string) $u['full_name']); ?>"></label>
-                                <label>Email<?php echo hqFieldHelp('Email per notifiche e reinvio credenziali.'); ?> <input name="email" type="email" value="<?php echo e((string) ($u['email'] ?? '')); ?>"></label>
-                                <label>Ruolo<?php echo hqFieldHelp('Receptionist = desk operativo; Amministratore azienda = piena gestione del tenant.'); ?>
+                                <label><?php echo e(__('console.name')); ?><?php echo hqFieldHelp(__('console.name_help')); ?> <input name="full_name" required value="<?php echo e((string) $u['full_name']); ?>"></label>
+                                <label><?php echo e(__('console.email')); ?><?php echo hqFieldHelp(__('console.email_help')); ?> <input name="email" type="email" value="<?php echo e((string) ($u['email'] ?? '')); ?>"></label>
+                                <label><?php echo e(__('console.col_role')); ?><?php echo hqFieldHelp(__('console.role_help')); ?>
                                     <select name="role">
-                                        <option value="reception" <?php echo accNormalizeRole((string) $u['role']) === 'reception' ? 'selected' : ''; ?>>Receptionist</option>
-                                        <option value="company_admin" <?php echo accNormalizeRole((string) $u['role']) === 'company_admin' ? 'selected' : ''; ?>>Amministratore azienda</option>
+                                        <option value="reception" <?php echo accNormalizeRole((string) $u['role']) === 'reception' ? 'selected' : ''; ?>><?php echo e(accRoleLabel('reception')); ?></option>
+                                        <option value="company_admin" <?php echo accNormalizeRole((string) $u['role']) === 'company_admin' ? 'selected' : ''; ?>><?php echo e(accRoleLabel('company_admin')); ?></option>
                                     </select>
                                 </label>
-                                <label>Stato<?php echo hqFieldHelp('inactive disabilita l’accesso senza cancellare l’utente.'); ?>
+                                <label><?php echo e(__('console.col_status')); ?><?php echo hqFieldHelp(__('console.status_help')); ?>
                                     <select name="status">
-                                        <option value="active" <?php echo ($u['status'] === 'active') ? 'selected' : ''; ?>>active</option>
-                                        <option value="inactive" <?php echo ($u['status'] === 'inactive') ? 'selected' : ''; ?>>inactive</option>
+                                        <option value="active" <?php echo ($u['status'] === 'active') ? 'selected' : ''; ?>><?php echo e(__('console.status_active')); ?></option>
+                                        <option value="inactive" <?php echo ($u['status'] === 'inactive') ? 'selected' : ''; ?>><?php echo e(__('console.status_inactive')); ?></option>
                                     </select>
                                 </label>
-                                <label>Nuova password (opzionale)<?php echo hqFieldHelp('Lascia vuoto per non cambiare. Se impostata, al prossimo login dovrà cambiarla.'); ?>
-                                    <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Lascia vuoto per non cambiare">
+                                <label><?php echo e(__('console.new_password')); ?><?php echo hqFieldHelp(__('console.new_password_help')); ?>
+                                    <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="<?php echo e(__('console.password_keep')); ?>">
                                 </label>
                             </div>
-                            <p class="hint">Se imposti una nuova password, al prossimo login l’utente dovrà cambiarla. Per reinviare subito le credenziali usa «Reinvia credenziali».</p>
+                            <p class="hint"><?php echo e(__('console.password_hint')); ?></p>
                             <fieldset class="hq-priv">
-                                <legend>Privilegi</legend>
+                                <legend><?php echo e(__('console.col_privs')); ?></legend>
                                 <?php foreach ($privDefs as $key => $label): ?>
                                     <label class="choice">
                                         <input type="checkbox" name="priv[<?php echo e($key); ?>]" value="1" <?php echo in_array($key, $privs, true) || accNormalizeRole((string) $u['role']) === 'company_admin' ? 'checked' : ''; ?>>
@@ -393,7 +390,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                                 <?php endforeach; ?>
                             </fieldset>
                             <div class="btn-row">
-                                <button class="btn btn-primary" type="submit">Salva utente</button>
+                                <button class="btn btn-primary" type="submit"><?php echo e(__('console.save_user')); ?></button>
                             </div>
                         </form>
                     </td>
@@ -407,30 +404,30 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
 <section class="hq-panel">
     <header class="hq-panel-head">
         <div>
-            <h2>Nuovo utente</h2>
-            <p>Assegna privilegi solo dove serve. Reception senza privilegi resta sul desk operativo.</p>
+            <h2><?php echo e(__('console.new_user')); ?></h2>
+            <p><?php echo e(__('console.new_user_lead')); ?></p>
         </div>
     </header>
     <form class="stack" method="post">
         <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
         <input type="hidden" name="action" value="user_create">
         <div class="hq-form-grid">
-            <label>Nome<?php echo hqFieldHelp('Nome e cognome del nuovo utente.'); ?> <input name="full_name" required maxlength="160"></label>
-            <label>Utente<?php echo hqFieldHelp('Username di login (univoco nel sistema).'); ?> <input name="username" required maxlength="80" autocomplete="off"></label>
-            <label>Email<?php echo hqFieldHelp('Se valorizzata, riceve la mail con le credenziali di primo accesso.'); ?> <input name="email" type="email" maxlength="190"></label>
-            <label>Password (opzionale)<?php echo hqFieldHelp('Vuoto = genera una password temporanea casuale. Al primo accesso dovrà cambiarla.'); ?>
-                <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="Vuoto = password casuale">
+            <label><?php echo e(__('console.name')); ?><?php echo hqFieldHelp(__('console.name_new_help')); ?> <input name="full_name" required maxlength="160"></label>
+            <label><?php echo e(__('console.username')); ?><?php echo hqFieldHelp(__('console.username_help')); ?> <input name="username" required maxlength="80" autocomplete="off"></label>
+            <label><?php echo e(__('console.email')); ?><?php echo hqFieldHelp(__('console.email_new_help')); ?> <input name="email" type="email" maxlength="190"></label>
+            <label><?php echo e(__('console.password_opt')); ?><?php echo hqFieldHelp(__('console.password_opt_help')); ?>
+                <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="<?php echo e(__('console.password_random')); ?>">
             </label>
-            <label>Ruolo<?php echo hqFieldHelp('Receptionist = desk; Amministratore azienda = piena gestione del tenant.'); ?>
+            <label><?php echo e(__('console.col_role')); ?><?php echo hqFieldHelp(__('console.role_new_help')); ?>
                 <select name="role">
-                    <option value="reception">Receptionist</option>
-                    <option value="company_admin">Amministratore azienda</option>
+                    <option value="reception"><?php echo e(accRoleLabel('reception')); ?></option>
+                    <option value="company_admin"><?php echo e(accRoleLabel('company_admin')); ?></option>
                 </select>
             </label>
         </div>
-        <p class="hint">Se lasci la password vuota viene generata una password temporanea casuale (mostrata una sola volta o inviata via email). Al primo accesso l’utente dovrà cambiarla.</p>
+        <p class="hint"><?php echo e(__('console.new_user_hint')); ?></p>
         <fieldset class="hq-priv">
-            <legend>Privilegi</legend>
+            <legend><?php echo e(__('console.col_privs')); ?></legend>
             <?php foreach ($privDefs as $key => $label): ?>
                 <label class="choice">
                     <input type="checkbox" name="priv[<?php echo e($key); ?>]" value="1">
@@ -438,7 +435,7 @@ accLayoutStart('Console HostIQ', 'admin/console.php');
                 </label>
             <?php endforeach; ?>
         </fieldset>
-        <button class="btn btn-primary" type="submit">Crea utente</button>
+        <button class="btn btn-primary" type="submit"><?php echo e(__('console.create_user')); ?></button>
     </form>
 </section>
 

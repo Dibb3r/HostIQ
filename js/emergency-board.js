@@ -19,12 +19,23 @@
     var extraCompany = '';
     var lastSignature = '';
 
+    function t(key, fallback, replace) {
+        var map = window.HQ_I18N || {};
+        var text = map[key] || fallback || key;
+        if (replace) {
+            Object.keys(replace).forEach(function (k) {
+                text = String(text).split(':' + k).join(String(replace[k]));
+            });
+        }
+        return text;
+    }
+
     var kindLabel = {
-        visitor: 'Ospite',
-        consultant: 'Consulente',
-        employee: 'Dipendente',
-        supplier: 'Fornitore / cliente',
-        other: 'Altro'
+        visitor: t('guest', 'Ospite'),
+        consultant: t('consultant', 'Consulente'),
+        employee: t('employee', 'Dipendente'),
+        supplier: t('supplier', 'Fornitore / cliente'),
+        other: t('other', 'Altro')
     };
 
     function esc(s) {
@@ -48,9 +59,9 @@
     }
 
     function confirmLabel(source) {
-        if (source === 'manual') return 'Confermato a mano';
-        if (source === 'rfid') return 'Rilevato RFID';
-        if (source === 'both') return 'RFID + manuale';
+        if (source === 'manual') return t('manual', 'Confermato a mano');
+        if (source === 'rfid') return t('rfid', 'Rilevato RFID');
+        if (source === 'both') return t('both', 'RFID + manuale');
         return '';
     }
 
@@ -153,7 +164,7 @@
             .catch(function () {
                 busy = false;
                 root.classList.remove('is-busy');
-                flash('Connessione non disponibile.', true);
+                flash(t('offline', 'Connessione non disponibile.'), true);
                 return null;
             });
     }
@@ -173,7 +184,7 @@
                 var sig = stateSignature(state);
                 var clock = root.querySelector('[data-clock]');
                 if (clock) {
-                    clock.textContent = 'Aggiornato alle ' + (state.server_time || '');
+                    clock.textContent = t('updated', 'Aggiornato alle :time', { time: state.server_time || '' });
                 }
                 if (sig === lastSignature && root.querySelector('.em-top')) {
                     return;
@@ -201,23 +212,23 @@
         var meta = [];
         meta.push(kindLabel[person.kind] || person.kind || '');
         if (person.company) meta.push(person.company);
-        if (person.badge_number) meta.push('Badge n° ' + person.badge_number);
+        if (person.badge_number) meta.push(t('badgeN', 'Badge n° :n', { n: person.badge_number }));
         var host = person.host_name
-            ? ('Referente: ' + person.host_name + (person.host_phone ? ' · ' + person.host_phone : ''))
+            ? (t('host', 'Referente: :name', { name: person.host_name }) + (person.host_phone ? ' · ' + person.host_phone : ''))
             : '';
         var place = person.place_label
             ? (((person.area === 'warehouse')
-                ? 'Magazzino'
-                : (person.area === 'cantiere' ? 'Cantiere' : 'Uffici'))
+                ? t('warehouse', 'Magazzino')
+                : (person.area === 'cantiere' ? t('cantiere', 'Cantiere') : t('offices', 'Uffici')))
                 + ' — ' + person.place_label)
             : '';
         var how = confirmLabel(person.confirm_source || '');
         var actions = '';
         if (canOperate) {
             if (safe) {
-                actions = '<button type="button" class="em-btn em-btn-ghost" data-unmark="' + esc(person.id) + '">Annulla</button>';
+                actions = '<button type="button" class="em-btn em-btn-ghost" data-unmark="' + esc(person.id) + '">' + esc(t('cancel', 'Annulla')) + '</button>';
             } else {
-                actions = '<button type="button" class="em-btn em-btn-safe" data-mark="' + esc(person.id) + '">Al sicuro</button>';
+                actions = '<button type="button" class="em-btn em-btn-safe" data-mark="' + esc(person.id) + '">' + esc(t('safe', 'Al sicuro')) + '</button>';
             }
         }
         return (
@@ -243,17 +254,17 @@
         var html = '';
 
         html += '<div class="em-top">';
-        html += '<div><p class="em-kicker" data-clock>Aggiornato alle ' + esc(state.server_time || '') + '</p>';
-        html += '<h1>' + (active ? 'Punto di raccolta' : 'Emergenza') + '</h1>';
-        html += '<p class="em-sub">' + esc(state.branch_name || 'Sede');
+        html += '<div><p class="em-kicker" data-clock>' + esc(t('updated', 'Aggiornato alle :time', { time: state.server_time || '' })) + '</p>';
+        html += '<h1>' + esc(active ? t('assembly', 'Punto di raccolta') : t('emergency', 'Emergenza')) + '</h1>';
+        html += '<p class="em-sub">' + esc(state.branch_name || t('site', 'Sede'));
         if (state.assembly_point) html += ' · ' + esc(state.assembly_point);
-        if (active && state.started_at) html += ' · avviata ' + esc(state.started_at);
+        if (active && state.started_at) html += ' · ' + esc(t('started', 'avviata :when', { when: state.started_at }));
         html += '</p></div>';
         if (active) {
             html += '<div class="em-stats">'
-                + '<div class="em-stat is-warn"><span>' + esc(counts.missing || 0) + '</span><small>Da recuperare</small></div>'
-                + '<div class="em-stat is-ok"><span>' + esc(counts.safe || 0) + '</span><small>Al sicuro</small></div>'
-                + '<div class="em-stat"><span>' + esc(counts.total || 0) + '</span><small>In elenco</small></div>'
+                + '<div class="em-stat is-warn"><span>' + esc(counts.missing || 0) + '</span><small>' + esc(t('missing', 'Da recuperare')) + '</small></div>'
+                + '<div class="em-stat is-ok"><span>' + esc(counts.safe || 0) + '</span><small>' + esc(t('safe', 'Al sicuro')) + '</small></div>'
+                + '<div class="em-stat"><span>' + esc(counts.total || 0) + '</span><small>' + esc(t('listed', 'In elenco')) + '</small></div>'
                 + '</div>';
         }
         html += '</div>';
@@ -261,28 +272,30 @@
 
         if (!active) {
             html += '<div class="em-idle">';
-            html += '<p class="em-lead">All’avvio congela chi è <em>già presente</em> (come in «Persone in sede»: ospiti, fornitori e consulenti dopo check-in) più i dipendenti onsite dal SW facciale, se collegato. I soli badge anagrafici senza ingresso non entrano in raccolta.</p>';
+            html += '<p class="em-lead">' + esc(t('idle', 'All’avvio congela chi è già presente (ospiti, fornitori e consulenti dopo check-in) più i dipendenti onsite dal SW facciale, se collegato.')) + '</p>';
             var pr = state.presenze || {};
             if (pr.configured && pr.ok === false && pr.error) {
                 html += '<p class="em-flash is-err" style="display:block">' + esc(pr.error) + '</p>';
             } else if (!pr.configured) {
-                html += '<p class="em-flash is-err" style="display:block">Dipendenti: API SW presenze non ancora configurata — non verranno aggiunti dalla rilevazione facciale.</p>';
+                html += '<p class="em-flash is-err" style="display:block">' + esc(t('swMissing', 'Dipendenti: API SW presenze non ancora configurata — non verranno aggiunti dalla rilevazione facciale.')) + '</p>';
             } else if (pr.ok) {
-                html += '<p class="em-preview-count">Dipendenti onsite (SW): <strong>' + esc(pr.count || 0) + '</strong></p>';
+                html += '<p class="em-preview-count">' + esc(t('swCount', 'Dipendenti onsite (SW): :n', { n: pr.count || 0 })) + '</p>';
             }
-            html += '<p class="em-preview-count">Persone in raccolta: <strong>' + esc(counts.preview || 0) + '</strong>'
+            html += '<p class="em-preview-count">' + esc(t('preview', 'Persone in raccolta: :n', { n: counts.preview || 0 }))
                 + ' <span class="em-preview-break">('
-                + esc(counts.preview_inside || 0) + ' presenti (check-in) · '
-                + esc(counts.preview_employees || 0) + ' dipendenti SW'
+                + esc(t('previewBreak', ':inside presenti (check-in) · :emp dipendenti SW', {
+                    inside: counts.preview_inside || 0,
+                    emp: counts.preview_employees || 0
+                }))
                 + ')</span></p>';
             if (canOperate) {
-                html += '<button type="button" class="em-btn em-btn-danger em-btn-xl" data-start>Avvia raccolta</button>';
+                html += '<button type="button" class="em-btn em-btn-danger em-btn-xl" data-start">' + esc(t('start', 'Avvia raccolta')) + '</button>';
             }
             if ((state.preview || []).length) {
                 html += '<div class="em-preview-list">';
                 state.preview.slice(0, 40).forEach(function (p) {
-                    var src = p.source === 'inside' ? 'In sede ora'
-                        : (p.source === 'presenze' ? 'SW presenze' : '');
+                    var src = p.source === 'inside' ? t('inside', 'In sede ora')
+                        : (p.source === 'presenze' ? t('presenze', 'SW presenze') : '');
                     html += '<div class="em-preview-row"><strong>' + esc(p.display_name) + '</strong>'
                         + '<span>' + esc(kindLabel[p.kind] || '') + (p.company ? ' · ' + esc(p.company) : '')
                         + (src ? ' · ' + esc(src) : '') + '</span></div>';
@@ -297,19 +310,19 @@
 
         html += '<div class="em-toolbar">';
         html += '<div class="em-tabs">'
-            + '<button type="button" class="em-tab' + (tab === 'missing' ? ' is-on' : '') + '" data-tab="missing">Da recuperare (' + esc(counts.missing || 0) + ')</button>'
-            + '<button type="button" class="em-tab' + (tab === 'safe' ? ' is-on' : '') + '" data-tab="safe">Al sicuro (' + esc(counts.safe || 0) + ')</button>'
+            + '<button type="button" class="em-tab' + (tab === 'missing' ? ' is-on' : '') + '" data-tab="missing">' + esc(t('missing', 'Da recuperare')) + ' (' + esc(counts.missing || 0) + ')</button>'
+            + '<button type="button" class="em-tab' + (tab === 'safe' ? ' is-on' : '') + '" data-tab="safe">' + esc(t('safe', 'Al sicuro')) + ' (' + esc(counts.safe || 0) + ')</button>'
             + '</div>';
-        html += '<input class="em-search" type="search" placeholder="Cerca nominativo, badge, azienda…" value="' + esc(q) + '" data-search>';
+        html += '<input class="em-search" type="search" placeholder="' + esc(t('search', 'Cerca nominativo, badge, azienda…')) + '" value="' + esc(q) + '" data-search>';
         html += '</div>';
 
         var list = tab === 'safe' ? (state.safe || []) : (state.missing || []);
         list = list.filter(matches);
         html += '<div class="em-list">';
         if (!list.length) {
-            html += '<p class="em-empty">' + (tab === 'safe'
-                ? 'Nessuno ancora al sicuro. Tocca «Al sicuro» sul nominativo quando lo vedi al punto di raccolta.'
-                : 'Elenco da recuperare vuoto.') + '</p>';
+            html += '<p class="em-empty">' + esc(tab === 'safe'
+                ? t('emptySafe', 'Nessuno ancora al sicuro. Tocca «Al sicuro» sul nominativo quando lo vedi al punto di raccolta.')
+                : t('emptyMissing', 'Elenco da recuperare vuoto.')) + '</p>';
         } else {
             list.forEach(function (p) { html += card(p, tab === 'safe'); });
         }
@@ -317,27 +330,27 @@
 
         if (canOperate) {
             html += '<details class="em-extra"' + (extraOpen ? ' open' : '') + '>'
-                + '<summary>Persona presente ma non in elenco</summary>'
+                + '<summary>' + esc(t('extra', 'Persona presente ma non in elenco')) + '</summary>'
                 + '<form class="em-extra-form" data-extra>'
-                + '<input name="name" data-extra-name required maxlength="160" placeholder="Nome e cognome" autocomplete="off" value="' + esc(extraName) + '">'
-                + '<input name="company" data-extra-company maxlength="160" placeholder="Azienda (opzionale)" autocomplete="off" value="' + esc(extraCompany) + '">'
-                + '<button type="submit" class="em-btn em-btn-safe">Segna al sicuro</button>'
+                + '<input name="name" data-extra-name required maxlength="160" placeholder="' + esc(t('name', 'Nome e cognome')) + '" autocomplete="off" value="' + esc(extraName) + '">'
+                + '<input name="company" data-extra-company maxlength="160" placeholder="' + esc(t('companyOpt', 'Azienda (opzionale)')) + '" autocomplete="off" value="' + esc(extraCompany) + '">'
+                + '<button type="submit" class="em-btn em-btn-safe">' + esc(t('markSafe', 'Segna al sicuro')) + '</button>'
                 + '</form></details>';
             var wa = state.whatsapp || {};
             var waReady = !!wa.ready;
             html += '<div class="em-footer">'
-                + '<button type="button" class="em-btn em-btn-ghost" data-close>Chiudi raccolta</button>'
-                + '<button type="button" class="em-btn em-btn-safe" data-notify>Invia e-mail ai responsabili</button>'
+                + '<button type="button" class="em-btn em-btn-ghost" data-close">' + esc(t('close', 'Chiudi raccolta')) + '</button>'
+                + '<button type="button" class="em-btn em-btn-safe" data-notify">' + esc(t('notify', 'Invia e-mail ai responsabili')) + '</button>'
                 + (waReady
-                    ? '<button type="button" class="em-btn em-btn-safe" data-notify-wa>Invia allerta WhatsApp ai presenti</button>'
-                    : '<button type="button" class="em-btn em-btn-ghost" disabled title="Configura WhatsApp in Autenticazione aziendale">WhatsApp non configurato</button>')
+                    ? '<button type="button" class="em-btn em-btn-safe" data-notify-wa">' + esc(t('notifyWa', 'Invia allerta WhatsApp ai presenti')) + '</button>'
+                    : '<button type="button" class="em-btn em-btn-ghost" disabled title="' + esc(t('waHint', 'Configura WhatsApp in Autenticazione aziendale')) + '">' + esc(t('waMissing', 'WhatsApp non configurato')) + '</button>')
                 + (exportUrl
-                    ? '<a class="em-btn em-btn-ghost" href="' + esc(exportUrl) + '">Scarica report raccolta</a>'
+                    ? '<a class="em-btn em-btn-ghost" href="' + esc(exportUrl) + '">' + esc(t('download', 'Scarica report raccolta')) + '</a>'
                     : '')
                 + '</div>';
         } else if (exportUrl) {
             html += '<div class="em-footer">'
-                + '<a class="em-btn em-btn-ghost" href="' + esc(exportUrl) + '">Scarica report raccolta</a>'
+                + '<a class="em-btn em-btn-ghost" href="' + esc(exportUrl) + '">' + esc(t('download', 'Scarica report raccolta')) + '</a>'
                 + '</div>';
         }
 
@@ -395,14 +408,14 @@
         var start = root.querySelector('[data-start]');
         if (start) {
             start.addEventListener('click', function () {
-                if (!confirm('Avviare la raccolta? L’elenco verrà bloccato ora.')) return;
+                if (!confirm(t('confirmStart', 'Avviare la raccolta? L’elenco verrà bloccato ora.'))) return;
                 post('start');
             });
         }
         var closeBtn = root.querySelector('[data-close]');
         if (closeBtn) {
             closeBtn.addEventListener('click', function () {
-                if (!confirm('Chiudere la raccolta emergenza?')) return;
+                if (!confirm(t('confirmClose', 'Chiudere la raccolta emergenza?'))) return;
                 post('close').then(function () {
                     tab = 'missing';
                     q = '';
@@ -415,14 +428,14 @@
         var notifyBtn = root.querySelector('[data-notify]');
         if (notifyBtn) {
             notifyBtn.addEventListener('click', function () {
-                if (!confirm('Inviare ai responsabili lo stato attuale (punto di raccolta, presenti e assenti)?')) return;
+                if (!confirm(t('confirmMail', 'Inviare ai responsabili lo stato attuale (punto di raccolta, presenti e assenti)?'))) return;
                 post('notify_managers');
             });
         }
         var notifyWa = root.querySelector('[data-notify-wa]');
         if (notifyWa) {
             notifyWa.addEventListener('click', function () {
-                if (!confirm('Inviare l’allerta WhatsApp (messaggio + foto punto raccolta di questa sede) a tutti i presenti con telefono?')) return;
+                if (!confirm(t('confirmWa', 'Inviare l’allerta WhatsApp (messaggio + foto punto raccolta di questa sede) a tutti i presenti con telefono?'))) return;
                 post('notify_onsite_whatsapp');
             });
         }
@@ -450,7 +463,7 @@
                         extraName = '';
                         extraCompany = '';
                         extraOpen = false;
-                        flash('Persona aggiunta tra gli al sicuro.');
+                        flash(t('addedSafe', 'Persona aggiunta tra gli al sicuro.'));
                     }
                 });
             });

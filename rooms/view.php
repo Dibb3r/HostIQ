@@ -10,7 +10,7 @@ if (!accUser()) {
 $id = (int) ($_GET['id'] ?? 0);
 $booking = $id > 0 ? hqBookingById($pdo, $id) : null;
 if (!$booking) {
-    accFlash('Prenotazione non trovata.', 'err');
+    accFlash(__('rooms.not_found'), 'err');
     accRedirect('rooms/index.php');
 }
 
@@ -18,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
     $action = (string) ($_POST['action'] ?? '');
     if ($action === 'cancel' && (accIsAdmin() || accCan('meetings') || (int) $booking['created_by'] === (int) (accUser()['id'] ?? 0))) {
         $res = hqCancelBooking($pdo, $id);
-        accFlash($res['ok'] ? 'Riunione annullata.' : (string) ($res['error'] ?? 'Errore'), $res['ok'] ? 'ok' : 'err');
+        accFlash($res['ok'] ? __('rooms.cancelled_ok') : (string) ($res['error'] ?? __('rooms.error')), $res['ok'] ? 'ok' : 'err');
         accRedirect('rooms/view.php?id=' . $id);
     }
     if ($action === 'resend' && (accIsAdmin() || accCan('meetings'))) {
@@ -31,17 +31,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
         $failed = (int) ($inv['failed'] ?? 0);
         if ($sent > 0 && $failed > 0) {
             $detail = (string) ($inv['error'] ?? '') !== '' ? (' ' . (string) $inv['error']) : '';
-            accFlash("Inviti inviati: {$sent}. Non partiti: {$failed}." . $detail, 'err');
+            accFlash(__('rooms.resend_partial', ['sent' => (string) $sent, 'failed' => (string) $failed]) . $detail, 'err');
         } elseif ($failed > 0 || empty($inv['ok'])) {
-            accFlash('Inviti non inviati: ' . ((string) ($inv['error'] ?? '') !== '' ? (string) $inv['error'] : 'invio non riuscito.'), 'err');
+            accFlash(__('rooms.resend_fail_detail', ['error' => ((string) ($inv['error'] ?? '') !== '' ? (string) $inv['error'] : __('rooms.invite_fail'))]), 'err');
         } elseif ($sent > 0) {
-            $msg = 'Inviti reinoltrati.';
+            $msg = __('rooms.resend_ok');
             if (!empty($inv['fallback'])) {
-                $msg .= ' Usata la Posta Core-One perché la posta aziendale non è collegata.';
+                $msg .= ' ' . __('rooms.resend_fallback');
             }
             accFlash($msg);
         } else {
-            accFlash('Nessun partecipante da invitare.');
+            accFlash(__('rooms.resend_none'));
         }
         accRedirect('rooms/view.php?id=' . $id);
     }
@@ -63,7 +63,7 @@ if ($joinUrl !== '') {
 }
 
 require dirname(__DIR__) . '/includes/layout.php';
-accLayoutStart('Riunione', 'rooms/view.php');
+accLayoutStart(__('rooms.view_title'), 'rooms/view.php');
 ?>
 <?php if ($mailNotice): ?>
     <p class="<?php echo e($mailNotice['kind']); ?>"><?php echo $mailNotice['html']; ?></p>
@@ -75,34 +75,34 @@ accLayoutStart('Riunione', 'rooms/view.php');
             <p><?php echo e(accStatusLabel($status === 'confirmed' ? 'expected' : ($status === 'cancelled' ? 'cancelled' : $status))); ?>
                 · <?php echo e(accFormatWhen((string) $booking['starts_at'])); ?>–<?php echo e(accFormatTime((string) $booking['ends_at'])); ?></p>
         </div>
-        <a class="btn" href="<?php echo e(accAppUrl('rooms/index.php')); ?>">Agenda</a>
+        <a class="btn" href="<?php echo e(accAppUrl('rooms/index.php')); ?>"><?php echo e(__('rooms.agenda')); ?></a>
     </header>
 
     <dl class="hq-meta-row">
         <div>
-            <dt>Sala</dt>
+            <dt><?php echo e(__('rooms.room')); ?></dt>
             <dd><?php echo e((string) $booking['room_name']); ?><?php if (!empty($booking['room_location'])): ?> · <?php echo e((string) $booking['room_location']); ?><?php endif; ?></dd>
         </div>
         <div>
-            <dt>Sede</dt>
+            <dt><?php echo e(__('rooms.branch')); ?></dt>
             <dd><?php echo e((string) $booking['branch_name']); ?></dd>
         </div>
         <div>
-            <dt>Organizzatore</dt>
+            <dt><?php echo e(__('rooms.organizer')); ?></dt>
             <dd><?php echo e((string) $booking['creator_name']); ?></dd>
         </div>
         <div>
-            <dt>Badge</dt>
-            <dd><?php echo !empty($booking['invite_badge']) ? 'Sì' : 'No'; ?></dd>
+            <dt><?php echo e(__('rooms.badge')); ?></dt>
+            <dd><?php echo !empty($booking['invite_badge']) ? e(__('common.yes')) : e(__('common.no')); ?></dd>
         </div>
         <?php if ($joinUrl !== '' || !empty($booking['teams_enabled'])): ?>
         <div>
             <dt><?php echo e($joinLabel); ?></dt>
             <dd>
             <?php if ($joinUrl !== ''): ?>
-                <a href="<?php echo e($joinUrl); ?>" target="_blank" rel="noopener noreferrer">Entra in <?php echo e($joinLabel); ?></a>
+                <a href="<?php echo e($joinUrl); ?>" target="_blank" rel="noopener noreferrer"><?php echo e(__('rooms.join', ['label' => $joinLabel])); ?></a>
             <?php else: ?>
-                Link in preparazione
+                <?php echo e(__('rooms.join_pending')); ?>
             <?php endif; ?>
             </dd>
         </div>
@@ -113,19 +113,19 @@ accLayoutStart('Riunione', 'rooms/view.php');
         <p class="note"><?php echo nl2br(e((string) $booking['notes'])); ?></p>
     <?php endif; ?>
 
-    <h3>Partecipanti</h3>
+    <h3><?php echo e(__('rooms.attendees')); ?></h3>
     <?php if (empty($booking['attendees'])): ?>
-        <p class="note">Nessun partecipante registrato.</p>
+        <p class="note"><?php echo e(__('rooms.no_attendees')); ?></p>
     <?php else: ?>
         <div class="hq-table-wrap">
             <table class="hq-table">
-                <thead><tr><th>Nome</th><th>Email</th><th>Tipo</th></tr></thead>
+                <thead><tr><th><?php echo e(__('rooms.col_name')); ?></th><th><?php echo e(__('rooms.col_email')); ?></th><th><?php echo e(__('rooms.col_kind')); ?></th></tr></thead>
                 <tbody>
                 <?php foreach ($booking['attendees'] as $a): ?>
                     <tr>
                         <td><?php echo e((string) ($a['display_name'] ?: '—')); ?></td>
                         <td><?php echo e((string) $a['email']); ?></td>
-                        <td><?php echo (($a['kind'] ?? '') === 'user') ? 'Interno' : 'Esterno'; ?></td>
+                        <td><?php echo (($a['kind'] ?? '') === 'user') ? e(__('rooms.internal_kind')) : e(__('rooms.external_kind')); ?></td>
                     </tr>
                 <?php endforeach; ?>
                 </tbody>
@@ -137,10 +137,10 @@ accLayoutStart('Riunione', 'rooms/view.php');
         <form class="btn-row" method="post">
             <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
             <?php if (accIsAdmin() || accCan('meetings')): ?>
-                <button class="btn" type="submit" name="action" value="resend">Reinvia inviti</button>
+                <button class="btn" type="submit" name="action" value="resend"><?php echo e(__('rooms.resend')); ?></button>
             <?php endif; ?>
             <?php if (accIsAdmin() || accCan('meetings') || (int) $booking['created_by'] === (int) (accUser()['id'] ?? 0)): ?>
-                <button class="btn" type="submit" name="action" value="cancel" onclick="return confirm('Annullare questa riunione?');">Annulla riunione</button>
+                <button class="btn" type="submit" name="action" value="cancel" onclick="return confirm(<?php echo json_encode(__('rooms.confirm_cancel'), JSON_UNESCAPED_UNICODE); ?>);"><?php echo e(__('rooms.cancel')); ?></button>
             <?php endif; ?>
         </form>
     <?php endif; ?>

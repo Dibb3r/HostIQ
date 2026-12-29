@@ -98,48 +98,52 @@ function hqBranchSiteKind(array|string|null $branchOrKind): string
 function hqSiteLexicon(string $kind): array
 {
     $normalized = hqNormalizeSiteKind($kind);
+    $prefix = 'site.' . $normalized . '.';
+    $t = static function (string $suffix, string $fallback) use ($prefix): string {
+        return function_exists('__') ? __($prefix . $suffix) : $fallback;
+    };
     if ($normalized === 'cantiere') {
         return [
             'kind' => 'cantiere',
-            'place' => 'cantiere',
-            'place_cap' => 'Cantiere',
-            'in_place' => 'in cantiere',
-            'people_title' => 'Persone in cantiere',
-            'guest_mail_title' => 'Ospite in cantiere',
-            'entry_mail_title' => 'Ingresso in cantiere',
-            'already_in' => 'già in cantiere',
-            'not_in' => 'non risulti in cantiere',
-            'emergency_aria' => 'Emergenza — persone in cantiere',
-            'branch_label' => 'Cantiere',
+            'place' => $t('place', 'cantiere'),
+            'place_cap' => $t('place_cap', 'Cantiere'),
+            'in_place' => $t('in_place', 'in cantiere'),
+            'people_title' => $t('people_title', 'Persone in cantiere'),
+            'guest_mail_title' => $t('guest_mail_title', 'Ospite in cantiere'),
+            'entry_mail_title' => $t('entry_mail_title', 'Ingresso in cantiere'),
+            'already_in' => $t('already_in', 'già in cantiere'),
+            'not_in' => $t('not_in', 'non risulti in cantiere'),
+            'emergency_aria' => $t('emergency_aria', 'Emergenza — persone in cantiere'),
+            'branch_label' => $t('branch_label', 'Cantiere'),
         ];
     }
     if ($normalized === 'warehouse') {
         return [
             'kind' => 'warehouse',
-            'place' => 'magazzino',
-            'place_cap' => 'Magazzino',
-            'in_place' => 'in magazzino',
-            'people_title' => 'Persone in magazzino',
-            'guest_mail_title' => 'Ospite in magazzino',
-            'entry_mail_title' => 'Ingresso in magazzino',
-            'already_in' => 'già in magazzino',
-            'not_in' => 'non risulti in magazzino',
-            'emergency_aria' => 'Emergenza — persone in magazzino',
-            'branch_label' => 'Magazzino',
+            'place' => $t('place', 'magazzino'),
+            'place_cap' => $t('place_cap', 'Magazzino'),
+            'in_place' => $t('in_place', 'in magazzino'),
+            'people_title' => $t('people_title', 'Persone in magazzino'),
+            'guest_mail_title' => $t('guest_mail_title', 'Ospite in magazzino'),
+            'entry_mail_title' => $t('entry_mail_title', 'Ingresso in magazzino'),
+            'already_in' => $t('already_in', 'già in magazzino'),
+            'not_in' => $t('not_in', 'non risulti in magazzino'),
+            'emergency_aria' => $t('emergency_aria', 'Emergenza — persone in magazzino'),
+            'branch_label' => $t('branch_label', 'Magazzino'),
         ];
     }
     return [
         'kind' => 'office',
-        'place' => 'sede',
-        'place_cap' => 'Sede',
-        'in_place' => 'in sede',
-        'people_title' => 'Persone in sede',
-        'guest_mail_title' => 'Ospite in sede',
-        'entry_mail_title' => 'Ingresso in sede',
-        'already_in' => 'già in sede',
-        'not_in' => 'non risulti in sede',
-        'emergency_aria' => 'Emergenza — persone in sede',
-        'branch_label' => 'Ufficio',
+        'place' => $t('place', 'sede'),
+        'place_cap' => $t('place_cap', 'Sede'),
+        'in_place' => $t('in_place', 'in sede'),
+        'people_title' => $t('people_title', 'Persone in sede'),
+        'guest_mail_title' => $t('guest_mail_title', 'Ospite in sede'),
+        'entry_mail_title' => $t('entry_mail_title', 'Ingresso in sede'),
+        'already_in' => $t('already_in', 'già in sede'),
+        'not_in' => $t('not_in', 'non risulti in sede'),
+        'emergency_aria' => $t('emergency_aria', 'Emergenza — persone in sede'),
+        'branch_label' => $t('branch_label', 'Ufficio'),
     ];
 }
 
@@ -711,20 +715,20 @@ function hqCreateBooking(PDO $pdo, array $in, array $attendees, int $userId): ar
 
     $room = hqRoomById($pdo, $roomId);
     if (!$room || !(int) $room['is_active']) {
-        return ['ok' => false, 'error' => 'Sala non disponibile.'];
+        return ['ok' => false, 'error' => function_exists('__') ? __('rooms.err_unavailable') : 'Sala non disponibile.'];
     }
     if ($title === '') {
-        return ['ok' => false, 'error' => 'Titolo obbligatorio.'];
+        return ['ok' => false, 'error' => function_exists('__') ? __('rooms.err_title') : 'Titolo obbligatorio.'];
     }
     $startTs = strtotime(str_replace('T', ' ', $starts));
     $endTs = strtotime(str_replace('T', ' ', $ends));
     if (!$startTs || !$endTs || $endTs <= $startTs) {
-        return ['ok' => false, 'error' => 'Orario non valido.'];
+        return ['ok' => false, 'error' => function_exists('__') ? __('rooms.err_time') : 'Orario non valido.'];
     }
     $startsAt = date('Y-m-d H:i:s', $startTs);
     $endsAt = date('Y-m-d H:i:s', $endTs);
     if (hqBookingConflict($pdo, $roomId, $startsAt, $endsAt)) {
-        return ['ok' => false, 'error' => 'La sala è già occupata in quell’orario.'];
+        return ['ok' => false, 'error' => function_exists('__') ? __('rooms.err_busy') : 'La sala è già occupata in quell’orario.'];
     }
 
     $branchId = (int) $room['branch_id'];
@@ -789,7 +793,7 @@ function hqCancelBooking(PDO $pdo, int $bookingId): array
 {
     $booking = hqBookingById($pdo, $bookingId);
     if (!$booking) {
-        return ['ok' => false, 'error' => 'Prenotazione non trovata.'];
+        return ['ok' => false, 'error' => function_exists('__') ? __('rooms.not_found') : 'Prenotazione non trovata.'];
     }
     $pdo->prepare("UPDATE meeting_bookings SET status = 'cancelled' WHERE id = ?")->execute([$bookingId]);
     $booking['status'] = 'cancelled';
@@ -1322,41 +1326,43 @@ function hqRoomsMailNotice(PDO $pdo): ?array
         return null;
     }
     $op = function_exists('hqMailOperationalScope') ? hqMailOperationalScope($pdo) : ['ready' => false, 'fallback' => false];
-    $link = '<a href="' . e(accAppUrl('admin/auth_mail.php')) . '">Configura autenticazione</a>';
+    $linkLabel = function_exists('__') ? __('rooms.mail_setup') : 'Configura autenticazione';
+    $link = '<a href="' . e(accAppUrl('admin/auth_mail.php')) . '">' . e($linkLabel) . '</a>';
     if (!empty($op['ready']) && !empty($op['fallback'])) {
         return [
             'kind' => 'banner',
-            'html' => 'Posta aziendale non collegata: gli inviti partono dalla Posta Core-One. ' . $link,
+            'html' => (function_exists('__') ? __('rooms.mail_fallback') : 'Posta aziendale non collegata: gli inviti partono dalla Posta Core-One.') . ' ' . $link,
         ];
     }
     return [
         'kind' => 'banner is-err',
-        'html' => 'Posta non configurata: puoi prenotare, ma gli inviti non partono. ' . $link,
+        'html' => (function_exists('__') ? __('rooms.mail_missing') : 'Posta non configurata: puoi prenotare, ma gli inviti non partono.') . ' ' . $link,
     ];
 }
 
 /** @param array<string,mixed> $result */
 function hqBookingCreatedFlash(array $result): array
 {
-    $msg = 'Riunione creata.';
+    $t = static fn (string $key, array $r = []): string => function_exists('__') ? __($key, $r) : $key;
+    $msg = $t('rooms.created');
     if (!empty($result['invite_none'])) {
-        return [$msg . ' Nessun partecipante da invitare.', 'ok'];
+        return [$msg . ' ' . $t('rooms.invite_none'), 'ok'];
     }
     $failed = (int) ($result['invite_failed'] ?? 0);
     $sent = (int) ($result['invite_sent'] ?? 0);
     $error = trim((string) ($result['invite_error'] ?? ''));
     if ($sent > 0 && $failed > 0) {
         $detail = $error !== '' ? (' ' . $error) : '';
-        return [$msg . " Inviti inviati: {$sent}. Non partiti: {$failed}." . $detail, 'err'];
+        return [$msg . ' ' . $t('rooms.invite_partial', ['sent' => (string) $sent, 'failed' => (string) $failed]) . $detail, 'err'];
     }
     if ($failed > 0 || ($error !== '' && $sent === 0)) {
-        $detail = $error !== '' ? $error : 'Inviti non inviati.';
-        return [$msg . ' Inviti non inviati: ' . $detail, 'err'];
+        $detail = $error !== '' ? $error : $t('rooms.invite_fail');
+        return [$msg . ' ' . $t('rooms.invite_fail_detail', ['error' => $detail]), 'err'];
     }
     if ($sent > 0) {
-        $msg .= ' Inviti inviati.';
+        $msg .= ' ' . $t('rooms.invite_sent');
         if (!empty($result['mail_fallback'])) {
-            $msg .= ' Usata la Posta Core-One perché la posta aziendale non è collegata.';
+            $msg .= ' ' . $t('rooms.mail_fallback_used');
         }
     }
     return [$msg, 'ok'];
@@ -1401,14 +1407,18 @@ function hqBookingDurationLabel(int $minutes): string
         return '';
     }
     if ($minutes < 60) {
-        return $minutes . ' minuti';
+        return function_exists('__') ? __('rooms.minutes', ['n' => (string) $minutes]) : ($minutes . ' minuti');
     }
     $hours = intdiv($minutes, 60);
     $rest = $minutes % 60;
     if ($rest === 0) {
-        return $hours === 1 ? '1 ora' : ($hours . ' ore');
+        if ($hours === 1) {
+            return function_exists('__') ? __('rooms.hour') : '1 ora';
+        }
+        return function_exists('__') ? __('rooms.hours', ['n' => (string) $hours]) : ($hours . ' ore');
     }
-    return ($hours === 0 ? '0,5' : ($hours . ',5')) . ' ore';
+    $label = $hours === 0 ? '0,5' : ($hours . ',5');
+    return function_exists('__') ? __('rooms.hours_half', ['n' => $label]) : ($label . ' ore');
 }
 
 function hqBookingMinutesOf(string $hhmm): int

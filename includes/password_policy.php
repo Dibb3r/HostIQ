@@ -279,17 +279,19 @@ function hqAppendCredentialEmailNotice(string $base, array $mailResult, string $
 {
     if (!empty($mailResult['ok'])) {
         if (!empty($mailResult['via_platform_bootstrap'])) {
-            return $base . ' Email inviata da Posta Core-One (primo utente: configura poi Autenticazione aziendale del cliente).';
+            return $base . ' ' . (function_exists('__') ? __('mail.cred_platform') : 'Email inviata da Posta Core-One (primo utente: configura poi Autenticazione aziendale del cliente).');
         }
-        return $base . ($kind === 'reset'
-            ? ' Email con password iniziale inviata.'
-            : ' Email con credenziali inviata.');
+        return $base . ' ' . (function_exists('__')
+            ? ($kind === 'reset' ? __('mail.cred_reset') : __('mail.cred_welcome'))
+            : ($kind === 'reset' ? 'Email con password iniziale inviata.' : 'Email con credenziali inviata.'));
     }
     if (!empty($mailResult['skipped'])) {
-        return $base . ' (nessuna email: indirizzo assente o non valido — comunica la password a voce).';
+        return $base . ' ' . (function_exists('__') ? __('mail.cred_skipped') : '(nessuna email: indirizzo assente o non valido — comunica la password a voce).');
     }
     $err = trim((string) ($mailResult['error'] ?? ''));
-    return $base . ' (email non inviata' . ($err !== '' ? ': ' . $err : '') . ').';
+    return $base . ' ' . (function_exists('__')
+        ? __('mail.cred_fail', ['error' => $err !== '' ? (': ' . $err) : ''])
+        : ('(email non inviata' . ($err !== '' ? ': ' . $err : '') . ').'));
 }
 
 /**
@@ -306,7 +308,7 @@ function accRefreshSessionUser(PDO $pdo): ?array
     hqEnsurePasswordPolicySchema($pdo);
     $st = $pdo->prepare(
         "SELECT id, username, full_name, email, role, privileges, company_id, partner_id, status,
-                must_change_password, password_changed_at
+                must_change_password, password_changed_at, locale
          FROM users WHERE id = ? AND status = 'active' LIMIT 1"
     );
     $st->execute([(int) $user['id']]);
@@ -326,6 +328,7 @@ function accRefreshSessionUser(PDO $pdo): ?array
         'partner_id' => isset($row['partner_id']) ? (int) $row['partner_id'] : 0,
         'must_change_password' => (int) ($row['must_change_password'] ?? 0),
         'password_changed_at' => $row['password_changed_at'] ?? null,
+        'locale' => (string) ($row['locale'] ?? 'it'),
     ];
     return $_SESSION['acc_user'];
 }

@@ -8,6 +8,7 @@ hqSecureSession('HOSTIQSESSID', '/');
 
 require_once __DIR__ . '/includes/config_load.php';
 require_once __DIR__ . '/includes/helpers.php';
+require_once __DIR__ . '/includes/i18n.php';
 require_once __DIR__ . '/includes/list_filters.php';
 require_once __DIR__ . '/includes/brand.php';
 require_once __DIR__ . '/includes/schema.php';
@@ -65,6 +66,13 @@ try {
         // ignore
     }
     migrateHostIqSchema($pdo);
+    if (function_exists('hqI18nEnsureSchema')) {
+        try {
+            hqI18nEnsureSchema($pdo);
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
     if (function_exists('hqPartnersEnsureSchema')) {
         try {
             hqPartnersEnsureSchema($pdo);
@@ -186,4 +194,8 @@ if (
         header('Location: ' . accAppUrl('legal/accept.php'));
         exit;
     }
+}
+
+if (PHP_SAPI !== 'cli' && function_exists('hqI18nBoot')) {
+    hqI18nBoot(isset($pdo) && $pdo instanceof PDO ? $pdo : null);
 }

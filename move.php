@@ -7,7 +7,7 @@ require_once __DIR__ . '/db_connect.php';
 $id = (int) ($_GET['id'] ?? $_POST['id'] ?? 0);
 $visit = accVisitById($pdo, $id);
 if (!$visit || ($visit['status'] ?? '') !== 'in') {
-    accFlash('Questa presenza non è aperta.', 'err');
+    accFlash(__('move.not_open'), 'err');
     accRedirect('index.php');
 }
 
@@ -21,7 +21,7 @@ if ($isConsultant && !empty($visit['badge_id'])) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!accVerifyCsrf($_POST['csrf'] ?? null)) {
-        accFlash('Richiesta non valida.', 'err');
+        accFlash(__('common.invalid'), 'err');
         accRedirect('move.php?id=' . $id);
     }
     $_POST['visitor_name'] = $visit['visitor_name'];
@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     $result = accOpenWalkIn($pdo, $_POST, null, (string) $visit['source']);
-    accFlash(!empty($result['ok']) ? 'Posizione aggiornata.' : (string) ($result['error'] ?? 'Errore'), !empty($result['ok']) ? 'ok' : 'err');
+    accFlash(!empty($result['ok']) ? __('move.ok') : (string) ($result['error'] ?? __('rooms.error')), !empty($result['ok']) ? 'ok' : 'err');
     accRedirect('index.php');
 }
 
@@ -52,13 +52,13 @@ $hostPreset = $badgeHost ?: [
 ];
 require __DIR__ . '/includes/layout.php';
 require __DIR__ . '/includes/visit_form.php';
-accLayoutStart('Aggiorna posizione', 'index.php');
+accLayoutStart(__('move.title'), 'index.php');
 ?>
 <?php $siteLexMove = function_exists('hqSiteLexiconForVisit') ? hqSiteLexiconForVisit($pdo, $visit) : hqSiteLexicon('office'); ?>
-<p class="lead"><?php echo e((string) $visit['visitor_name']); ?> è <?php echo e($siteLexMove['in_place']); ?>.
+<p class="lead"><?php echo e(__('move.lead', ['name' => (string) $visit['visitor_name'], 'place' => (string) $siteLexMove['in_place']])); ?>
     <?php echo $isConsultant
-        ? ' Aggiorna solo il luogo: il referente è fisso sul badge consulente.'
-        : ' Aggiorna referente e luogo: la scheda emergenza usa questi dati.'; ?>
+        ? e(__('move.lead_consultant'))
+        : e(__('move.lead_visitor')); ?>
 </p>
 <?php
 accRenderVisitForm(
@@ -85,7 +85,7 @@ accRenderVisitForm(
     ],
     '',
     true,
-    'Salva la nuova posizione',
+    __('move.save'),
     true,
     $isConsultant,
     $isConsultant,

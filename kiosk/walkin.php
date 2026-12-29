@@ -24,7 +24,7 @@ $liveEvent = function_exists('hqEventLiveForGate') ? hqEventLiveForGate($pdo, $g
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isBuilding && !$liveEvent) {
     if (!hash_equals((string) $gate['token'], (string) ($_POST['g'] ?? ''))) {
-        $error = 'Ingresso non valido.';
+        $error = __('kiosk.invalid_gate');
     } else {
         $post = $_POST;
         if ($branchId > 0 && empty($post['sd_branch_id'])) {
@@ -41,9 +41,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$isBuilding && !$liveEvent) {
             ));
             exit;
         }
-        $error = (string) ($result['error'] ?? 'Registrazione non riuscita.');
+        $error = (string) ($result['error'] ?? __('kiosk.register_failed'));
         if (!empty($result['visit']['token'])) {
-            $error .= ' Puoi aggiornare la posizione dalla reception.';
+            $error .= ' ' . __('kiosk.register_relocate');
         }
     }
 }
@@ -53,8 +53,8 @@ $ready = $branchId > 0 && accIsKnownBranch($branchId);
 $rfidCompany = function_exists('hqCompanyIdFromBranchId') ? hqCompanyIdFromBranchId($pdo, $branchId) : 0;
 $nextBadge = accRfidNextAvailable($pdo, $rfidCompany, (int) ($gate['id'] ?? 0), $branchId);
 $walkCta = $nextBadge
-    ? ('Entra e prendi il badge n° ' . (int) $nextBadge['badge_number'])
-    : 'Entra (nessun badge disponibile)';
+    ? __('kiosk.enter_badge', ['n' => (string) (int) $nextBadge['badge_number']])
+    : __('kiosk.enter_no_badge');
 
 $places = accKioskPlaceLists($pdo, $branchId);
 $rooms = ($isBuilding && $partnerId > 0 && function_exists('hqOrBuildingMeetingRooms'))
@@ -66,18 +66,18 @@ $offices = ($isBuilding && $partnerId > 0 && function_exists('hqOrBuildingOffice
 $warehouses = $places['warehouses'];
 $cantieri = $places['cantieri'];
 
-accKioskStart($pdo, $gate, 'Registrazione', false, true);
-$playlist = accKioskStageBegin($pdo, 'Registrazione', $gate);
+accKioskStart($pdo, $gate, __('kiosk.register'), false, true);
+$playlist = accKioskStageBegin($pdo, __('kiosk.register'), $gate);
 ?>
         <div class="stage-panel stage-panel-wide">
-            <p class="stage-kicker">Registrazione</p>
-            <h1 class="stage-title">Registrati</h1>
+            <p class="stage-kicker"><?php echo e(__('kiosk.register')); ?></p>
+            <h1 class="stage-title"><?php echo e(__('kiosk.register_title')); ?></h1>
             <?php if ($isBuilding): ?>
-                <p class="stage-banner is-err">Sul totem building non c’è registrazione senza invito. Chiedi in reception: chiamano l’affittuario.</p>
+                <p class="stage-banner is-err"><?php echo e(__('kiosk.or_no_walkin')); ?></p>
             <?php elseif ($liveEvent): ?>
-                <p class="stage-banner is-err">Durante l’evento «<?php echo e((string) ($liveEvent['name'] ?? '')); ?>» l’ingresso è solo con invito (QR o codice).</p>
+                <p class="stage-banner is-err"><?php echo e(__('kiosk.event_walkin_block', ['name' => (string) ($liveEvent['name'] ?? '')])); ?></p>
             <?php elseif (!$ready): ?>
-                <p class="stage-banner is-err">Questo ingresso non ha una sede. Chiedi in portineria di assegnarla in Ingressi.</p>
+                <p class="stage-banner is-err"><?php echo e(__('kiosk.gate_no_site_ask')); ?></p>
             <?php else: ?>
                 <?php
                 $walkCompanyName = '';
@@ -96,7 +96,7 @@ $playlist = accKioskStageBegin($pdo, 'Registrazione', $gate);
                     <?php endif; ?>
                     <strong><?php echo e($walkCompanyName); ?></strong>
                 </div>
-                <p class="stage-lead">Procedi con la compilazione dei seguenti campi.</p>
+                <p class="stage-lead"><?php echo e(__('kiosk.register_lead')); ?></p>
                 <?php if ($error): ?><p class="stage-banner is-err" role="alert"><?php echo e($error); ?></p><?php endif; ?>
                 <?php
                 accRenderVisitForm(
@@ -117,7 +117,7 @@ $playlist = accKioskStageBegin($pdo, 'Registrazione', $gate);
                 );
                 ?>
             <?php endif; ?>
-            <button type="button" class="stage-back" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/menu.php?g=' . $token)); ?>">Indietro</button>
+            <button type="button" class="stage-back" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/menu.php?g=' . $token)); ?>"><?php echo e(__('common.back')); ?></button>
         </div>
 <?php
 accKioskStageEnd($playlist);

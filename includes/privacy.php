@@ -4,20 +4,28 @@ declare(strict_types=1);
 
 function accPrivacyDefaultNotice(?PDO $pdo = null): string
 {
-    $base = 'I dati raccolti al check-in (nome, contatti, referente e luogo della visita) sono trattati '
-        . 'dal titolare del trattamento per la gestione degli accessi in sede e la sicurezza delle persone. '
-        . 'I dati sono conservati per il periodo indicato nelle impostazioni aziendali e poi anonimizzati o cancellati. '
-        . 'Puoi esercitare i diritti previsti dal Regolamento UE 2016/679 rivolgendoti alla reception o al titolare.';
+    $base = function_exists('__')
+        ? __('privacy.default')
+        : ('I dati raccolti al check-in (nome, contatti, referente e luogo della visita) sono trattati '
+            . 'dal titolare del trattamento per la gestione degli accessi in sede e la sicurezza delle persone. '
+            . 'I dati sono conservati per il periodo indicato nelle impostazioni aziendali e poi anonimizzati o cancellati. '
+            . 'Puoi esercitare i diritti previsti dal Regolamento UE 2016/679 rivolgendoti alla reception o al titolare.');
     if (!$pdo instanceof PDO || !function_exists('hqLegalCommercialParty')) {
         return $base;
     }
     $co = function_exists('accWorkingCompany') ? accWorkingCompany($pdo) : null;
     $comm = hqLegalCommercialParty($pdo, $co);
     if (($comm['mode'] ?? '') !== 'partner') {
-        return $base . ' Il servizio HostIQ è erogato con infrastruttura Core-One.';
+        return $base . ' ' . (function_exists('__') ? __('privacy.default_core') : 'Il servizio HostIQ è erogato con infrastruttura Core-One.');
     }
     $partner = (string) ($comm['legal_name'] ?: $comm['brand']);
     $priv = trim((string) ($comm['privacy_email'] ?? ''));
+    if (function_exists('__')) {
+        return $base . ' ' . __('privacy.default_partner', [
+            'partner' => $partner,
+            'email' => $priv !== '' ? ' — ' . $priv : '',
+        ]);
+    }
     $extra = ' Per l’erogazione del servizio HostIQ i dati possono essere trattati anche da '
         . $partner . ' (responsabile / fornitore commerciale)'
         . ($priv !== '' ? ' — ' . $priv : '')
@@ -310,30 +318,32 @@ function accExportPersonData(PDO $pdo, int $personId, int $companyId = 0): array
 /** Render checkbox + notice for kiosk/reception forms. */
 function accRenderPrivacyAck(PDO $pdo, bool $checked = false): void
 {
-    $notice = accPrivacyNoticeText($pdo);
+    $custom = trim(accSetting($pdo, 'privacy_notice', ''));
+    $notice = $custom !== '' && currentLocale() === 'it'
+        ? $custom
+        : ($custom !== '' && currentLocale() !== 'it' ? accPrivacyDefaultNotice($pdo) : accPrivacyNoticeText($pdo));
     $company = accCompany($pdo);
     $comm = function_exists('hqLegalCommercialParty')
         ? hqLegalCommercialParty($pdo, function_exists('accWorkingCompany') ? accWorkingCompany($pdo) : null)
         : null;
     ?>
     <fieldset class="privacy-ack">
-        <legend>Informativa privacy</legend>
+        <legend><?php echo e(__('privacy.legend')); ?></legend>
         <p class="privacy-ack-text"><?php echo e($notice); ?></p>
         <?php if ($company !== ''): ?>
-            <p class="hint">Titolare del trattamento: <strong><?php echo e($company); ?></strong></p>
+            <p class="hint"><?php echo e(__('privacy.controller', ['company' => $company])); ?></p>
         <?php endif; ?>
         <?php if (is_array($comm) && ($comm['mode'] ?? '') === 'partner'): ?>
             <p class="hint">
-                Fornitore commerciale: <strong><?php echo e((string) $comm['legal_name']); ?></strong>
-                · Infrastruttura: <strong>Core-One</strong> (sub-responsabile)
+                <?php echo e(__('privacy.partner', ['partner' => (string) $comm['legal_name']])); ?>
             </p>
         <?php endif; ?>
         <p class="hint">
-            <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>" target="_blank" rel="noopener">Informativa privacy completa (bozza)</a>
+            <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>" target="_blank" rel="noopener"><?php echo e(__('privacy.full')); ?></a>
         </p>
         <label class="choice">
             <input type="checkbox" name="privacy_ack" value="1" required <?php echo $checked ? 'checked' : ''; ?>>
-            <span><strong>Ho letto e compreso l'informativa</strong><small>Obbligatorio per completare il check-in</small></span>
+            <span><strong><?php echo e(__('privacy.ack')); ?></strong><small><?php echo e(__('privacy.ack_help')); ?></small></span>
         </label>
     </fieldset>
     <?php

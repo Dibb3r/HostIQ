@@ -137,6 +137,15 @@
 
                 curCenter.innerHTML = nextCenter.innerHTML;
 
+                var nextLang = doc.querySelector('.kiosk-lang');
+                var curLang = document.querySelector('.kiosk-lang');
+                if (nextLang && curLang) {
+                    curLang.replaceWith(nextLang.cloneNode(true));
+                }
+                if (doc.documentElement && doc.documentElement.lang) {
+                    document.documentElement.lang = doc.documentElement.lang;
+                }
+
                 var stage = document.querySelector('.welcome-stage');
                 var nextStage = doc.querySelector('.welcome-stage');
                 if (stage && nextStage) {
@@ -172,7 +181,29 @@
         window.location.assign(url);
     }
 
+    function langFromFlag(el) {
+        if (!el) return '';
+        try {
+            var href = el.getAttribute('href') || '';
+            var fromHref = new URL(href, window.location.href).searchParams.get('lang') || '';
+            if (fromHref) return fromHref;
+        } catch (error) { /* ignore */ }
+        var hreflang = (el.getAttribute('hreflang') || '').toLowerCase();
+        if (hreflang.indexOf('zh') === 0) return 'zh';
+        return hreflang;
+    }
+
     document.addEventListener('click', function (event) {
+        var langBtn = event.target.closest('.kiosk-lang-btn');
+        if (langBtn) {
+            event.preventDefault();
+            var lang = langFromFlag(langBtn);
+            if (!lang) return;
+            var next = new URL(window.location.href);
+            next.searchParams.set('lang', lang);
+            window.location.assign(next.toString());
+            return;
+        }
         var el = event.target.closest('[data-kiosk-nav]');
         if (!el) return;
         event.preventDefault();

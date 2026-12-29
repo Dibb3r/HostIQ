@@ -14,25 +14,25 @@ $ok = in_array($ip, ['127.0.0.1', '::1'], true)
     || (function_exists('hqIsLoopback') && hqIsLoopback());
 if (!$ok) {
     http_response_code(403);
-    exit('Solo anteprima locale.');
+    exit(__('kiosk.preview_local'));
 }
 
 $gate = [
     'token' => 'preview',
-    'name' => 'Anteprima',
+    'name' => __('kiosk.preview'),
     'sd_branch_id' => accDefaultBranchId(),
 ];
 
-accKioskStart($pdo, $gate, 'Benvenuto', false, true);
-$playlist = accKioskStageBegin($pdo, 'Schermo di benvenuto');
+accKioskStart($pdo, $gate, __('kiosk.welcome'), false, true);
+$playlist = accKioskStageBegin($pdo, __('kiosk.welcome_aria'));
 ?>
         <div class="welcome-cta-row">
             <button type="button" class="welcome-cta welcome-cta-in">
                 <?php echo accIcon('in'); ?>
-                <span>Fai il check in</span>
+                <span><?php echo e(__('kiosk.checkin')); ?></span>
             </button>
             <button type="button" class="welcome-cta welcome-cta-out">
-                <span>Fai il check out</span>
+                <span><?php echo e(__('kiosk.checkout')); ?></span>
                 <?php echo accIcon('out'); ?>
             </button>
         </div>

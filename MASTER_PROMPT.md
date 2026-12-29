@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 22/12/2026 — PDF offerta commerciale (logo, tabella, IVA)
+> **Ultimo aggiornamento:** 29/12/2026 — Multilingua kiosk/app (IT/EN/FR/DE/ES + ZH solo totem)
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -269,7 +269,8 @@ Core-One
 **v0.6.7** — Dashboard hub Platform + Partner (KPI, andamenti Chart.js, problematiche, margini, preventivi aperti); `includes/stats.php`.  
 **v0.6.8** — Listino ufficiale: Start/Base/Plus/Scale; antenna outdoor IP65 kit €549; badge €1,20; €/ut. aggressivo; architettura antenna→HTTPS cloud (no VPN default).  
 **v0.6.9** — Antenne Edge: token per-device/sede (`edge_devices`, `api/emergency.php`); agent `edge/`; stats hub Platform/Partner in prod.  
-**v0.6.10** — Compliance IT/UE: informativa privacy, accettazione ToS/DPA tenant, rate limit pubblici, IDOR emergency branch, password temp casuali, font OFL self-host, DSAR export admin, IVA esclusa in UI.
+**v0.6.10** — Compliance IT/UE: informativa privacy, accettazione ToS/DPA tenant, rate limit pubblici, IDOR emergency branch, password temp casuali, font OFL self-host, DSAR export admin, IVA esclusa in UI.  
+**v0.6.11** — Multilingua: app IT/EN/FR/DE/ES; kiosk anche 中文; bandiere sul totem; lingua predefinita in anagrafica applicata al QR/badge.
 
 ### Completato
 
@@ -300,6 +301,7 @@ Core-One
 | Stats hub | `includes/stats.php` + `js/hq-charts.js`; home Platform/Partner arricchite |
 | Office Rent v1 | Partner `kind=office_rent`, `or_spaces`, totem building, notify email/WA |
 | Eventi v1 | `events` + inviti CSV/QR, totem invite-only, report, soft capienza, lexicon evento |
+| Multilingua | `includes/i18n.php` + `lang/*`; selettore lingua app; bandiere kiosk; `people.locale` / `users.locale`; cinese solo totem |
 
 ### Deploy
 
@@ -320,6 +322,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 - Hardening / **pentest** esterno  
 - CSP (SECURITY §3)  
 - (Opz.) Cantiere v2: DPI / media-muster per sede  
+- Completare traduzione corpi ancora in italiano: eventi, sedi/ingressi/zone, schermo welcome, autenticazione posta, preventivi HW, sale admin, badge RFID, onboarding, Platform/partner, mail operative  
 
 ### Bug / TODO
 
@@ -336,6 +339,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | ~~TODO-OFFICE-RENT-V1~~ | Fatto (kind + or_spaces + totem building + notify email/WA) |
 | TODO-OFFICE-RENT-V2 | Storico rinnovi; lock sedi lato affittuario; DPA landlord |
 | TODO-SMS | Canale SMS opzionale dopo WhatsApp |
+| TODO-I18N-ADMIN | Tradurre corpi admin/platform/partner ancora in italiano (nav già multilingua) |
 | ~~TODO-STATS-HUB~~ | Fatto (Platform + Partner) |
 | ~~TODO-O365-CAL~~ | Fatto |
 | ~~TODO-GOOGLE-CAL~~ | Fatto (outbound Calendar + Meet; inbound non in scope) |
@@ -361,6 +365,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | **P3** | MFA o equivalenti |
 | **P3** | Cantiere v2 se richiesto RSPP |
 | Opz. | Multi-tenant DB; listino partner self-service |
+| P2 | Completare i18n pagine admin/platform/partner ancora in italiano |
 
 **Vision 17/12:** Eventi **v1 shippato** (§4.13). Office Rent **v1** (§4.14).
 
@@ -411,6 +416,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 | Privacy/legal | `includes/privacy.php`, `legal/` |
 | Docs | `docs/MANUALE_*.md`, `docs/HARDWARE_RFID.md`, `docs/ONPREM.md`, `docs/SECURITY.md` |
 | Kiosk | `kiosk/*`, `api/emergency.php`, `css/app.css` (`.is-site-cantiere`) |
+| i18n | `includes/i18n.php`, `lang/{it,en,fr,de,es,zh}.php` |
 
 ---
 
@@ -429,7 +435,8 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 11. **Eventi / Office Rent:** verticali su inviti+QR+emergenza e su **canale partner** (non nuovi ruoli globali)  
 12. **Office Rent UX:** totem idle = brand landlord; post QR = logo affittuario; mail avviso → affittuario; **spazi creati/riassegnati solo dal landlord**  
 13. Feature serie: **concordare** prima di commit/prod (§1b) — Eventi v1 e Office Rent v1 già in prodotto 17/12  
-14. **Sale:** prenotazione e inviti da HostIQ (picker interni + esterni). Sync ingresso da Outlook/Google Calendar non in questa fase. Tasto Teams o Meet in base al provider posta.
+14. **Sale:** prenotazione e inviti da HostIQ (picker interni + esterni). Sync ingresso da Outlook/Google Calendar non in questa fase. Tasto Teams o Meet in base al provider posta.  
+15. **Lingue:** app = IT/EN/FR/DE/ES; kiosk = le stesse + 中文. Welcome totem torna in italiano per il visitatore successivo. QR/badge applicano `people.locale`.
 
 ---
 
@@ -452,6 +459,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 29/12/2026 | Multilingua locale: kiosk bandiere IT/EN/FR/DE/ES/ZH, lingua predefinita anagrafica + auto QR, app senza cinese. Feature seria: niente commit/prod senza OK |
 | 22/12/2026 | PDF preventivo: offerta commerciale con logo HostIQ, intestazione, cliente, tabella articoli, totali e IVA |
 | 22/12/2026 | Billing: «Nuovo preventivo»; al cambio piano si compilano utenti, badge minimi e intervento di listino |
 | 22/12/2026 | Catalogo: Piano base legacy → Base; elenco tenant mostra il piano di listino; banner offerta iniziale solo senza materiale pagato |

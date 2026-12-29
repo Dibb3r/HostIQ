@@ -21,7 +21,10 @@ if (!$badge) {
 }
 if (!$badge) {
     http_response_code(404);
-    exit('Badge permanente non riconosciuto.');
+    exit(__('kiosk.permanent_unknown'));
+}
+if (function_exists('hqKioskApplyBadgeLocale')) {
+    hqKioskApplyBadgeLocale($pdo, $badge);
 }
 
 $rfidRow = null;
@@ -32,16 +35,16 @@ $rfidRow = $stR->fetch() ?: null;
 $holderKind = (string) ($rfidRow['holder_kind'] ?? '');
 if ($rfidRow && !accRfidBadgeAllowsGate($pdo, $rfidRow, $gate)) {
     http_response_code(403);
-    accKioskStart($pdo, $gate, 'Ingresso non abilitato', false, true);
-    $playlist = accKioskStageBegin($pdo, 'Ingresso non abilitato');
+    accKioskStart($pdo, $gate, __('kiosk.gate_denied'), false, true);
+    $playlist = accKioskStageBegin($pdo, __('kiosk.gate_denied'));
     $gTok = urlencode((string) $gate['token']);
     ?>
         <div class="stage-panel">
-            <p class="stage-kicker">Check-in</p>
-            <h1 class="stage-title">Ingresso non abilitato</h1>
-            <p class="stage-lead">Questo badge non è accettato su questo ingresso. Rivolgiti in reception.</p>
+            <p class="stage-kicker"><?php echo e(__('kiosk.checkin_title')); ?></p>
+            <h1 class="stage-title"><?php echo e(__('kiosk.gate_denied')); ?></h1>
+            <p class="stage-lead"><?php echo e(__('kiosk.gate_denied_badge')); ?></p>
             <button type="button" class="welcome-cta welcome-cta-in stage-cta-single" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/scan.php?g=' . $gTok)); ?>">
-                <?php echo accIcon('in'); ?><span>Riprova</span>
+                <?php echo accIcon('in'); ?><span><?php echo e(__('kiosk.retry')); ?></span>
             </button>
         </div>
     <?php
@@ -52,16 +55,16 @@ if ($rfidRow && !accRfidBadgeAllowsGate($pdo, $rfidRow, $gate)) {
 $personCategory = (string) ($badge['person_category'] ?? $badge['category'] ?? 'consultant');
 if ($holderKind === 'employee' || $personCategory === 'employee') {
     http_response_code(403);
-    accKioskStart($pdo, $gate, 'Badge dipendente', false, true);
-    $playlist = accKioskStageBegin($pdo, 'Badge dipendente');
+    accKioskStart($pdo, $gate, __('kiosk.badge_employee'), false, true);
+    $playlist = accKioskStageBegin($pdo, __('kiosk.badge_employee'));
     $gTok = urlencode((string) $gate['token']);
     ?>
         <div class="stage-panel">
-            <p class="stage-kicker">Check-in</p>
-            <h1 class="stage-title">Badge dipendente</h1>
-            <p class="stage-lead">Badge assegnato a un dipendente: usa la procedura di timbratura aziendale, non il totem ospiti.</p>
+            <p class="stage-kicker"><?php echo e(__('kiosk.checkin_title')); ?></p>
+            <h1 class="stage-title"><?php echo e(__('kiosk.badge_employee')); ?></h1>
+            <p class="stage-lead"><?php echo e(__('kiosk.badge_employee_lead')); ?></p>
             <button type="button" class="welcome-cta welcome-cta-in stage-cta-single" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/scan.php?g=' . $gTok)); ?>">
-                <?php echo accIcon('in'); ?><span>Riprova</span>
+                <?php echo accIcon('in'); ?><span><?php echo e(__('kiosk.retry')); ?></span>
             </button>
         </div>
     <?php
@@ -78,9 +81,9 @@ if ($holderKind === 'supplier') {
 }
 
 $kindLabel = match ($personCategory) {
-    'employee' => 'Dipendente',
-    'supplier' => 'Fornitore',
-    default => 'Consulente',
+    'employee' => __('cat.employee'),
+    'supplier' => __('cat.supplier'),
+    default => __('cat.consultant'),
 };
 
 $host = accBadgeHost($badge);
@@ -146,7 +149,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         header('Location: ' . accAppUrl('kiosk/index.php?g=' . $token));
         exit;
     }
-    $error = (string) ($result['error'] ?? 'Ingresso non registrato.');
+    $error = (string) ($result['error'] ?? __('kiosk.entry_not_saved'));
     // ripristina valori host digitati se non locked
     if (!$lockHost) {
         $preset['host_name'] = (string) ($_POST['host_name'] ?? '');
@@ -159,10 +162,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $siteLex = function_exists('hqSiteLexiconForGate') ? hqSiteLexiconForGate($pdo, $gate) : hqSiteLexicon('office');
 $lead = $open
-    ? ('Sei ' . $siteLex['already_in'] . '. Aggiorna solo dove ti trovi.')
+    ? __('kiosk.consultant_already', ['place' => $siteLex['already_in']])
     : ($lockHost
-        ? 'Badge permanente. Indica solo dove ti trovi oggi: il referente è già impostato sul badge.'
-        : 'Badge permanente. Scegli il referente interno e dove ti trovi oggi.');
+        ? __('kiosk.consultant_locked')
+        : __('kiosk.consultant_open'));
 
 accKioskStart($pdo, $gate, $kindLabel, false, true);
 $playlist = accKioskStageBegin($pdo, $kindLabel);
@@ -181,7 +184,7 @@ $playlist = accKioskStageBegin($pdo, $kindLabel);
                 $preset,
                 (string) $gate['token'],
                 false,
-                $open ? 'Aggiorna dove mi trovo' : 'Registra ingresso',
+                $open ? __('kiosk.update_place') : __('kiosk.register_entry'),
                 true,
                 $lockHost,
                 true,
@@ -189,7 +192,7 @@ $playlist = accKioskStageBegin($pdo, $kindLabel);
                 $places['cantieri']
             );
             ?>
-            <button type="button" class="stage-back" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/index.php?g=' . $token)); ?>">Annulla</button>
+            <button type="button" class="stage-back" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/index.php?g=' . $token)); ?>"><?php echo e(__('common.cancel')); ?></button>
         </div>
 <?php
 accKioskStageEnd($playlist);

@@ -699,6 +699,95 @@ input.is-masked { letter-spacing: 0.04em; }
     border: 1px solid rgba(185, 28, 28, 0.22);
 }
 
+html[lang="zh-CN"] {
+    --font: "Source Sans 3", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+}
+.kiosk-lang {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.kiosk-lang-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: block;
+    border: 2px solid rgba(255, 255, 255, 0.92);
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.28);
+    background: #fff;
+    line-height: 0;
+}
+.kiosk-lang-btn.is-on {
+    outline: 3px solid var(--brand-green);
+    outline-offset: 2px;
+}
+.kiosk-lang-flag {
+    width: 100%;
+    height: 100%;
+    display: block;
+}
+.kiosk:not(.is-welcome) .kiosk-top {
+    padding-right: 72px;
+}
+.hq-lang-form { margin: 8px 0 10px; }
+.hq-lang-select {
+    display: grid;
+    gap: 4px;
+    font-size: 0.85rem;
+    color: #d5ddd8;
+}
+.hq-lang-select select {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.08);
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 8px;
+    padding: 6px 8px;
+}
+.login-lang { margin: 0 0 14px; }
+.login-lang .hq-lang-select { color: var(--muted); }
+.login-lang .hq-lang-select select {
+    background: #fff;
+    color: var(--ink);
+    border-color: var(--line);
+}
+.hq-locale-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.hq-locale-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px 6px 6px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #fff;
+    cursor: pointer;
+}
+.hq-locale-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.hq-locale-pick.is-on,
+.hq-locale-pick:has(input:checked) {
+    border-color: var(--brand-green);
+    box-shadow: 0 0 0 2px rgba(var(--brand-green-rgb), 0.22);
+}
+.hq-locale-flag {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    overflow: hidden;
+    display: block;
+    flex: 0 0 auto;
+    box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.08);
+}
+.hq-locale-flag .kiosk-lang-flag { width: 28px; height: 28px; }
+
 .kiosk {
     font-family: var(--font);
     background:

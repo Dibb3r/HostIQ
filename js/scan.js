@@ -14,6 +14,11 @@
     var submitted = false;
     var booted = false;
 
+    function t(key, fallback) {
+        var map = window.HQ_I18N || {};
+        return map[key] || fallback || key;
+    }
+
     var scanConfig = {
         fps: 15,
         qrbox: function (w, h) {
@@ -115,15 +120,15 @@
 
     function failMessage() {
         if (isTouch) {
-            return 'Fotocamera non disponibile. Consenti l’accesso al browser oppure usa il codice RFID o invito qui sotto.';
+            return t('camTouch', 'Fotocamera non disponibile. Consenti l’accesso al browser oppure usa il codice RFID o invito qui sotto.');
         }
-        return 'Fotocamera non disponibile. Consenti la webcam, chiudi Teams/Zoom, oppure imposta «Frontale» in HostIQ → Ingressi.';
+        return t('camDesktop', 'Fotocamera non disponibile. Consenti la webcam, chiudi Teams/Zoom, oppure imposta «Frontale» in HostIQ → Ingressi.');
     }
 
     function startScanner() {
         if (scanning) return;
         submitted = false;
-        setStatus('Avvio fotocamera…');
+        setStatus(t('starting', 'Avvio fotocamera…'));
         if (!scanner) {
             scanner = new Html5Qrcode('qr-reader', { verbose: false });
         }
@@ -142,8 +147,8 @@
                 scanning = true;
                 facingMode = mode;
                 setStatus(
-                    'Fotocamera ' + (mode === 'user' ? 'frontale' : 'posteriore') +
-                    ' attiva — avvicina il QR (meglio a tutto schermo dal pass).'
+                    t('active', 'Fotocamera :facing attiva — avvicina il QR (meglio a tutto schermo dal pass).')
+                        .replace(':facing', mode === 'user' ? t('front', 'frontale') : t('rear', 'posteriore'))
                 );
             }).catch(function (err) {
                 console.warn('Camera', mode, err);
@@ -162,7 +167,7 @@
         function useManual() {
             var found = extract(manual.value);
             if (!found) {
-                setStatus('Inserisci il codice RFID del badge, il codice invito (8 caratteri) o il link del pass.');
+                setStatus(t('needCode', 'Inserisci il codice RFID del badge, il codice invito (8 caratteri) o il link del pass.'));
                 return;
             }
             go(found);
@@ -180,7 +185,7 @@
         if (booted) return;
         booted = true;
         if (!root || typeof Html5Qrcode === 'undefined') {
-            setStatus('Lettore QR non disponibile. Puoi comunque digitare il codice RFID o invito.');
+            setStatus(t('noReader', 'Lettore QR non disponibile. Puoi comunque digitare il codice RFID o invito.'));
             return;
         }
 
@@ -194,7 +199,7 @@
         document.addEventListener('visibilitychange', function () {
             if (document.hidden && scanning) {
                 stopScanner().finally(function () {
-                    setStatus('Fotocamera in pausa.');
+                    setStatus(t('paused', 'Fotocamera in pausa.'));
                 });
             } else if (!document.hidden && !scanning && !submitted) {
                 startScanner();
@@ -213,7 +218,7 @@
     }
 
     if (!root) {
-        setStatus('Lettore QR non disponibile. Puoi comunque digitare il codice RFID o invito.');
+        setStatus(t('noReader', 'Lettore QR non disponibile. Puoi comunque digitare il codice RFID o invito.'));
     } else {
         waitForQrLib(0);
     }

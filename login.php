@@ -15,7 +15,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $st->execute([$ip]);
     $attempt = $st->fetch();
     if ($attempt && (int) $attempt['attempts'] >= 5 && time() - strtotime((string) $attempt['last_attempt']) < 900) {
-        $error = 'Troppi tentativi. Riprova tra qualche minuto.';
+        $error = __('login.too_many');
     } else {
         $username = trim((string) ($_POST['username'] ?? ''));
         $password = (string) ($_POST['password'] ?? '');
@@ -39,7 +39,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'partner_id' => isset($row['partner_id']) ? (int) $row['partner_id'] : 0,
                 'must_change_password' => (int) ($row['must_change_password'] ?? 0),
                 'password_changed_at' => $row['password_changed_at'] ?? null,
+                'locale' => (string) ($row['locale'] ?? 'it'),
             ];
+            if (function_exists('hqI18nSetAppLocale')) {
+                hqI18nSetAppLocale((string) ($row['locale'] ?? 'it'));
+            }
             unset($_SESSION['acc_tenant_console']);
             if (!empty($row['company_id'])) {
                 $_SESSION['acc_company_id'] = (int) $row['company_id'];
@@ -82,7 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'INSERT INTO login_attempts (ip_address, attempts) VALUES (?, 1)
              ON DUPLICATE KEY UPDATE attempts = attempts + 1, last_attempt = NOW()'
         )->execute([$ip]);
-        $error = 'Credenziali non valide.';
+        $error = __('login.invalid');
     }
 }
 
@@ -93,12 +97,12 @@ $productLogo = function_exists('accProductLogoPath') ? accProductLogoPath() : ''
 $productLogoUrl = $productLogo !== '' ? accAppUrl('img/hostiq-logo.png') : '';
 ?>
 <!DOCTYPE html>
-<html lang="it">
+<html lang="<?php echo e(function_exists('hqHtmlLang') ? hqHtmlLang() : 'it'); ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="<?php echo e($theme['primary']); ?>">
-    <title>Entra — <?php echo e($product); ?></title>
+    <title><?php echo e(__('login.title')); ?> — <?php echo e($product); ?></title>
     <link rel="stylesheet" href="<?php echo e(accAppUrl('css/app.css')); ?>?v=<?php echo e((string) @filemtime(__DIR__ . '/css/app.css')); ?>">
     <?php echo accBrandThemeStyleHtml($pdo, 0); ?>
     <?php echo accFaviconLinksHtml(); ?>
@@ -115,17 +119,20 @@ $productLogoUrl = $productLogo !== '' ? accAppUrl('img/hostiq-logo.png') : '';
         <?php endif; ?>
         <p class="login-product"><?php echo e($product); ?></p>
         <h1><?php echo e($product); ?></h1>
-        <p class="lead">Registro ospiti, badge e presenze.</p>
+        <p class="lead"><?php echo e(__('login.lead')); ?></p>
     </div>
+    <form class="login-lang" method="get" action="">
+        <?php echo hqAppLangSelectHtml('lang'); ?>
+    </form>
     <?php if ($error): ?><p class="banner is-err" role="alert"><?php echo e($error); ?></p><?php endif; ?>
     <form class="stack" method="post">
-        <label>Utente
+        <label><?php echo e(__('login.username')); ?>
             <input name="username" required autocomplete="username">
         </label>
-        <label>Password
+        <label><?php echo e(__('login.password')); ?>
             <input name="password" type="password" required autocomplete="current-password">
         </label>
-        <button class="btn btn-primary" type="submit">Entra</button>
+        <button class="btn btn-primary" type="submit"><?php echo e(__('login.submit')); ?></button>
     </form>
     <footer class="login-legal" role="contentinfo">
         <?php
@@ -145,11 +152,11 @@ $productLogoUrl = $productLogo !== '' ? accAppUrl('img/hostiq-logo.png') : '';
                 — PEC <?php echo e((string) $legalCore['pec_email']); ?>
             </p>
         <?php endif; ?>
-        <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>">Informativa privacy (bozza)</a>
+        <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>"><?php echo e(__('login.privacy')); ?></a>
         <span aria-hidden="true">·</span>
-        <a href="<?php echo e(accAppUrl('legal/termini.php')); ?>">Termini di servizio (bozza)</a>
+        <a href="<?php echo e(accAppUrl('legal/termini.php')); ?>"><?php echo e(__('login.terms')); ?></a>
         <span aria-hidden="true">·</span>
-        <a href="<?php echo e(accAppUrl('legal/dpa.php')); ?>">DPA GDPR (bozza)</a>
+        <a href="<?php echo e(accAppUrl('legal/dpa.php')); ?>"><?php echo e(__('login.dpa')); ?></a>
     </footer>
 </main>
 </body>

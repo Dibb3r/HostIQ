@@ -19,7 +19,6 @@ if ($isBuilding && $branchId <= 0 && function_exists('hqOrSyncBuildingGateBranch
 $branchReady = $branchId > 0 && accIsKnownBranch($branchId);
 $liveEvent = function_exists('hqEventLiveForGate') ? hqEventLiveForGate($pdo, $gate) : null;
 $eventTitle = $liveEvent ? trim((string) ($liveEvent['name'] ?? '')) : '';
-// Totem Office Rent o evento live: solo invito QR. Niente walk-in.
 $ready = $isBuilding || $branchReady || $liveEvent !== null;
 $allowWalkIn = !$isBuilding && $branchReady && $liveEvent === null;
 
@@ -30,52 +29,50 @@ if ($isBuilding && function_exists('hqPartnerForGate')) {
         $orName = function_exists('hqOrPartnerDisplayName')
             ? hqOrPartnerDisplayName($bp)
             : (string) ($bp['firm_name'] ?? 'building');
-        $welcomeLead = 'Benvenuto in ' . $orName;
+        $welcomeLead = __('kiosk.welcome_in', ['company' => $orName]);
     }
 }
 if ($eventTitle !== '') {
     $welcomeLead = $eventTitle;
 }
 
-accKioskStart($pdo, $gate, 'Check in', false, true);
-$playlist = accKioskStageBegin($pdo, 'Check in', $gate);
+accKioskStart($pdo, $gate, __('kiosk.checkin_title'), false, true);
+$playlist = accKioskStageBegin($pdo, __('kiosk.checkin_title'), $gate);
 ?>
         <div class="stage-chip">
-            <p class="stage-kicker"><?php echo $liveEvent ? 'Evento' : 'Check-in'; ?></p>
+            <p class="stage-kicker"><?php echo e($liveEvent ? __('kiosk.event') : __('kiosk.checkin_title')); ?></p>
             <?php if ($ready): ?>
                 <p class="stage-lead"><?php echo e($welcomeLead); ?></p>
-                <p class="stage-sub"><?php echo $liveEvent
-                    ? 'Check-in solo con invito (QR o codice)'
-                    : 'Seleziona una modalità di ingresso'; ?></p>
+                <p class="stage-sub"><?php echo e($liveEvent ? __('kiosk.event_invite_only') : __('kiosk.choose_mode')); ?></p>
             <?php endif; ?>
         </div>
         <?php if (!$ready): ?>
-            <p class="stage-banner is-err">Questo ingresso non ha una sede. Un amministratore deve assegnarla in HostIQ → Ingressi.</p>
+            <p class="stage-banner is-err"><?php echo e(__('kiosk.gate_no_site')); ?></p>
         <?php else: ?>
             <div class="welcome-cta-row stage-choice-row">
                 <button type="button" class="welcome-cta welcome-cta-in stage-choice" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/scan.php?g=' . $token)); ?>">
                     <?php echo accIcon('qr'); ?>
                     <span class="stage-choice-copy">
-                        <strong>Ho un invito</strong>
-                        <small><?php echo $liveEvent ? 'Inquadra il QR o digita il codice invito' : 'Inquadra il QR ricevuto per email'; ?></small>
+                        <strong><?php echo e(__('kiosk.have_invite')); ?></strong>
+                        <small><?php echo e($liveEvent ? __('kiosk.have_invite_event') : __('kiosk.have_invite_hint')); ?></small>
                     </span>
                 </button>
                 <?php if ($allowWalkIn): ?>
                 <button type="button" class="welcome-cta welcome-cta-out stage-choice" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/walkin.php?g=' . $token)); ?>">
                     <span class="stage-choice-copy">
-                        <strong>Non ho un invito</strong>
-                        <small>Registrati e prendi un badge RFID</small>
+                        <strong><?php echo e(__('kiosk.no_invite')); ?></strong>
+                        <small><?php echo e(__('kiosk.no_invite_hint')); ?></small>
                     </span>
                     <?php echo accIcon('in'); ?>
                 </button>
                 <?php elseif ($liveEvent): ?>
-                <p class="hint" style="margin-top:4px;text-align:center;max-width:28rem">Durante l’evento l’ingresso è solo su invito.</p>
+                <p class="hint" style="margin-top:4px;text-align:center;max-width:28rem"><?php echo e(__('kiosk.event_only_invite')); ?></p>
                 <?php elseif ($isBuilding): ?>
-                <p class="hint" style="margin-top:4px;text-align:center;max-width:28rem">Senza invito? Rivolgiti in reception: avvisano l’affittuario.</p>
+                <p class="hint" style="margin-top:4px;text-align:center;max-width:28rem"><?php echo e(__('kiosk.or_reception')); ?></p>
                 <?php endif; ?>
             </div>
         <?php endif; ?>
-        <button type="button" class="stage-back" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/index.php?g=' . $token)); ?>">Torna allo schermo welcome</button>
+        <button type="button" class="stage-back" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/index.php?g=' . $token)); ?>"><?php echo e(__('kiosk.back_welcome')); ?></button>
 <?php
 accKioskStageEnd($playlist);
 accKioskEnd($gate);

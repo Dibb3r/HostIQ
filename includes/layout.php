@@ -32,81 +32,81 @@ function accLayoutStart(string $title, string $active): void
     // --- Nav primaria ---
     $nav = [];
     $settingsNav = [];
-    $settingsLabel = 'Impostazioni';
+    $settingsLabel = __('nav.settings');
 
     if ($platformHome) {
         // Solo amministrazione tenant (tu)
         $nav = [
-            'platform/index.php' => ['Dashboard', 'settings'],
-            'platform/tenants.php' => ['Tenant', 'building'],
-            'platform/partners.php' => ['Vendite indirette', 'users'],
-            'platform/users.php' => ['Utenti', 'users'],
-            'platform/plans.php' => ['Piani e listino', 'settings'],
-            'platform/billing.php' => ['Pagamenti e rinnovi', 'clock'],
-            'platform/edge_devices.php' => ['Antenne Edge', 'alert'],
-            'platform/mail.php' => ['Posta Core-One', 'settings'],
-            'platform/email_logs.php' => ['Log email', 'clock'],
-            'platform/system_logs.php' => ['Log sistema', 'clock'],
-            'platform/impersonate.php' => ['Simula utenti', 'eye'],
-            'admin/git_pull.php' => ['Git pull', 'in'],
+            'platform/index.php' => [__('nav.dashboard'), 'settings'],
+            'platform/tenants.php' => [__('nav.tenants'), 'building'],
+            'platform/partners.php' => [__('nav.partners'), 'users'],
+            'platform/users.php' => [__('nav.users'), 'users'],
+            'platform/plans.php' => [__('nav.plans'), 'settings'],
+            'platform/billing.php' => [__('nav.billing'), 'clock'],
+            'platform/edge_devices.php' => [__('nav.edge'), 'alert'],
+            'platform/mail.php' => [__('nav.platform_mail'), 'settings'],
+            'platform/email_logs.php' => [__('nav.email_logs'), 'clock'],
+            'platform/system_logs.php' => [__('nav.system_logs'), 'clock'],
+            'platform/impersonate.php' => [__('nav.impersonate'), 'eye'],
+            'admin/git_pull.php' => [__('nav.git_pull'), 'in'],
         ];
     } elseif ($partnerHome) {
         $nav = [
-            'partner/index.php' => ['I miei clienti', 'building'],
-            'partner/quotes.php' => ['Offerte canale', 'tag'],
-            'legal/index.php' => ['Informative', 'settings'],
+            'partner/index.php' => [__('nav.clients'), 'building'],
+            'partner/quotes.php' => [__('nav.quotes_channel'), 'tag'],
+            'legal/index.php' => [__('nav.legal'), 'settings'],
         ];
         if (function_exists('hqCurrentPartnerId') && function_exists('hqPartnerById') && function_exists('hqPartnerIsOfficeRent')) {
             $pidNav = hqCurrentPartnerId();
             $pNav = $pidNav > 0 ? hqPartnerById($pdo, $pidNav) : null;
             if ($pNav && hqPartnerIsOfficeRent($pNav)) {
                 $nav = [
-                    'partner/index.php' => ['Affittuari', 'building'],
-                    'partner/spaces.php' => ['Spazi e totem', 'warehouse'],
-                    'partner/quotes.php' => ['Offerte canale', 'tag'],
-                    'legal/index.php' => ['Informative', 'settings'],
+                    'partner/index.php' => [__('nav.tenants_or'), 'building'],
+                    'partner/spaces.php' => [__('nav.spaces'), 'warehouse'],
+                    'partner/quotes.php' => [__('nav.quotes_channel'), 'tag'],
+                    'legal/index.php' => [__('nav.legal'), 'settings'],
                 ];
             }
         }
     } else {
         // Ambiente operativo (admin cliente, oppure platform dentro un tenant)
         $nav = [
-            'index.php' => ['Presenti', 'users'],
-            'desk.php' => ['Registra', 'plus'],
-            'history.php' => ['Storico', 'clock'],
+            'index.php' => [__('nav.present'), 'users'],
+            'desk.php' => [__('nav.desk'), 'plus'],
+            'history.php' => [__('nav.history'), 'clock'],
         ];
         if (accIsAdmin($user) || accCan('meetings', $user)) {
-            $nav['rooms/index.php'] = ['Sale', 'building'];
-            $nav['admin/events.php'] = ['Eventi', 'clock'];
+            $nav['rooms/index.php'] = [__('nav.rooms'), 'building'];
+            $nav['admin/events.php'] = [__('nav.events'), 'clock'];
         }
         if (accIsAdmin($user) || accCan('emergency', $user)) {
-            $nav['emergenza.php'] = ['Emergenza', 'alert'];
+            $nav['emergenza.php'] = [__('nav.emergency'), 'alert'];
         }
-        $settingsLabel = 'Configurazione azienda';
+        $settingsLabel = __('nav.company_setup');
         if (accIsAdmin($user) || accCan('meetings', $user) || accCan('company', $user) || accCan('gates', $user) || accCan('badges', $user) || accCan('media', $user) || accCan('emergency', $user)) {
             if (accIsAdmin($user)) {
-                $settingsNav['admin/console.php'] = ['Console azienda', 'settings'];
+                $settingsNav['admin/console.php'] = [__('nav.console'), 'settings'];
                 if (function_exists('hqOnboardingCompleted') && !hqOnboardingCompleted($pdo)) {
-                    $settingsNav['admin/onboarding.php'] = ['Primo accesso', 'in'];
+                    $settingsNav['admin/onboarding.php'] = [__('nav.onboarding'), 'in'];
                 }
-                $settingsNav['admin/people.php'] = ['Anagrafiche', 'users'];
-                $settingsNav['admin/quotes.php'] = ['Preventivi hardware', 'clock'];
+                $settingsNav['admin/people.php'] = [__('nav.people'), 'users'];
+                $settingsNav['admin/quotes.php'] = [__('nav.quotes_hw'), 'clock'];
                 // Posta/WhatsApp e anagrafica sedi: solo responsabile azienda
-                $settingsNav['admin/auth_mail.php'] = ['Autenticazione aziendale', 'settings'];
-                $settingsNav['admin/branches.php'] = ['Sedi', 'building'];
+                $settingsNav['admin/auth_mail.php'] = [__('nav.auth_mail'), 'settings'];
+                $settingsNav['admin/branches.php'] = [__('nav.sites'), 'building'];
             } elseif (accCan('gates', $user) || accCan('badges', $user)) {
                 $hubHref = accCan('gates', $user) ? 'admin/gates.php' : 'admin/rfid_badges.php';
-                $settingsNav[$hubHref] = ['Sedi', 'building'];
+                $settingsNav[$hubHref] = [__('nav.sites'), 'building'];
             }
             // meetings = prenotazione + catalogo sale (non posta né sedi)
             if (accIsAdmin($user) || accCan('meetings', $user)) {
-                $settingsNav['admin/rooms.php'] = ['Sale riunioni', 'building'];
+                $settingsNav['admin/rooms.php'] = [__('nav.rooms_admin'), 'building'];
             }
             if (accIsAdmin($user) || accCan('media', $user)) {
-                $settingsNav['admin/welcome.php'] = ['Schermo welcome', 'in'];
+                $settingsNav['admin/welcome.php'] = [__('nav.welcome'), 'in'];
             }
             if (accIsAdmin($user) || accCan('company', $user)) {
-                $settingsNav['admin/settings.php'] = ['Identità aziendale', 'settings'];
+                $settingsNav['admin/settings.php'] = [__('nav.identity'), 'settings'];
             }
         }
     }
@@ -115,16 +115,16 @@ function accLayoutStart(string $title, string $active): void
     $sitesHubPages = hqSitesHubPages();
     $settingsOpen = $settingsNav !== [] && (isset($settingsNav[$active]) || in_array($active, $sitesHubPages, true));
     $roleHint = $platformHome
-        ? 'Platform Core-One'
+        ? __('role.platform_hint')
         : ($partnerHome
-            ? 'Partner di canale'
-            : (accIsPlatform($user) ? 'Supporto tenant' : ($isPartner && $inTenant ? 'Partner · cliente' : accRoleLabel((string) ($user['role'] ?? '')))));
+            ? __('role.partner_hint')
+            : (accIsPlatform($user) ? __('role.support') : ($isPartner && $inTenant ? __('role.partner_client') : accRoleLabel((string) ($user['role'] ?? '')))));
     if (function_exists('hqIsImpersonating') && hqIsImpersonating()) {
-        $roleHint = 'Simulato · ' . $roleHint;
+        $roleHint = __('role.simulated', ['role' => $roleHint]);
     }
     ?>
 <!DOCTYPE html>
-<html lang="it">
+<html lang="<?php echo e(function_exists('hqHtmlLang') ? hqHtmlLang() : 'it'); ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -186,7 +186,7 @@ if ($impersonatingPartner && $inTenant) {
         echo $isPartner ? ' data-tenant-console-role="partner"' : ' data-tenant-console-role="platform"';
     }
 ?>>
-<a class="skip" href="#contenuto">Vai al contenuto</a>
+<a class="skip" href="#contenuto"><?php echo e(__('common.skip')); ?></a>
 <?php if ($impersonatingNow):
     $impBannerName = (string) (($user['full_name'] ?? '') !== '' ? $user['full_name'] : ($user['username'] ?? ''));
     $impBannerUser = (string) ($user['username'] ?? '');
@@ -253,13 +253,13 @@ if ($impersonatingPartner && $inTenant) {
                 <small><?php echo e($brandSmall); ?></small>
             </span>
         </a>
-        <nav aria-label="Sezioni">
+        <nav aria-label="<?php echo e(__('nav.sections')); ?>">
             <?php if ($platformHome): ?>
-                <p class="nav-section-label">Amministrazione SaaS</p>
+                <p class="nav-section-label"><?php echo e(__('nav.section_saas')); ?></p>
             <?php elseif ($partnerHome): ?>
-                <p class="nav-section-label">Canale partner</p>
+                <p class="nav-section-label"><?php echo e(__('nav.section_partner')); ?></p>
             <?php elseif ($inTenant): ?>
-                <p class="nav-section-label"><?php echo !empty($workingIsOfficeRent) ? 'Ambiente affittuario' : 'Ambiente cliente'; ?></p>
+                <p class="nav-section-label"><?php echo e(!empty($workingIsOfficeRent) ? __('nav.section_or') : __('nav.section_tenant')); ?></p>
             <?php endif; ?>
             <?php foreach ($nav as $href => $item): ?>
                 <a class="<?php echo $active === $href ? 'is-on' : ''; ?>" href="<?php echo e(accAppUrl($href)); ?>">
@@ -277,7 +277,8 @@ if ($impersonatingPartner && $inTenant) {
                         <?php foreach ($settingsNav as $href => $item): ?>
                             <?php
                             $navOn = $active === $href
-                                || ($item[0] === 'Sedi' && in_array($active, $sitesHubPages, true));
+                                || (in_array($href, ['admin/branches.php', 'admin/gates.php', 'admin/rfid_badges.php', 'admin/zones.php', 'admin/edge_devices.php'], true)
+                                    && in_array($active, $sitesHubPages, true));
                             ?>
                             <a class="<?php echo $navOn ? 'is-on' : ''; ?>" href="<?php echo e(accAppUrl($href)); ?>">
                                 <?php echo accIcon($item[1]); ?>
@@ -290,12 +291,12 @@ if ($impersonatingPartner && $inTenant) {
             <?php if ($inTenant && $isPlatform): ?>
                 <a class="nav-exit-platform" href="<?php echo e(accAppUrl('platform/exit_tenant.php')); ?>">
                     <?php echo accIcon('settings'); ?>
-                    <span>Torna alla Platform</span>
+                    <span><?php echo e(__('nav.back_platform')); ?></span>
                 </a>
             <?php elseif ($inTenant && $isPartner): ?>
                 <a class="nav-exit-platform" href="<?php echo e(accAppUrl('platform/exit_tenant.php')); ?>">
                     <?php echo accIcon('settings'); ?>
-                    <span>Torna alla console partner</span>
+                    <span><?php echo e(__('nav.back_partner')); ?></span>
                 </a>
             <?php endif; ?>
         </nav>
@@ -320,8 +321,19 @@ if ($impersonatingPartner && $inTenant) {
         <div class="side-user">
             <strong><?php echo e((string) ($user['full_name'] ?? '')); ?></strong>
             <span class="side-role"><?php echo e($roleHint); ?></span>
-            <a href="<?php echo e(accAppUrl('profile.php')); ?>">Profilo</a>
-            <a href="<?php echo e(accAppUrl('logout.php')); ?>">Esci</a>
+            <form class="hq-lang-form" method="get" action="">
+                <?php
+                foreach ($_GET as $gk => $gv) {
+                    if ($gk === 'lang' || !is_scalar($gv)) {
+                        continue;
+                    }
+                    echo '<input type="hidden" name="' . e((string) $gk) . '" value="' . e((string) $gv) . '">';
+                }
+                echo hqAppLangSelectHtml('lang');
+                ?>
+            </form>
+            <a href="<?php echo e(accAppUrl('profile.php')); ?>"><?php echo e(__('common.profile')); ?></a>
+            <a href="<?php echo e(accAppUrl('logout.php')); ?>"><?php echo e(__('common.logout')); ?></a>
         </div>
     </aside>
     <div class="main">
@@ -366,14 +378,14 @@ function accLayoutEnd(): void
                     — PEC <?php echo e((string) $legalCore['pec_email']); ?>
                     — <a href="mailto:<?php echo e((string) $legalCore['privacy_email']); ?>"><?php echo e((string) $legalCore['privacy_email']); ?></a>
                 </p>
-                <nav aria-label="Documenti legali">
-                    <a href="<?php echo e(accAppUrl('legal/index.php')); ?>">Legale (bozza)</a>
+                <nav aria-label="<?php echo e(__('footer.legal_nav')); ?>">
+                    <a href="<?php echo e(accAppUrl('legal/index.php')); ?>"><?php echo e(__('footer.legal_draft')); ?></a>
                     <span aria-hidden="true">·</span>
-                    <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>">Privacy</a>
+                    <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>"><?php echo e(__('footer.privacy')); ?></a>
                     <span aria-hidden="true">·</span>
-                    <a href="<?php echo e(accAppUrl('legal/termini.php')); ?>">Termini SaaS</a>
+                    <a href="<?php echo e(accAppUrl('legal/termini.php')); ?>"><?php echo e(__('footer.terms')); ?></a>
                     <span aria-hidden="true">·</span>
-                    <a href="<?php echo e(accAppUrl('legal/dpa.php')); ?>">DPA GDPR</a>
+                    <a href="<?php echo e(accAppUrl('legal/dpa.php')); ?>"><?php echo e(__('footer.dpa')); ?></a>
                 </nav>
             </footer>
         </div>
@@ -442,7 +454,7 @@ function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = f
     }
     ?>
 <!DOCTYPE html>
-<html lang="it">
+<html lang="<?php echo e(function_exists('hqHtmlLang') ? hqHtmlLang() : 'it'); ?>">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -461,7 +473,9 @@ function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = f
     <link rel="manifest" href="<?php echo e(accAppUrl('kiosk/manifest.php?g=' . urlencode((string) $gate['token']))); ?>">
 </head>
 <body class="<?php echo e($bodyClass); ?>">
-<a class="skip" href="#contenuto">Vai al contenuto</a>
+<a class="skip" href="#contenuto"><?php echo e(__('common.skip')); ?></a>
+<?php echo function_exists('hqJsI18nScript') && function_exists('hqKioskJsI18nKeys') ? hqJsI18nScript(hqKioskJsI18nKeys()) : ''; ?>
+<?php echo function_exists('hqKioskLangPickerHtml') ? hqKioskLangPickerHtml() : ''; ?>
 <?php if (!$stage): ?>
 <header class="kiosk-top">
     <button type="button" class="brand" data-kiosk-nav="<?php echo e(accAppUrl('kiosk/index.php?g=' . urlencode((string) $gate['token']))); ?>">
@@ -478,11 +492,11 @@ function accKioskStart(PDO $pdo, array $gate, string $title, bool $emergency = f
             <strong><?php echo e($company); ?></strong>
             <small><?php echo e((string) $gate['name']); ?><?php
                 if ($buildingPartner && $tenantCid <= 0) {
-                    echo ' · Building';
+                    echo ' · ' . __('kiosk.building');
                 } elseif (($siteLex['kind'] ?? '') === 'cantiere') {
-                    echo ' · Cantiere';
+                    echo ' · ' . __('kiosk.cantiere');
                 } elseif (($siteLex['kind'] ?? '') === 'warehouse') {
-                    echo ' · Magazzino';
+                    echo ' · ' . __('kiosk.warehouse');
                 }
             ?></small>
         </span>
@@ -529,12 +543,12 @@ function accKioskStageEnd(array $playlist): void
 function accKioskEnd(array $gate, bool $showEmergency = true): void
 {
     $siteLex = $GLOBALS['hq_kiosk_site_lex'] ?? (function_exists('hqSiteLexicon') ? hqSiteLexicon('office') : [
-        'emergency_aria' => 'Emergenza — persone in sede',
+        'emergency_aria' => __('site.office.emergency_aria'),
     ]);
     ?>
 </main>
 <p class="kiosk-legal-foot">
-    <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>" target="_blank" rel="noopener">Informativa privacy</a>
+    <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>" target="_blank" rel="noopener"><?php echo e(__('kiosk.privacy')); ?></a>
 </p>
 <?php if ($showEmergency): ?>
 <button
@@ -542,8 +556,8 @@ function accKioskEnd(array $gate, bool $showEmergency = true): void
     class="emergency-fab"
     data-emergency-hold="3000"
     data-emergency-url="<?php echo e(accAppUrl('kiosk/emergenza.php?g=' . urlencode((string) $gate['token']))); ?>"
-    aria-label="Tieni premuto per emergenza — <?php echo e((string) $siteLex['emergency_aria']); ?>"
-    title="Tieni premuto 3 secondi per emergenza"
+    aria-label="<?php echo e(__('kiosk.emergency_hold_aria', ['detail' => (string) $siteLex['emergency_aria']])); ?>"
+    title="<?php echo e(__('kiosk.emergency_hold')); ?>"
 >
     <span class="emergency-fab-progress" aria-hidden="true"></span>
     <span class="emergency-fab-icon"><?php echo accIcon('alert'); ?></span>

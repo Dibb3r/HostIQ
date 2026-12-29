@@ -10,7 +10,7 @@ accKioskHeaders();
 $gate = accGateByToken($pdo, (string) ($_REQUEST['g'] ?? ''));
 if (!$gate) {
     http_response_code(403);
-    exit('Questo tablet non è abbinato a un ingresso. Crea il collegamento da HostIQ → Sedi → Ingressi.');
+    exit(__('kiosk.tablet_unpaired'));
 }
 $GLOBALS['hq_kiosk_gate'] = $gate;
 

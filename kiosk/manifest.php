@@ -23,14 +23,14 @@ echo json_encode([
     'id' => '/kiosk/?g=' . $token,
     'name' => $company . ($gateName !== '' ? ' — ' . $gateName : '') . ' · ' . $product,
     'short_name' => $short,
-    'description' => 'Totem di ingresso ' . $product,
+    'description' => function_exists('__') ? __('kiosk.manifest_desc', ['product' => $product]) : ('Totem di ingresso ' . $product),
     'start_url' => $start,
     'scope' => accAppUrl('kiosk/'),
     'display' => 'standalone',
     'orientation' => 'any',
     'background_color' => '#121414',
     'theme_color' => $theme['primary'],
-    'lang' => 'it',
+    'lang' => function_exists('hqHtmlLang') ? hqHtmlLang() : 'it',
     'icons' => [
         [
             'src' => accAppUrl('icons/icon-192.png'),
