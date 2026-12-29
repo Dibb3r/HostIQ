@@ -75,55 +75,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
     } elseif ($action === 'password') {
         accFlash(__('settings.use_profile'), 'err');
         accRedirect('profile.php');
-    } elseif ($action === 'user') {
-        $username = trim((string) ($_POST['username'] ?? ''));
-        $password = (string) ($_POST['password'] ?? '');
-        $name = trim((string) ($_POST['full_name'] ?? ''));
-        $email = trim((string) ($_POST['email'] ?? ''));
-        if ($username === '' || $name === '') {
-            accFlash(__('console.need_name_user'), 'err');
-        } elseif ($password !== '' && strlen($password) < 8) {
-            accFlash(__('settings.password_min'), 'err');
-        } else {
-            try {
-                hqEnsurePasswordPolicySchema($pdo);
-                $creds = accCredentialsForNewLocalUser($username, $password);
-                $companyId = accWorkingCompanyId();
-                $pdo->prepare(
-                    'INSERT INTO users (username, password, must_change_password, full_name, email, role, company_id, status)
-                     VALUES (?, ?, ?, ?, ?, \'reception\', ?, \'active\')'
-                )->execute([
-                    $username,
-                    $creds['hash'],
-                    $creds['must_change'],
-                    $name,
-                    $email !== '' ? $email : null,
-                    $companyId > 0 ? $companyId : null,
-                ]);
-                $newId = (int) $pdo->lastInsertId();
-                if ($newId > 0 && function_exists('hqSyncPersonFromUser')) {
-                    hqSyncPersonFromUser($pdo, $newId);
-                }
-                accAudit($pdo, 'user.create', 'user', $newId, [
-                    'username' => $username,
-                    'role' => 'reception',
-                    'source' => 'settings',
-                ]);
-                $msg = __('settings.rec_created', ['password' => $creds['password']]);
-                $mail = hqNotifyNewAccountCredentials(
-                    $pdo,
-                    $email,
-                    $name,
-                    $username,
-                    $creds['password'],
-                    'welcome',
-                    $companyId > 0 ? $companyId : null
-                );
-                accFlash(hqAppendCredentialEmailNotice($msg, $mail, 'welcome'));
-            } catch (Throwable $e) {
-                accFlash(__('settings.user_exists'), 'err');
-            }
-        }
     }
     accRedirect('admin/settings.php');
 }
@@ -234,17 +185,4 @@ accLayoutStart(__('settings.title'), 'admin/settings.php');
 <h2><?php echo e(__('settings.password')); ?></h2>
 <p class="hint"><?php echo e(__('settings.password_hint')); ?></p>
 <p><a class="btn" href="<?php echo e(accAppUrl('profile.php')); ?>"><?php echo e(__('settings.open_profile')); ?></a></p>
-
-<h2><?php echo e(__('settings.reception_user')); ?></h2>
-<form class="stack" method="post">
-    <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
-    <input type="hidden" name="action" value="user">
-    <label><?php echo e(__('console.name')); ?><?php echo hqFieldHelp(__('settings.rec_name_help')); ?> <input name="full_name" required maxlength="160"></label>
-    <label><?php echo e(__('console.username')); ?><?php echo hqFieldHelp(__('settings.rec_user_help')); ?> <input name="username" required maxlength="80"></label>
-    <label><?php echo e(__('console.email')); ?><?php echo hqFieldHelp(__('settings.rec_email_help')); ?> <input name="email" type="email" maxlength="190" placeholder="<?php echo e(__('settings.rec_email_ph')); ?>"></label>
-    <label><?php echo e(__('console.password_opt')); ?><?php echo hqFieldHelp(__('settings.rec_password_help')); ?>
-        <input name="password" type="password" minlength="8" autocomplete="new-password" placeholder="<?php echo e(__('console.password_random')); ?>">
-    </label>
-    <button class="btn" type="submit"><?php echo e(__('console.create_user')); ?></button>
-</form>
 <?php accLayoutEnd(); ?>
