@@ -22,6 +22,7 @@ require_once __DIR__ . '/includes/mail_providers.php';
 require_once __DIR__ . '/includes/whatsapp.php';
 require_once __DIR__ . '/includes/mail_log.php';
 require_once __DIR__ . '/includes/rooms.php';
+require_once __DIR__ . '/includes/assembly_points.php';
 require_once __DIR__ . '/includes/tenant_schema.php';
 require_once __DIR__ . '/includes/billing.php';
 require_once __DIR__ . '/includes/quote_pdf.php';
@@ -66,6 +67,13 @@ try {
         // ignore
     }
     migrateHostIqSchema($pdo);
+    if (function_exists('hqAssemblyEnsureSchema')) {
+        try {
+            hqAssemblyEnsureSchema($pdo);
+        } catch (Throwable $e) {
+            // ignore
+        }
+    }
     if (function_exists('hqI18nEnsureSchema')) {
         try {
             hqI18nEnsureSchema($pdo);

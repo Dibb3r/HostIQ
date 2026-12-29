@@ -169,10 +169,12 @@ In **Sedi → Modifica**, per **ogni** sede (ufficio, magazzino o cantiere):
 
 | Campo | Uso |
 |-------|-----|
-| **Punto di raccolta (testo)** | Indicazione di *questa* sede (non riusare un testo unico per tutte) |
+| **Punti di raccolta** | Uno o più punti della sede. Uno è **predefinito** (chi non ha un ingresso, es. dipendente senza check-in). |
 | **Messaggio di pericolo** | Testo WhatsApp ai presenti (`{{1}}`) |
-| **Foto punto di raccolta** | Mappa/foto inviata come header template WhatsApp |
+| **Foto di tutti i punti** | Mappa/foto con tutti i punti, inviata come header template WhatsApp |
 | **Allerta WhatsApp** | **Con tasto** (default, consigliato per i test) oppure **Automatico** all’avvio raccolta |
+
+Ogni **ingresso** indica il punto di chi entra da lì. Ogni **antenna** sta su un punto e conferma l’arrivo lì. In allerta WhatsApp `{{2}}` è: prima il punto dell’ingresso usato, poi «Altri punti: …». La foto mostra tutti i punti.
 
 I presenti ricevono solo i contenuti della **sede della raccolta**, così non si mescolano messaggi tra sedi diverse.
 
@@ -196,7 +198,7 @@ Lo schermo welcome resta quello **di questa azienda** (Schermo welcome); in idle
 
 ## 6. Emergenza
 
-1. Configura WhatsApp (se usi l’allerta) e, per la sede, messaggio + foto + modalità (§5c).  
+1. Configura WhatsApp (se usi l’allerta) e, per la sede, punti di raccolta, messaggio, foto di tutti i punti e modalità (§5c). Su ogni ingresso scegli il punto di chi entra da lì.  
 2. Avvia raccolta sulla sede corretta.  
 3. Segna presenti al sicuro / da recuperare.  
 4. **Invia e-mail ai responsabili** → admin azienda + privilegio `emergency` + anagrafiche con ruolo H&S e email. Usa la **posta aziendale** se Attiva; altrimenti **Posta Core-One**. Ogni tentativo compare in Platform → **Log email** (contesto `emergency_managers`). Se la board mostra un errore, la mail **non** è partita.  

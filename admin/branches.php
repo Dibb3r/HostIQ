@@ -34,6 +34,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'alert_message' => $_POST['alert_message'] ?? '',
                 'alert_mode' => $_POST['alert_mode'] ?? 'button',
             ], $id);
+            if ($savedId > 0 && function_exists('hqAssemblyApplyBranchForm')) {
+                hqAssemblyApplyBranchForm($pdo, $savedId, $_POST);
+            }
             if (!empty($_POST['clear_muster_photo'])) {
                 hqBranchClearMusterPhoto($pdo, $savedId);
             } elseif (!empty($_FILES['muster_photo']) && is_array($_FILES['muster_photo'])) {
@@ -164,13 +167,50 @@ hqSitesHubRenderTabs('sites');
                         </select>
                     </label>
                 </div>
-                <label>Punto di raccolta (testo)<?php echo hqFieldHelp('Indicazione specifica di questa sede. Non usare un testo unico per tutte le sedi.'); ?>
-                    <input name="assembly_point" maxlength="255" value="<?php echo e((string) ($edit['assembly_point'] ?? '')); ?>" placeholder="Es. Parcheggio nord · cancello B">
-                </label>
+                <?php
+                $editPoints = $edit ? hqAssemblyPoints($pdo, (int) $edit['id']) : [];
+                if ($edit && !$editPoints && trim((string) ($edit['assembly_point'] ?? '')) !== '') {
+                    hqAssemblyEnsureDefault($pdo, (int) $edit['id'], (string) $edit['assembly_point']);
+                    $editPoints = hqAssemblyPoints($pdo, (int) $edit['id']);
+                }
+                ?>
+                <?php if ($editPoints): ?>
+                    <fieldset class="hq-point-list">
+                        <legend>Punti di raccolta<?php echo hqFieldHelp('Una sede può avere più punti. Il punto predefinito vale per chi non ha un ingresso. Ogni ingresso sceglie il proprio punto.'); ?></legend>
+                        <?php foreach ($editPoints as $point): ?>
+                            <div class="hq-point-row">
+                                <input type="hidden" name="point_id[]" value="<?php echo (int) $point['id']; ?>">
+                                <label>Nome
+                                    <input name="point_name[]" required maxlength="255" value="<?php echo e((string) $point['name']); ?>">
+                                </label>
+                                <label class="choice">
+                                    <input type="radio" name="point_default" value="<?php echo (int) $point['id']; ?>" <?php echo !empty($point['is_default']) ? 'checked' : ''; ?>>
+                                    <span>Predefinito</span>
+                                </label>
+                                <label class="choice">
+                                    <input type="checkbox" name="point_remove[<?php echo (int) $point['id']; ?>]" value="1">
+                                    <span>Togli</span>
+                                </label>
+                            </div>
+                        <?php endforeach; ?>
+                        <label>Aggiungi un punto<?php echo hqFieldHelp('Lascia vuoto se non serve un altro punto.'); ?>
+                            <input name="point_new" maxlength="255" placeholder="Es. Parcheggio sud">
+                        </label>
+                    </fieldset>
+                <?php else: ?>
+                    <label>Primo punto di raccolta<?php echo hqFieldHelp('Punto predefinito di questa sede. Dopo potrai aggiungerne altri e assegnarli agli ingressi.'); ?>
+                        <input name="assembly_point" maxlength="255" value="<?php echo e((string) ($edit['assembly_point'] ?? '')); ?>" placeholder="Es. Parcheggio nord">
+                    </label>
+                    <?php if ($edit): ?>
+                        <label>Aggiungi un punto
+                            <input name="point_new" maxlength="255" placeholder="Es. Parcheggio sud">
+                        </label>
+                    <?php endif; ?>
+                <?php endif; ?>
                 <label>Messaggio di pericolo<?php echo hqFieldHelp('Testo inviato via WhatsApp ai presenti in questa sede (variabile template {{1}}).'); ?>
                     <textarea name="alert_message" rows="3" maxlength="900" placeholder="ALLERTA — Evacuare subito. Raggiungere il punto di raccolta indicato."><?php echo e((string) ($edit['alert_message'] ?? '')); ?></textarea>
                 </label>
-                <label>Foto punto di raccolta<?php echo hqFieldHelp('Immagine inviata come header del template WhatsApp (JPG/PNG/WebP, max 5 MB).'); ?>
+                <label>Foto di tutti i punti di raccolta<?php echo hqFieldHelp('Una mappa o foto con tutti i punti della sede. Viene inviata come header del template WhatsApp (JPG/PNG/WebP, max 5 MB).'); ?>
                     <input type="file" name="muster_photo" accept="image/jpeg,image/png,image/webp">
                 </label>
                 <?php
@@ -181,7 +221,7 @@ hqSitesHubRenderTabs('sites');
                     <p class="hq-muted">Foto attuale: <a href="<?php echo e($photoUrl); ?>" target="_blank" rel="noopener">anteprima</a></p>
                     <label class="choice">
                         <input type="checkbox" name="clear_muster_photo" value="1">
-                        <span>Rimuovi foto punto di raccolta</span>
+                        <span>Rimuovi foto dei punti di raccolta</span>
                     </label>
                 <?php endif; ?>
                 <label class="choice">

@@ -1828,6 +1828,16 @@ html[lang="zh-CN"] {
 }
 .em-top h1 { margin: 4px 0; font-size: clamp(1.8rem, 5vw, 2.6rem); }
 .em-sub { margin: 0; color: #d6d3d1; }
+.em-map { margin: 0 0 14px; }
+.em-map img { display: block; width: 100%; max-height: 280px; object-fit: contain; background: #1c1917; border-radius: 16px; border: 1px solid #44403c; }
+.em-map figcaption { margin-top: 6px; color: #a8a29e; font-size: 0.9rem; }
+.em-assigned { color: #fdba74; font-weight: 600; }
+.hq-point-list { border: 1px solid #d6d3d1; border-radius: 12px; padding: 12px 14px; margin: 0; }
+.hq-point-list legend { padding: 0 6px; font-weight: 600; }
+.hq-point-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 12px; align-items: end; margin-bottom: 10px; }
+@media (max-width: 720px) {
+    .hq-point-row { grid-template-columns: 1fr; }
+}
 .em-stats { display: flex; gap: 10px; flex-wrap: wrap; }
 .em-stat {
     min-width: 96px;

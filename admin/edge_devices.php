@@ -34,6 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'name' => $_POST['name'] ?? '',
                 'branch_id' => (int) ($_POST['branch_id'] ?? 0),
                 'muster_point' => $_POST['muster_point'] ?? '',
+                'assembly_point_id' => (int) ($_POST['assembly_point_id'] ?? 0),
                 'note' => $_POST['note'] ?? '',
                 'active' => $id > 0 ? (isset($_POST['active']) ? 1 : 0) : 1,
             ], $id > 0 ? $id : 0);
@@ -270,10 +271,24 @@ hqSitesHubRenderTabs('edge');
                             <?php endforeach; ?>
                         </select>
                     </label>
-                    <label>Posizione<?php echo hqFieldHelp('Dove va montata l’antenna. Se vuoto usa il punto di raccolta della sede.'); ?>
-                        <input name="muster_point" maxlength="255"
-                               value="<?php echo e((string) ($editing['muster_point'] ?? '')); ?>"
-                               placeholder="Es. Parcheggio nord">
+                    <?php
+                    $edgeBranchId = (int) ($editing['branch_id'] ?? 0);
+                    $edgePointId = (int) ($editing['assembly_point_id'] ?? 0);
+                    $edgePointsByBranch = [];
+                    foreach ($branches as $b) {
+                        $edgePointsByBranch[(int) $b['id']] = hqAssemblyPoints($pdo, (int) $b['id']);
+                    }
+                    $edgePoints = $edgeBranchId > 0 ? ($edgePointsByBranch[$edgeBranchId] ?? []) : [];
+                    ?>
+                    <label>Punto di raccolta<?php echo hqFieldHelp('L’antenna sta su questo punto e conferma chi arriva qui.'); ?>
+                        <select name="assembly_point_id" id="edge-assembly-point" required>
+                            <option value="">Scegli il punto</option>
+                            <?php foreach ($edgePoints as $point): ?>
+                                <option value="<?php echo (int) $point['id']; ?>" <?php echo $edgePointId === (int) $point['id'] || ($edgePointId <= 0 && !empty($point['is_default'])) ? 'selected' : ''; ?>>
+                                    <?php echo e((string) $point['name']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
                     </label>
                     <label>Note interne
                         <input name="note" maxlength="255"
@@ -307,4 +322,36 @@ hqSitesHubRenderTabs('edge');
   -d "{\"action\":\"rfid_read\",\"rfid_code\":\"CODICE_BADGE\"}"</pre>
     <p class="note">Agent di esempio: cartella <code>edge/</code> nel repo (config + script PHP).</p>
 </section>
+<script>
+(function () {
+    var points = <?php
+        $edgeJsPoints = [];
+        foreach ($branches as $b) {
+            $edgeJsPoints[(int) $b['id']] = hqAssemblyPoints($pdo, (int) $b['id']);
+        }
+        echo json_encode($edgeJsPoints, JSON_UNESCAPED_UNICODE);
+    ?>;
+    var branch = document.querySelector('#edge-form select[name="branch_id"]');
+    var select = document.getElementById('edge-assembly-point');
+    if (!branch || !select) return;
+    function fill() {
+        var list = points[branch.value] || [];
+        var current = select.value;
+        select.innerHTML = '<option value="">Scegli il punto</option>';
+        list.forEach(function (point) {
+            var opt = document.createElement('option');
+            opt.value = String(point.id);
+            opt.textContent = point.name;
+            if (String(point.id) === current || (!current && point.is_default)) opt.selected = true;
+            select.appendChild(opt);
+        });
+        select.required = list.length > 0;
+    }
+    branch.addEventListener('change', function () {
+        select.value = '';
+        fill();
+    });
+    fill();
+})();
+</script>
 <?php accLayoutEnd(); ?>

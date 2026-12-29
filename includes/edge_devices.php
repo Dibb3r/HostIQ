@@ -137,9 +137,13 @@ function hqEdgeDeviceById(PDO $pdo, int $id, ?int $companyId = null): ?array
 function hqEdgeDeviceSave(PDO $pdo, array $in, int $id = 0): array
 {
     hqEdgeDevicesEnsureSchema($pdo);
+    if (function_exists('hqAssemblyEnsureSchema')) {
+        hqAssemblyEnsureSchema($pdo);
+    }
     $name = trim((string) ($in['name'] ?? ''));
     $branchId = (int) ($in['branch_id'] ?? 0);
     $muster = mb_substr(trim((string) ($in['muster_point'] ?? '')), 0, 255);
+    $pointId = (int) ($in['assembly_point_id'] ?? 0);
     $note = mb_substr(trim((string) ($in['note'] ?? '')), 0, 255);
     $active = !empty($in['active']) ? 1 : 0;
 
@@ -166,6 +170,27 @@ function hqEdgeDeviceSave(PDO $pdo, array $in, int $id = 0): array
         return ['ok' => false, 'error' => 'Sede fuori dal tuo ambiente.'];
     }
 
+    if ($pointId > 0 && function_exists('hqAssemblyPointById')) {
+        $point = hqAssemblyPointById($pdo, $pointId, $branchId);
+        if (!$point) {
+            return ['ok' => false, 'error' => 'Il punto di raccolta non appartiene a questa sede.'];
+        }
+        $muster = (string) $point['name'];
+    } elseif ($muster !== '' && function_exists('hqAssemblyFindByName')) {
+        $point = hqAssemblyFindByName($pdo, $branchId, $muster);
+        if ($point) {
+            $pointId = (int) $point['id'];
+        }
+    }
+    if ($pointId <= 0 && function_exists('hqAssemblyDefaultPoint')) {
+        $default = hqAssemblyDefaultPoint($pdo, $branchId);
+        if ($default) {
+            $pointId = (int) $default['id'];
+            if ($muster === '') {
+                $muster = (string) $default['name'];
+            }
+        }
+    }
     if ($muster === '') {
         $muster = trim((string) ($branch['assembly_point'] ?? ''));
     }
@@ -177,18 +202,18 @@ function hqEdgeDeviceSave(PDO $pdo, array $in, int $id = 0): array
         }
         $pdo->prepare(
             'UPDATE edge_devices
-             SET company_id=?, branch_id=?, name=?, muster_point=?, active=?, note=?
+             SET company_id=?, branch_id=?, name=?, muster_point=?, assembly_point_id=?, active=?, note=?
              WHERE id=?'
-        )->execute([$companyId, $branchId, $name, $muster, $active, $note, $id]);
+        )->execute([$companyId, $branchId, $name, $muster, $pointId > 0 ? $pointId : null, $active, $note, $id]);
         return ['ok' => true, 'id' => $id];
     }
 
     $token = hqEdgeDeviceNewToken();
     $pdo->prepare(
         'INSERT INTO edge_devices
-         (company_id, branch_id, name, muster_point, token, active, note)
-         VALUES (?,?,?,?,?,?,?)'
-    )->execute([$companyId, $branchId, $name, $muster, $token, $active, $note]);
+         (company_id, branch_id, name, muster_point, assembly_point_id, token, active, note)
+         VALUES (?,?,?,?,?,?,?,?)'
+    )->execute([$companyId, $branchId, $name, $muster, $pointId > 0 ? $pointId : null, $token, $active, $note]);
 
     return ['ok' => true, 'id' => (int) $pdo->lastInsertId(), 'token' => $token];
 }
@@ -279,7 +304,9 @@ function hqEdgeBranchPlacements(PDO $pdo, int $companyId): array
             'id' => (int) ($row['id'] ?? 0),
             'name' => (string) ($row['name'] ?? ''),
             'address' => trim((string) ($row['address'] ?? '')),
-            'assembly_point' => trim((string) ($row['assembly_point'] ?? '')),
+            'assembly_point' => function_exists('hqAssemblyPointsLabel')
+                ? hqAssemblyPointsLabel($pdo, (int) ($row['id'] ?? 0))
+                : trim((string) ($row['assembly_point'] ?? '')),
         ];
     }
     return $out;

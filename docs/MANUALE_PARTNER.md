@@ -72,7 +72,7 @@ Dentro l’ambiente cliente usi le stesse schermate del responsabile azienda. Gu
 **Schermo welcome** mostra solo la playlist di quel cliente. Il login reception del cliente si crea da **Anagrafiche → Permessi app**. Sul totem il visitatore sceglie la lingua con le bandiere; in anagrafica la lingua predefinita vale per QR e badge.
 
 Per clienti **cantiere / RSPP**: in Sedi imposta **Tipo = Cantiere** (stessi flussi RFID/notify/emergenza, testi e tema totem diversi). Dettaglio in `MANUALE_COMPANY_ADMIN.md` §5b.  
-Allerte WhatsApp e **punto di raccolta sono per sede** (messaggio + foto + modalità Con tasto/Automatico): vedi §5c e §6 del manuale company admin.
+Allerte WhatsApp e **punti di raccolta sono per sede** (più punti, punto dell’ingresso, foto di tutti i punti, modalità Con tasto/Automatico): vedi §5c e §6 del manuale company admin.
 
 ---
 

@@ -7,6 +7,9 @@ require_once __DIR__ . '/rooms_schema.php';
 function hqEnsureRoomsSchema(PDO $pdo): void
 {
     migrateHostIqRoomsSchema($pdo);
+    if (function_exists('hqAssemblyEnsureSchema')) {
+        hqAssemblyEnsureSchema($pdo);
+    }
 }
 
 /**
@@ -21,7 +24,7 @@ function hqLocalBranches(PDO $pdo, bool $activeOnly = true, ?int $companyId = nu
     if ($cid <= 0) {
         return [];
     }
-    $sql = 'SELECT id, company_id, code, name, is_hq, status, site_kind, address FROM branches WHERE company_id = ?';
+    $sql = 'SELECT id, company_id, code, name, is_hq, status, site_kind, address, assembly_point, alert_mode, assembly_photo_path FROM branches WHERE company_id = ?';
     $args = [$cid];
     if ($activeOnly) {
         $sql .= " AND status = 'active'";
@@ -57,6 +60,11 @@ function hqLocalBranches(PDO $pdo, bool $activeOnly = true, ?int $companyId = nu
             'status' => (string) ($row['status'] ?? 'active'),
             'site_kind' => hqNormalizeSiteKind((string) ($row['site_kind'] ?? 'office')),
             'address' => (string) ($row['address'] ?? ''),
+            'assembly_point' => function_exists('hqAssemblyPointsLabel')
+                ? hqAssemblyPointsLabel($pdo, (int) $row['id'])
+                : (string) ($row['assembly_point'] ?? ''),
+            'alert_mode' => (string) ($row['alert_mode'] ?? 'button'),
+            'assembly_photo_path' => (string) ($row['assembly_photo_path'] ?? ''),
         ];
     }
     return $out;
@@ -232,6 +240,9 @@ function hqSaveBranch(PDO $pdo, array $in, ?int $id = null): int
             $assemblyPoint, $alertMessage, $alertMode, $companyId,
             $id, $companyId,
         ]);
+        if (function_exists('hqAssemblyEnsureDefault')) {
+            hqAssemblyEnsureDefault($pdo, $id, $assemblyPoint);
+        }
         return $id;
     }
     $pdo->prepare(
@@ -241,7 +252,11 @@ function hqSaveBranch(PDO $pdo, array $in, ?int $id = null): int
         $companyId, $code, $name, $isHq, $status, $siteKind, $address,
         $assemblyPoint, $alertMessage, $alertMode,
     ]);
-    return (int) $pdo->lastInsertId();
+    $newId = (int) $pdo->lastInsertId();
+    if ($newId > 0 && function_exists('hqAssemblyEnsureDefault')) {
+        hqAssemblyEnsureDefault($pdo, $newId, $assemblyPoint);
+    }
+    return $newId;
 }
 
 /** Cartella upload foto punto raccolta sedi. */
@@ -277,6 +292,12 @@ function hqBranchAssemblyPoint(PDO $pdo, int $branchId): string
     $b = hqBranchById($pdo, $branchId);
     if (!$b) {
         return function_exists('accAssemblyPoint') ? accAssemblyPoint($pdo) : '';
+    }
+    if (function_exists('hqAssemblyDefaultPoint')) {
+        $default = hqAssemblyDefaultPoint($pdo, $branchId);
+        if ($default && trim((string) $default['name']) !== '') {
+            return trim((string) $default['name']);
+        }
     }
     $point = trim((string) ($b['assembly_point'] ?? ''));
     if ($point !== '') {

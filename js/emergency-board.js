@@ -222,6 +222,9 @@
                 : (person.area === 'cantiere' ? t('cantiere', 'Cantiere') : t('offices', 'Uffici')))
                 + ' — ' + person.place_label)
             : '';
+        var assigned = person.assigned_instruction
+            ? t('goTo', 'Vai a: :point', { point: person.assigned_instruction })
+            : '';
         var how = confirmLabel(person.confirm_source || '');
         var actions = '';
         if (canOperate) {
@@ -237,6 +240,7 @@
             + '<strong>' + esc(person.display_name) + '</strong>'
             + '<div class="em-meta">' + esc(meta.filter(Boolean).join(' · ')) + '</div>'
             + (place ? '<div class="em-meta">' + esc(place) + '</div>' : '')
+            + (assigned ? '<div class="em-meta em-assigned">' + esc(assigned) + '</div>' : '')
             + (host ? '<div class="em-meta">' + esc(host) + '</div>' : '')
             + (how ? '<div class="em-how">' + esc(how) + '</div>' : '')
             + '</div>'
@@ -269,6 +273,9 @@
         }
         html += '</div>';
         html += '<p class="em-flash" data-flash hidden></p>';
+        if (state.muster_photo_url) {
+            html += '<figure class="em-map"><img src="' + esc(state.muster_photo_url) + '" alt="' + esc(t('mapAlt', 'Foto di tutti i punti di raccolta')) + '"><figcaption>' + esc(t('mapCaption', 'Tutti i punti di raccolta. Il primo indicato a ciascuna persona è quello del suo ingresso.')) + '</figcaption></figure>';
+        }
 
         if (!active) {
             html += '<div class="em-idle">';

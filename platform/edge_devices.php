@@ -32,6 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'name' => $_POST['name'] ?? '',
                 'branch_id' => (int) ($_POST['branch_id'] ?? 0),
                 'muster_point' => $_POST['muster_point'] ?? '',
+                'assembly_point_id' => (int) ($_POST['assembly_point_id'] ?? 0),
                 'note' => $_POST['note'] ?? '',
                 'active' => $id > 0 ? (isset($_POST['active']) ? 1 : 0) : 1,
             ], $id > 0 ? $id : 0);
@@ -202,10 +203,24 @@ accLayoutStart('Antenne Edge', 'platform/edge_devices.php');
                         <?php endforeach; ?>
                     </select>
                 </label>
-                <label>Posizione
-                    <input name="muster_point" maxlength="255"
-                           value="<?php echo e((string) ($editing['muster_point'] ?? '')); ?>"
-                           placeholder="Dove va montata l’antenna">
+                <?php
+                $platformPoints = [];
+                foreach ($branchRows as $b) {
+                    $platformPoints[(int) $b['id']] = hqAssemblyPoints($pdo, (int) $b['id']);
+                }
+                $platformBranchId = (int) ($editing['branch_id'] ?? 0);
+                $platformPointId = (int) ($editing['assembly_point_id'] ?? 0);
+                $platformBranchPoints = $platformBranchId > 0 ? ($platformPoints[$platformBranchId] ?? []) : [];
+                ?>
+                <label>Punto di raccolta
+                    <select name="assembly_point_id" id="platform-edge-point" required>
+                        <option value="">Scegli il punto</option>
+                        <?php foreach ($platformBranchPoints as $point): ?>
+                            <option value="<?php echo (int) $point['id']; ?>" <?php echo $platformPointId === (int) $point['id'] || ($platformPointId <= 0 && !empty($point['is_default'])) ? 'selected' : ''; ?>>
+                                <?php echo e((string) $point['name']); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
                 </label>
                 <label>Note
                     <input name="note" maxlength="255"
@@ -227,4 +242,36 @@ accLayoutStart('Antenne Edge', 'platform/edge_devices.php');
     </div>
 </div>
 <?php endif; ?>
+<script>
+(function () {
+    var points = <?php
+        $platformJs = [];
+        foreach ($branchRows as $b) {
+            $platformJs[(int) $b['id']] = hqAssemblyPoints($pdo, (int) $b['id']);
+        }
+        echo json_encode($platformJs, JSON_UNESCAPED_UNICODE);
+    ?>;
+    var branch = document.querySelector('select[name="branch_id"]');
+    var select = document.getElementById('platform-edge-point');
+    if (!branch || !select) return;
+    function fill() {
+        var list = points[branch.value] || [];
+        var current = select.value;
+        select.innerHTML = '<option value="">Scegli il punto</option>';
+        list.forEach(function (point) {
+            var opt = document.createElement('option');
+            opt.value = String(point.id);
+            opt.textContent = point.name;
+            if (String(point.id) === current || (!current && point.is_default)) opt.selected = true;
+            select.appendChild(opt);
+        });
+        select.required = list.length > 0;
+    }
+    branch.addEventListener('change', function () {
+        select.value = '';
+        fill();
+    });
+    fill();
+})();
+</script>
 <?php accLayoutEnd(); ?>

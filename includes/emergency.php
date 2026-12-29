@@ -92,9 +92,14 @@ function accEmergencyStart(PDO $pdo, int $branchId, string $startedBy = ''): arr
         }
     }
 
-    $point = function_exists('hqBranchAssemblyPoint')
-        ? hqBranchAssemblyPoint($pdo, $branchId)
-        : accAssemblyPoint($pdo);
+    if (function_exists('hqAssemblyEnsureSchema')) {
+        hqAssemblyEnsureSchema($pdo);
+    }
+    $point = function_exists('hqAssemblyPointsLabel')
+        ? hqAssemblyPointsLabel($pdo, $branchId)
+        : (function_exists('hqBranchAssemblyPoint')
+            ? hqBranchAssemblyPoint($pdo, $branchId)
+            : accAssemblyPoint($pdo));
     $now = accNow();
     $pdo->prepare(
         'INSERT INTO emergency_events (sd_branch_id, status, assembly_point, started_by, started_at)
@@ -165,6 +170,14 @@ function accEmergencyStart(PDO $pdo, int $branchId, string $startedBy = ''): arr
                 null,
                 $rfidId > 0 ? $rfidId : null,
             ]);
+            $employeePersonId = (int) $pdo->lastInsertId();
+            $employeeGateId = 0;
+            if (function_exists('hqAssemblyGateIdByName')) {
+                $employeeGateId = hqAssemblyGateIdByName($pdo, $branchId, (string) ($person['last_entry'] ?? ''));
+            }
+            if ($employeePersonId > 0 && function_exists('hqAssemblyAssignEmergencyPerson')) {
+                hqAssemblyAssignEmergencyPerson($pdo, $employeePersonId, $branchId, $employeeGateId);
+            }
             if ($rfidId > 0) {
                 $seenRfid[$rfidId] = true;
             }
@@ -255,6 +268,15 @@ function accEmergencyInsertVisit(PDO $pdo, int $eventId, array $visit, array &$s
             (int) $visit['id'],
             $rfidId > 0 ? $rfidId : null,
         ]);
+        $personId = (int) $pdo->lastInsertId();
+        if ($personId > 0 && function_exists('hqAssemblyAssignEmergencyPerson')) {
+            hqAssemblyAssignEmergencyPerson(
+                $pdo,
+                $personId,
+                (int) ($visit['sd_branch_id'] ?? 0),
+                (int) ($visit['gate_id'] ?? 0)
+            );
+        }
     } catch (PDOException $e) {
         if ((string) $e->getCode() !== '23000') {
             throw $e;
@@ -367,6 +389,9 @@ function accEmergencyNotifyOnsiteWhatsApp(PDO $pdo, int $branchId, string $actor
         $alertMessage = 'ALLERTA EMERGENZA — raggiungi immediatamente il punto di raccolta.';
     }
     $assembly = trim((string) ($event['assembly_point'] ?? ''));
+    if ($assembly === '' && function_exists('hqAssemblyInstruction')) {
+        $assembly = hqAssemblyInstruction($pdo, $branchId, 0);
+    }
     if ($assembly === '' && function_exists('hqBranchAssemblyPoint')) {
         $assembly = hqBranchAssemblyPoint($pdo, $branchId);
     }
@@ -402,7 +427,11 @@ function accEmergencyNotifyOnsiteWhatsApp(PDO $pdo, int $branchId, string $actor
         }
         $seenPhones[$norm] = true;
 
-        $res = hqWhatsAppSendEmergencyTemplate($pdo, $norm, $alertMessage, $assembly, $imageUrl);
+        $personAssembly = trim((string) ($p['assigned_instruction'] ?? ''));
+        if ($personAssembly === '') {
+            $personAssembly = $assembly;
+        }
+        $res = hqWhatsAppSendEmergencyTemplate($pdo, $norm, $alertMessage, $personAssembly, $imageUrl);
         if (!empty($res['ok'])) {
             $sent++;
         } else {
@@ -608,6 +637,10 @@ function accEmergencyPeopleMailBlock(array $people, string $emptyLabel): string
         if ($how !== '') {
             $bits[] = $how;
         }
+        $assigned = trim((string) ($p['assigned_instruction'] ?? ''));
+        if ($assigned !== '') {
+            $bits[] = 'Punto: ' . $assigned;
+        }
         $html .= '<li style="margin:0 0 8px;line-height:1.45"><strong>' . e($name) . '</strong>';
         if ($bits) {
             $html .= '<br><span style="color:#545857;font-size:13px">' . e(implode(' · ', $bits)) . '</span>';
@@ -725,7 +758,12 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
     }
 
     $branchName = accBranchName($branchId);
-    $assembly = trim((string) ($event['assembly_point'] ?? ''));
+    $assembly = function_exists('hqAssemblyPointsLabel')
+        ? hqAssemblyPointsLabel($pdo, $branchId)
+        : '';
+    if ($assembly === '') {
+        $assembly = trim((string) ($event['assembly_point'] ?? ''));
+    }
     if ($assembly === '') {
         $assembly = function_exists('hqBranchAssemblyPoint')
             ? hqBranchAssemblyPoint($pdo, $branchId)
@@ -746,21 +784,25 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
         . ': ' . $nMissing . ' da recuperare, ' . $nSafe . ' al sicuro';
 
     $text = "Raccolta emergenza — {$branchName}\n"
-        . 'Punto di raccolta: ' . ($assembly !== '' ? $assembly : 'non impostato') . "\n"
+        . 'Punti di raccolta: ' . ($assembly !== '' ? $assembly : 'non impostato') . "\n"
         . 'Avviata da: ' . ($startedBy !== '' ? $startedBy : '—')
         . ($startedAt !== '' ? " alle {$startedAt}" : '') . "\n"
         . "Controllata / inviata da: {$checkedBy} alle {$sentAt}\n\n"
         . "Riepilogo: {$nTotal} in elenco · {$nMissing} da recuperare · {$nSafe} al sicuro\n\n"
         . "DA RECUPERARE ({$nMissing})\n";
     foreach ($missing as $p) {
-        $text .= '- ' . trim((string) ($p['display_name'] ?? '')) . "\n";
+        $assigned = trim((string) ($p['assigned_instruction'] ?? ''));
+        $text .= '- ' . trim((string) ($p['display_name'] ?? ''))
+            . ($assigned !== '' ? ' — ' . $assigned : '') . "\n";
     }
     if (!$missing) {
         $text .= "- (nessuno)\n";
     }
     $text .= "\nAL SICURO ({$nSafe})\n";
     foreach ($safe as $p) {
-        $text .= '- ' . trim((string) ($p['display_name'] ?? '')) . "\n";
+        $assigned = trim((string) ($p['assigned_instruction'] ?? ''));
+        $text .= '- ' . trim((string) ($p['display_name'] ?? ''))
+            . ($assigned !== '' ? ' — ' . $assigned : '') . "\n";
     }
     if (!$safe) {
         $text .= "- (nessuno)\n";
@@ -769,7 +811,7 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
     $intro = '<p style="margin:0 0 12px">Stato aggiornato della <strong>raccolta emergenza</strong> per '
         . '<strong>' . e($branchName) . '</strong>.</p>'
         . '<p style="margin:0 0 14px;padding:12px 14px;border-radius:12px;background:#fff7ed;border:1px solid #fed7aa">'
-        . '<strong>Punto di raccolta:</strong> '
+        . '<strong>Punti di raccolta:</strong> '
         . e($assembly !== '' ? $assembly : 'non impostato')
         . '</p>'
         . '<p style="margin:0 0 6px;color:#545857;font-size:14px">Avviata da <strong style="color:#1a1f1c">'
@@ -787,7 +829,7 @@ function accEmergencyNotifyManagers(PDO $pdo, int $branchId, string $checkedBy =
 
     $details = [
         ['label' => 'Sede', 'value' => $branchName],
-        ['label' => 'Punto di raccolta', 'value' => $assembly !== '' ? $assembly : 'non impostato'],
+        ['label' => 'Punti di raccolta', 'value' => $assembly !== '' ? $assembly : 'non impostato'],
         ['label' => 'Avviata da', 'value' => ($startedBy !== '' ? $startedBy : '—') . ($startedAt !== '' ? ' · ' . $startedAt : '')],
         ['label' => 'Controllata da', 'value' => $checkedBy . ' · ' . $sentAt],
         ['label' => 'Da recuperare', 'value' => (string) $nMissing],
@@ -1111,11 +1153,16 @@ function accEmergencyState(PDO $pdo, int $branchId): array
     return [
         'branch_id' => $branchId,
         'branch_name' => $branchId > 0 ? accBranchName($branchId) : '',
-        'assembly_point' => $event
-            ? (string) ($event['assembly_point'] ?? '')
-            : (function_exists('hqBranchAssemblyPoint')
-                ? hqBranchAssemblyPoint($pdo, $branchId)
-                : accAssemblyPoint($pdo)),
+        'assembly_point' => function_exists('hqAssemblyPointsLabel')
+            ? hqAssemblyPointsLabel($pdo, $branchId)
+            : ($event
+                ? (string) ($event['assembly_point'] ?? '')
+                : (function_exists('hqBranchAssemblyPoint')
+                    ? hqBranchAssemblyPoint($pdo, $branchId)
+                    : accAssemblyPoint($pdo))),
+        'muster_photo_url' => function_exists('hqBranchMusterPhotoPublicUrl')
+            ? hqBranchMusterPhotoPublicUrl($pdo, $branchId)
+            : '',
         'active' => (bool) $event,
         'started_at' => $event ? accFormatWhen((string) ($event['started_at'] ?? '')) : '',
         'event' => $event,

@@ -212,7 +212,7 @@ function accGateCameraFacing(array $gate): string
     return accNormalizeCameraFacing((string) ($gate['camera_facing'] ?? 'environment'));
 }
 
-function accSaveGate(PDO $pdo, string $name, int $branchId, ?int $id = null, string $cameraFacing = 'environment'): int
+function accSaveGate(PDO $pdo, string $name, int $branchId, ?int $id = null, string $cameraFacing = 'environment', int $assemblyPointId = 0): int
 {
     $name = trim($name);
     if ($name === '') {
@@ -228,11 +228,18 @@ function accSaveGate(PDO $pdo, string $name, int $branchId, ?int $id = null, str
         }
         $pdo->prepare('UPDATE gates SET name = ?, sd_branch_id = ?, camera_facing = ? WHERE id = ?')
             ->execute([$name, $branchId, $cameraFacing, $id]);
+        if (function_exists('hqAssemblyAssignGate')) {
+            hqAssemblyAssignGate($pdo, $id, $branchId, $assemblyPointId);
+        }
         return $id;
     }
     $pdo->prepare('INSERT INTO gates (name, sd_branch_id, token, camera_facing) VALUES (?, ?, ?, ?)')
         ->execute([$name, $branchId, accToken(), $cameraFacing]);
-    return (int) $pdo->lastInsertId();
+    $newId = (int) $pdo->lastInsertId();
+    if ($newId > 0 && function_exists('hqAssemblyAssignGate')) {
+        hqAssemblyAssignGate($pdo, $newId, $branchId, $assemblyPointId);
+    }
+    return $newId;
 }
 
 function accSetGateActive(PDO $pdo, int $id, bool $active): void

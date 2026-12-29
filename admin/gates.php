@@ -28,7 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 (string) ($_POST['name'] ?? ''),
                 (int) ($_POST['sd_branch_id'] ?? 0),
                 $id > 0 ? $id : null,
-                (string) ($_POST['camera_facing'] ?? 'environment')
+                (string) ($_POST['camera_facing'] ?? 'environment'),
+                (int) ($_POST['assembly_point_id'] ?? 0)
             );
             accFlash($id > 0 ? 'Ingresso aggiornato.' : 'Ingresso creato.');
         } elseif ($action === 'off') {
@@ -75,7 +76,7 @@ hqSitesHubRenderTabs('gates');
     <?php else: ?>
         <div class="hq-table-wrap">
             <table class="hq-table">
-                <thead><tr><th>Ingresso</th><th>Sede</th><th>Fotocamera</th><th>Tablet</th><th></th></tr></thead>
+                <thead><tr><th>Ingresso</th><th>Sede</th><th>Punto di raccolta</th><th>Fotocamera</th><th>Tablet</th><th></th></tr></thead>
                 <tbody>
                 <?php foreach ($gates as $gate): ?>
                     <tr>
@@ -86,6 +87,7 @@ hqSitesHubRenderTabs('gates');
                             <?php endif; ?>
                         </td>
                         <td><?php echo e(accBranchName((int) $gate['sd_branch_id'])); ?></td>
+                        <td><?php echo e(hqAssemblyGatePointName($pdo, (int) $gate['id'], (int) $gate['sd_branch_id']) ?: '—'); ?></td>
                         <td><?php echo accGateCameraFacing($gate) === 'user' ? 'Frontale' : 'Posteriore'; ?></td>
                         <td>
                             <?php $kioskUrl = accAppUrl('kiosk/index.php?g=' . (string) $gate['token']); ?>
@@ -158,6 +160,26 @@ hqSitesHubRenderTabs('gates');
                         <?php endforeach; ?>
                     </select>
                 </label>
+                <?php
+                $gateBranchId = (int) ($editing['sd_branch_id'] ?? 0);
+                $gatePointId = (int) ($editing['assembly_point_id'] ?? 0);
+                $pointsByBranch = [];
+                foreach ($branches as $branch) {
+                    $pointsByBranch[(int) $branch['id']] = hqAssemblyPoints($pdo, (int) $branch['id']);
+                }
+                $gatePoints = $gateBranchId > 0 ? ($pointsByBranch[$gateBranchId] ?? []) : [];
+                ?>
+                <label>Punto di raccolta<?php echo hqFieldHelp('Chi entra da questo ingresso riceve per primo questo punto, poi gli altri punti della sede.'); ?>
+                    <select name="assembly_point_id" id="gate-assembly-point" required>
+                        <option value="">Scegli il punto</option>
+                        <?php foreach ($gatePoints as $point): ?>
+                            <option value="<?php echo (int) $point['id']; ?>" <?php echo $gatePointId === (int) $point['id'] || ($gatePointId <= 0 && !empty($point['is_default'])) ? 'selected' : ''; ?>>
+                                <?php echo e((string) $point['name']); ?><?php echo !empty($point['is_default']) ? ' · predefinito' : ''; ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </label>
+                <p class="hint" id="gate-assembly-hint"<?php echo $gatePoints ? ' hidden' : ''; ?>>Questa sede non ha ancora un punto di raccolta. Aggiungilo in Sedi.</p>
                 <?php $cameraFacing = accGateCameraFacing($editing ?? []); ?>
                 <label>Fotocamera del tablet<?php echo hqFieldHelp('Fotocamera usata dal tablet per scan QR: di solito posteriore in portineria, frontale su PC di prova.'); ?>
                     <select name="camera_facing" required>
@@ -179,6 +201,34 @@ hqSitesHubRenderTabs('gates');
     </div>
 </div>
 <?php endif; ?>
+<script>
+(function () {
+    var points = <?php echo json_encode($pointsByBranch ?? [], JSON_UNESCAPED_UNICODE); ?>;
+    var branch = document.querySelector('#gate-form select[name="sd_branch_id"]');
+    var select = document.getElementById('gate-assembly-point');
+    var hint = document.getElementById('gate-assembly-hint');
+    if (!branch || !select) return;
+    function fill() {
+        var list = points[branch.value] || [];
+        var current = select.value;
+        select.innerHTML = '<option value="">Scegli il punto</option>';
+        list.forEach(function (point) {
+            var opt = document.createElement('option');
+            opt.value = String(point.id);
+            opt.textContent = point.name + (point.is_default ? ' · predefinito' : '');
+            if (String(point.id) === current || (!current && point.is_default)) opt.selected = true;
+            select.appendChild(opt);
+        });
+        if (hint) hint.hidden = list.length > 0;
+        select.required = list.length > 0;
+    }
+    branch.addEventListener('change', function () {
+        select.value = '';
+        fill();
+    });
+    fill();
+})();
+</script>
 <script>
 document.addEventListener('click', function (ev) {
     var btn = ev.target.closest('[data-hq-copy]');
