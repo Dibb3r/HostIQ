@@ -32,6 +32,7 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 | **Posta Core-One** | `platform/mail.php` | **Tua** email notifiche (`support@…`) + SMTP invio (Aruba). Non è la posta del cliente. |
 | Log email | `platform/email_logs.php` | Invii ok/errore |
 | Log sistema | `platform/system_logs.php` | Audit azioni (login, utenti, settings, …) |
+| Git pull | `admin/git_pull.php` | Solo Platform. Nel container servono `git` e, se origin è SSH, `openssh-client`. Dopo un cambio immagine: rebuild, non solo restart. La chiave di deploy deve essere leggibile da www-data dentro il container. |
 
 ---
 

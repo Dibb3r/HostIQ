@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 29/12/2026 — Multilingua kiosk/app (IT/EN/FR/DE/ES + ZH solo totem)
+> **Ultimo aggiornamento:** 29/12/2026 — Git pull: git nel container Docker
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -459,6 +459,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 29/12/2026 | Git pull: git nel container e codice di uscita PHP corretto, così il branch si legge |
 | 29/12/2026 | Multilingua locale: kiosk bandiere IT/EN/FR/DE/ES/ZH, lingua predefinita anagrafica + auto QR, app senza cinese. Feature seria: niente commit/prod senza OK |
 | 22/12/2026 | PDF preventivo: offerta commerciale con logo HostIQ, intestazione, cliente, tabella articoli, totali e IVA |
 | 22/12/2026 | Billing: «Nuovo preventivo»; al cambio piano si compilano utenti, badge minimi e intervento di listino |

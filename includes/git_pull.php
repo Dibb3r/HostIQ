@@ -32,6 +32,22 @@ function gitPullBin(): string
     return $cfg !== '' ? $cfg : 'git';
 }
 
+function gitPullBinaryAvailable(): bool
+{
+    $bin = gitPullBin();
+    if ($bin !== 'git') {
+        return is_file($bin);
+    }
+    $path = getenv('PATH') ?: '/usr/bin:/bin';
+    foreach (explode(PATH_SEPARATOR, $path) as $dir) {
+        $dir = trim($dir);
+        if ($dir !== '' && is_file($dir . DIRECTORY_SEPARATOR . 'git')) {
+            return true;
+        }
+    }
+    return false;
+}
+
 function gitPullProcOpenDisabled(): bool
 {
     $disabled = array_map('trim', explode(',', strtolower((string) ini_get('disable_functions'))));
@@ -393,12 +409,16 @@ function gitPullRun(string $repo, array $gitArgs, int $timeoutSec = 60, bool $fo
     $stderr = '';
     $start = microtime(true);
     $timedOut = false;
+    $statusExit = null;
 
     while (true) {
         $status = proc_get_status($process);
         $stdout .= (string) stream_get_contents($pipes[1]);
         $stderr .= (string) stream_get_contents($pipes[2]);
         if (!$status['running']) {
+            if (isset($status['exitcode']) && (int) $status['exitcode'] >= 0) {
+                $statusExit = (int) $status['exitcode'];
+            }
             break;
         }
         if ((microtime(true) - $start) > $timeoutSec) {
@@ -414,6 +434,10 @@ function gitPullRun(string $repo, array $gitArgs, int $timeoutSec = 60, bool $fo
     fclose($pipes[1]);
     fclose($pipes[2]);
     $code = proc_close($process);
+    // PHP 8.2: dopo proc_get_status, proc_close può restituire -1 anche se git è uscito 0.
+    if (!$timedOut && $code === -1 && $statusExit !== null) {
+        $code = $statusExit;
+    }
     if ($timedOut) {
         $stderr .= ($stderr !== '' ? "\n" : '') . 'Timeout dopo ' . $timeoutSec . 's.';
         $code = 124;
@@ -554,11 +578,15 @@ function gitPullRunDirect(string $repo, array $gitArgs, int $timeoutSec): array
     $stderr = '';
     $start = microtime(true);
     $timedOut = false;
+    $statusExit = null;
     while (true) {
         $status = proc_get_status($process);
         $stdout .= (string) stream_get_contents($pipes[1]);
         $stderr .= (string) stream_get_contents($pipes[2]);
         if (!$status['running']) {
+            if (isset($status['exitcode']) && (int) $status['exitcode'] >= 0) {
+                $statusExit = (int) $status['exitcode'];
+            }
             break;
         }
         if ((microtime(true) - $start) > $timeoutSec) {
@@ -573,6 +601,9 @@ function gitPullRunDirect(string $repo, array $gitArgs, int $timeoutSec): array
     fclose($pipes[1]);
     fclose($pipes[2]);
     $code = proc_close($process);
+    if (!$timedOut && $code === -1 && $statusExit !== null) {
+        $code = $statusExit;
+    }
     if ($timedOut) {
         $stderr .= ($stderr !== '' ? "\n" : '') . 'Timeout dopo ' . $timeoutSec . 's.';
         $code = 124;
@@ -668,6 +699,10 @@ function gitPullCollectStatus(): array
         $info['block_reason'] = 'cartella .git assente — il codice non è un clone Git.';
         return $info;
     }
+    if (!gitPullBinaryAvailable()) {
+        $info['block_reason'] = 'git non è installato in questo ambiente. Nel container Docker va incluso git (e openssh-client per origin SSH).';
+        return $info;
+    }
 
     $ssh = gitPullResolveSshKey($repo, $owner);
     $info['ssh_key'] = $ssh['key'];
@@ -678,7 +713,9 @@ function gitPullCollectStatus(): array
     $info['steps'][] = ['label' => 'branch', 'result' => $rev];
     $branch = trim($rev['stdout']);
     if (!$rev['ok'] || $branch === '') {
-        $info['block_reason'] = 'impossibile determinare il branch corrente.';
+        $detail = trim((string) ($rev['combined'] ?? ''));
+        $info['block_reason'] = 'impossibile determinare il branch corrente.'
+            . ($detail !== '' ? ' ' . $detail : '');
         $info['hints'] = array_merge($info['hints'], $rev['hints']);
         return $info;
     }
