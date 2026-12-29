@@ -31,10 +31,13 @@ try {
     exit('Media non disponibile.');
 }
 
+$GLOBALS['pdo'] = $pdo;
+require_once __DIR__ . '/includes/tenant.php';
+
 $id = (int) ($_GET['id'] ?? 0);
 $activeOnly = !accIsAdmin() && !accCan('media');
-$row = accKioskMediaById($pdo, $id, $activeOnly);
-if (!$row) {
+$row = accKioskMediaById($pdo, $id, false);
+if (!$row || !accKioskMediaCanAccess($pdo, $row, $activeOnly)) {
     http_response_code(404);
     exit('Media non trovato.');
 }

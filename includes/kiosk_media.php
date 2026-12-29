@@ -15,9 +15,177 @@ function accKioskMediaDir(): string
     return $dir;
 }
 
+function accKioskMediaEnsureCompanyColumn(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) {
+        return;
+    }
+    $done = true;
+    try {
+        $col = $pdo->query("SHOW COLUMNS FROM kiosk_media LIKE 'company_id'")->fetch();
+        if (!$col) {
+            $pdo->exec('ALTER TABLE kiosk_media ADD COLUMN company_id INT UNSIGNED NULL AFTER id');
+            $pdo->exec('ALTER TABLE kiosk_media ADD INDEX idx_kiosk_media_company (company_id, active, sort_order)');
+        }
+    } catch (Throwable $e) {
+        return;
+    }
+    try {
+        $idx = $pdo->query("SHOW INDEX FROM kiosk_media WHERE Key_name = 'uq_kiosk_media_file'")->fetch();
+        if ($idx) {
+            $pdo->exec('ALTER TABLE kiosk_media DROP INDEX uq_kiosk_media_file');
+        }
+        $scoped = $pdo->query("SHOW INDEX FROM kiosk_media WHERE Key_name = 'uq_kiosk_media_scope'")->fetch();
+        if (!$scoped) {
+            $pdo->exec('ALTER TABLE kiosk_media ADD UNIQUE KEY uq_kiosk_media_scope (company_id, stored_name)');
+        }
+    } catch (Throwable $e) {
+        // indice già allineato o righe duplicate da non bloccare
+    }
+    accKioskMediaBackfillCompany($pdo);
+}
+
+function accKioskMediaBackfillCompany(PDO $pdo): void
+{
+    try {
+        $pending = $pdo->query(
+            "SELECT id, created_at FROM kiosk_media
+             WHERE company_id IS NULL AND (partner_id IS NULL OR partner_id = 0)"
+        )->fetchAll() ?: [];
+    } catch (Throwable $e) {
+        try {
+            $pending = $pdo->query(
+                'SELECT id, created_at FROM kiosk_media WHERE company_id IS NULL'
+            )->fetchAll() ?: [];
+        } catch (Throwable $e2) {
+            return;
+        }
+    }
+    if (!$pending) {
+        return;
+    }
+    $audit = $pdo->prepare(
+        "SELECT company_id FROM audit_log
+         WHERE entity = 'kiosk_media' AND entity_id = ? AND company_id IS NOT NULL AND company_id > 0
+         ORDER BY id ASC LIMIT 1"
+    );
+    $assign = $pdo->prepare('UPDATE kiosk_media SET company_id = ? WHERE id = ? AND company_id IS NULL');
+    $companiesAt = $pdo->prepare('SELECT id FROM companies WHERE created_at <= ? ORDER BY id');
+    foreach ($pending as $row) {
+        $mediaId = (int) ($row['id'] ?? 0);
+        if ($mediaId <= 0) {
+            continue;
+        }
+        $companyId = 0;
+        try {
+            $audit->execute([$mediaId]);
+            $companyId = (int) ($audit->fetchColumn() ?: 0);
+        } catch (Throwable $e) {
+            $companyId = 0;
+        }
+        if ($companyId <= 0) {
+            try {
+                $companiesAt->execute([(string) ($row['created_at'] ?? '')]);
+                $ids = array_map('intval', $companiesAt->fetchAll(PDO::FETCH_COLUMN) ?: []);
+                if (count($ids) === 1) {
+                    $companyId = $ids[0];
+                }
+            } catch (Throwable $e) {
+                $companyId = 0;
+            }
+        }
+        if ($companyId > 0) {
+            $assign->execute([$companyId, $mediaId]);
+        }
+    }
+}
+
+function accKioskMediaScopeCompanyId(): int
+{
+    return function_exists('hqScopeCompanyId') ? hqScopeCompanyId() : 0;
+}
+
+function accKioskMediaGateScope(PDO $pdo, string $token): array
+{
+    $token = strtolower(trim($token));
+    if ($token === '') {
+        return ['company_id' => 0, 'partner_id' => 0];
+    }
+    try {
+        $st = $pdo->prepare(
+            'SELECT g.partner_id, b.company_id
+             FROM gates g
+             LEFT JOIN branches b ON b.id = g.sd_branch_id
+             WHERE g.token = ? AND g.active = 1
+             LIMIT 1'
+        );
+        $st->execute([$token]);
+        $row = $st->fetch() ?: [];
+    } catch (Throwable $e) {
+        return ['company_id' => 0, 'partner_id' => 0];
+    }
+    return [
+        'company_id' => (int) ($row['company_id'] ?? 0),
+        'partner_id' => (int) ($row['partner_id'] ?? 0),
+    ];
+}
+
+/** @param array<string,mixed> $row */
+function accKioskMediaCanAccess(PDO $pdo, array $row, bool $activeOnly): bool
+{
+    if ($activeOnly && !(int) ($row['active'] ?? 0)) {
+        return false;
+    }
+    $partnerId = (int) ($row['partner_id'] ?? 0);
+    $token = (string) ($_GET['g'] ?? '');
+    if ($partnerId > 0) {
+        if ($token !== '') {
+            $gate = accKioskMediaGateScope($pdo, $token);
+            return (int) $gate['partner_id'] === $partnerId;
+        }
+        return function_exists('accIsPartner') && accIsPartner()
+            && function_exists('accUserPartnerId') && accUserPartnerId() === $partnerId;
+    }
+    $mediaCompany = (int) ($row['company_id'] ?? 0);
+    if ($mediaCompany <= 0) {
+        return false;
+    }
+    if ($token !== '') {
+        $gate = accKioskMediaGateScope($pdo, $token);
+        return (int) $gate['company_id'] === $mediaCompany;
+    }
+    if (!function_exists('accUser') || !accUser()) {
+        return false;
+    }
+    return accKioskMediaScopeCompanyId() === $mediaCompany;
+}
+
+/** @param array<string,mixed> $row */
+function accKioskMediaAssertWritable(array $row): void
+{
+    $partnerId = (int) ($row['partner_id'] ?? 0);
+    if ($partnerId > 0) {
+        if (!function_exists('accIsPartner') || !accIsPartner()
+            || !function_exists('accUserPartnerId') || accUserPartnerId() !== $partnerId) {
+            throw new InvalidArgumentException('Media non trovato.');
+        }
+        return;
+    }
+    $scope = accKioskMediaScopeCompanyId();
+    if ($scope <= 0 || (int) ($row['company_id'] ?? 0) !== $scope) {
+        throw new InvalidArgumentException('Media non trovato.');
+    }
+}
+
 /** @return list<array<string,mixed>> */
 function accKioskMediaList(PDO $pdo, bool $activeOnly = true): array
 {
+    accKioskMediaEnsureCompanyColumn($pdo);
+    $companyId = accKioskMediaScopeCompanyId();
+    if ($companyId <= 0) {
+        return [];
+    }
     // Media partner (Office Rent building) restano fuori dalla playlist tenant.
     $hasPartner = false;
     try {
@@ -25,23 +193,23 @@ function accKioskMediaList(PDO $pdo, bool $activeOnly = true): array
     } catch (Throwable $e) {
         $hasPartner = false;
     }
-    $sql = 'SELECT * FROM kiosk_media';
-    $where = [];
+    $sql = 'SELECT * FROM kiosk_media WHERE company_id = ?';
+    $args = [$companyId];
     if ($activeOnly) {
-        $where[] = 'active = 1';
+        $sql .= ' AND active = 1';
     }
     if ($hasPartner) {
-        $where[] = '(partner_id IS NULL OR partner_id = 0)';
-    }
-    if ($where) {
-        $sql .= ' WHERE ' . implode(' AND ', $where);
+        $sql .= ' AND (partner_id IS NULL OR partner_id = 0)';
     }
     $sql .= ' ORDER BY sort_order, id';
-    return $pdo->query($sql)->fetchAll() ?: [];
+    $st = $pdo->prepare($sql);
+    $st->execute($args);
+    return $st->fetchAll() ?: [];
 }
 
 function accKioskMediaById(PDO $pdo, int $id, bool $activeOnly = true): ?array
 {
+    accKioskMediaEnsureCompanyColumn($pdo);
     if ($id <= 0) {
         return null;
     }
@@ -57,7 +225,13 @@ function accKioskMediaById(PDO $pdo, int $id, bool $activeOnly = true): ?array
 
 function accKioskMediaUrl(int $id): string
 {
-    return accAppUrl('media.php?id=' . $id);
+    $url = accAppUrl('media.php?id=' . $id);
+    $gate = $GLOBALS['hq_kiosk_gate'] ?? null;
+    $token = is_array($gate) ? trim((string) ($gate['token'] ?? '')) : '';
+    if ($token !== '') {
+        $url .= '&g=' . rawurlencode($token);
+    }
+    return $url;
 }
 
 function accKioskMediaPath(array $row): string
@@ -115,16 +289,33 @@ function accKioskMediaAddYoutube(PDO $pdo, string $url, int $partnerId = 0): arr
     if ($videoId === null) {
         return ['ok' => false, 'error' => 'Link YouTube non valido. Usa un URL tipo https://youtu.be/… o https://www.youtube.com/watch?v=…'];
     }
+    accKioskMediaEnsureCompanyColumn($pdo);
+    $companyId = $partnerId > 0 ? 0 : accKioskMediaScopeCompanyId();
+    if ($partnerId <= 0 && $companyId <= 0) {
+        return ['ok' => false, 'error' => 'Tenant non selezionato.'];
+    }
     $stored = 'yt_' . $videoId . ($partnerId > 0 ? ('_p' . $partnerId) : '');
-    $exists = $pdo->prepare('SELECT id FROM kiosk_media WHERE stored_name = ? LIMIT 1');
-    $exists->execute([$stored]);
+    if ($partnerId > 0) {
+        $exists = $pdo->prepare('SELECT id FROM kiosk_media WHERE stored_name = ? AND partner_id = ? LIMIT 1');
+        $exists->execute([$stored, $partnerId]);
+    } else {
+        $exists = $pdo->prepare('SELECT id FROM kiosk_media WHERE stored_name = ? AND company_id = ? LIMIT 1');
+        $exists->execute([$stored, $companyId]);
+    }
     if ($exists->fetch()) {
         return ['ok' => false, 'error' => 'Questo video YouTube è già in elenco.'];
     }
     if ($partnerId > 0 && function_exists('hqOrEnsureKioskMediaPartnerColumn')) {
         hqOrEnsureKioskMediaPartnerColumn($pdo);
     }
-    $order = (int) $pdo->query('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM kiosk_media')->fetchColumn();
+    if ($partnerId > 0) {
+        $orderSt = $pdo->prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM kiosk_media WHERE partner_id = ?');
+        $orderSt->execute([$partnerId]);
+    } else {
+        $orderSt = $pdo->prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM kiosk_media WHERE company_id = ?');
+        $orderSt->execute([$companyId]);
+    }
+    $order = (int) $orderSt->fetchColumn();
     $label = mb_substr(trim($url), 0, 180);
     if ($partnerId > 0) {
         $pdo->prepare(
@@ -133,9 +324,9 @@ function accKioskMediaAddYoutube(PDO $pdo, string $url, int $partnerId = 0): arr
         )->execute([$partnerId, $stored, $label, $order]);
     } else {
         $pdo->prepare(
-            'INSERT INTO kiosk_media (kind, stored_name, original_name, mime, sort_order, active)
-             VALUES (\'youtube\', ?, ?, \'video/youtube\', ?, 1)'
-        )->execute([$stored, $label, $order]);
+            'INSERT INTO kiosk_media (company_id, kind, stored_name, original_name, mime, sort_order, active)
+             VALUES (?, \'youtube\', ?, ?, \'video/youtube\', ?, 1)'
+        )->execute([$companyId, $stored, $label, $order]);
     }
     return ['ok' => true, 'id' => (int) $pdo->lastInsertId()];
 }
@@ -228,7 +419,20 @@ function accKioskMediaUpload(PDO $pdo, array $file, int $partnerId = 0): array
     if ($partnerId > 0 && function_exists('hqOrEnsureKioskMediaPartnerColumn')) {
         hqOrEnsureKioskMediaPartnerColumn($pdo);
     }
-    $order = (int) $pdo->query('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM kiosk_media')->fetchColumn();
+    accKioskMediaEnsureCompanyColumn($pdo);
+    $companyId = $partnerId > 0 ? 0 : accKioskMediaScopeCompanyId();
+    if ($partnerId <= 0 && $companyId <= 0) {
+        @unlink($dest);
+        return ['ok' => false, 'error' => 'Tenant non selezionato.'];
+    }
+    if ($partnerId > 0) {
+        $orderSt = $pdo->prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM kiosk_media WHERE partner_id = ?');
+        $orderSt->execute([$partnerId]);
+    } else {
+        $orderSt = $pdo->prepare('SELECT COALESCE(MAX(sort_order), 0) + 1 FROM kiosk_media WHERE company_id = ?');
+        $orderSt->execute([$companyId]);
+    }
+    $order = (int) $orderSt->fetchColumn();
     $original = mb_substr(basename((string) ($file['name'] ?? 'media')), 0, 180);
     if ($partnerId > 0) {
         $pdo->prepare(
@@ -237,9 +441,9 @@ function accKioskMediaUpload(PDO $pdo, array $file, int $partnerId = 0): array
         )->execute([$partnerId, $kind, $stored, $original, $mime, $order]);
     } else {
         $pdo->prepare(
-            'INSERT INTO kiosk_media (kind, stored_name, original_name, mime, sort_order, active)
-             VALUES (?, ?, ?, ?, ?, 1)'
-        )->execute([$kind, $stored, $original, $mime, $order]);
+            'INSERT INTO kiosk_media (company_id, kind, stored_name, original_name, mime, sort_order, active)
+             VALUES (?, ?, ?, ?, ?, ?, 1)'
+        )->execute([$companyId, $kind, $stored, $original, $mime, $order]);
     }
     return ['ok' => true, 'id' => (int) $pdo->lastInsertId()];
 }
@@ -394,6 +598,9 @@ function accKioskMediaFaststartPhp(string $path): array
 function accKioskMediaOptimizeById(PDO $pdo, int $id): array
 {
     $row = accKioskMediaById($pdo, $id, false);
+    if ($row) {
+        accKioskMediaAssertWritable($row);
+    }
     if (!$row || ($row['kind'] ?? '') !== 'video') {
         return ['ok' => false, 'error' => 'Ottimizzazione disponibile solo per video file (non YouTube).'];
     }
@@ -410,6 +617,7 @@ function accKioskMediaSetActive(PDO $pdo, int $id, bool $active): void
     if (!$row) {
         throw new InvalidArgumentException('Media non trovato.');
     }
+    accKioskMediaAssertWritable($row);
     $pdo->prepare('UPDATE kiosk_media SET active = ? WHERE id = ?')->execute([$active ? 1 : 0, $id]);
 }
 
@@ -419,6 +627,7 @@ function accKioskMediaDelete(PDO $pdo, int $id): void
     if (!$row) {
         throw new InvalidArgumentException('Media non trovato.');
     }
+    accKioskMediaAssertWritable($row);
     $path = accKioskMediaPath($row);
     $pdo->prepare('DELETE FROM kiosk_media WHERE id = ?')->execute([$id]);
     if ($path !== '' && is_file($path)) {

@@ -71,13 +71,15 @@ require dirname(__DIR__) . '/includes/layout.php';
 accLayoutStart('Schermo welcome', 'admin/welcome.php');
 $rows = accKioskMediaList($pdo, false);
 $playlist = accKioskWelcomePlaylist($pdo);
+$welcomeCompany = function_exists('accWorkingCompany') ? accWorkingCompany($pdo) : null;
+$welcomeCompanyName = trim((string) ($welcomeCompany['name'] ?? ''));
 $phpUploadMb = (int) floor(min(
     accParseIniBytes((string) ini_get('upload_max_filesize')) ?: PHP_INT_MAX,
     accParseIniBytes((string) ini_get('post_max_size')) ?: PHP_INT_MAX
 ) / (1024 * 1024));
 $videoMaxMb = min(250, $phpUploadMb > 0 ? $phpUploadMb : 250);
 ?>
-<p class="lead">Foto, video file o link YouTube sullo schermo di ingresso. Tutti i <strong>video file e YouTube attivi</strong> entrano nella stessa playlist e ruotano in sequenza a fine clip (ordine della tabella). Se non ci sono motion, le foto scorrono in slideshow.</p>
+<p class="lead"><?php if ($welcomeCompanyName !== ''): ?>Playlist di <strong><?php echo e($welcomeCompanyName); ?></strong>. <?php endif; ?>Foto, video file o link YouTube sullo schermo di ingresso. Tutti i <strong>video file e YouTube attivi</strong> entrano nella stessa playlist e ruotano in sequenza a fine clip (ordine della tabella). Se non ci sono motion, le foto scorrono in slideshow.</p>
 <p class="hint">Per sedi di tipo <strong>Cantiere</strong> il totem usa un tema dedicato: carica qui foto reali del cantiere (non stock generiche) per rafforzare il contesto RSPP/accoglienza.</p>
 
 <section class="hq-panel">

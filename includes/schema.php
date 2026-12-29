@@ -256,6 +256,7 @@ function migrateHostIqSchema(PDO $pdo): void
     $pdo->exec(
         "CREATE TABLE IF NOT EXISTS kiosk_media (
           id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+          company_id INT UNSIGNED NULL,
           kind ENUM('image','video','youtube') NOT NULL,
           stored_name VARCHAR(80) NOT NULL,
           original_name VARCHAR(190) NOT NULL DEFAULT '',
@@ -263,8 +264,9 @@ function migrateHostIqSchema(PDO $pdo): void
           sort_order INT NOT NULL DEFAULT 0,
           active TINYINT(1) NOT NULL DEFAULT 1,
           created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-          UNIQUE KEY uq_kiosk_media_file (stored_name),
-          INDEX idx_kiosk_media_active (active, kind, sort_order)
+          UNIQUE KEY uq_kiosk_media_scope (company_id, stored_name),
+          INDEX idx_kiosk_media_active (active, kind, sort_order),
+          INDEX idx_kiosk_media_company (company_id, active, sort_order)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
 
