@@ -196,7 +196,7 @@ return [
     'people.category' => 'Typologie',
     'people.category_help' => 'Catégorie de la personne (salarié, fournisseur, client, consultant, visiteur). Influe sur les badges et les décomptes facturables.',
     'people.company' => 'Entreprise / organisme',
-    'people.company_help' => 'Entreprise ou organisme (facultatif), utile pour visiteurs et fournisseurs.',
+    'people.company_help' => 'Pour un salarié, c’est le nom de l’entreprise. Pour visiteurs, fournisseurs et autres, c’est leur organisme, si besoin.',
     'people.email' => 'E-mail',
     'people.email_help' => 'Obligatoire si vous attribuez un accès application (identifiants et notifications).',
     'people.phone' => 'Téléphone',

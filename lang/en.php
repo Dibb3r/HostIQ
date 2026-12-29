@@ -196,7 +196,7 @@ return [
     'people.category' => 'Type',
     'people.category_help' => 'Person category (employee, supplier, client, consultant, visitor). Affects badges and billable counts.',
     'people.company' => 'Company / organisation',
-    'people.company_help' => 'Company or organisation (optional), useful for visitors and suppliers.',
+    'people.company_help' => 'For an employee this is the company name. For visitors, suppliers and others it is their organisation, if needed.',
     'people.email' => 'Email',
     'people.email_help' => 'Required if you assign app access (credentials and notifications).',
     'people.phone' => 'Phone',

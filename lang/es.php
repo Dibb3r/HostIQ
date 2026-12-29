@@ -196,7 +196,7 @@ return [
     'people.category' => 'Tipología',
     'people.category_help' => 'Categoría de la persona (empleado, proveedor, cliente, consultor, visitante). Afecta a credenciales y recuentos facturables.',
     'people.company' => 'Empresa / entidad',
-    'people.company_help' => 'Empresa o entidad (opcional), útil para visitantes y proveedores.',
+    'people.company_help' => 'Para un empleado es el nombre de la empresa. Para visitantes, proveedores y otros es su entidad, si hace falta.',
     'people.email' => 'Correo',
     'people.email_help' => 'Obligatorio si asignas acceso a la app (credenciales y notificaciones).',
     'people.phone' => 'Teléfono',

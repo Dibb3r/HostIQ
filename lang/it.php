@@ -196,7 +196,7 @@ return [
     'people.category' => 'Tipologia',
     'people.category_help' => 'Categoria della persona (dipendente, fornitore, cliente, consulente, visitatore). Influisce su badge e conteggi fatturabili.',
     'people.company' => 'Azienda / ente',
-    'people.company_help' => 'Azienda o ente di appartenenza (opzionale), utile per visitatori e fornitori.',
+    'people.company_help' => 'Per un dipendente è il nome dell’azienda. Per visitatori, fornitori e altri è l’ente di appartenenza, se serve.',
     'people.email' => 'Email',
     'people.email_help' => 'Obbligatoria se assegni un accesso app (credenziali e notifiche).',
     'people.phone' => 'Telefono',

@@ -613,6 +613,19 @@ function hqSavePerson(PDO $pdo, array $in, ?int $id = null): int
     if (!in_array($cat, ['visitor', 'consultant', 'employee', 'supplier', 'client'], true)) {
         $cat = 'visitor';
     }
+    if ($cat === 'employee') {
+        $tenantName = '';
+        if ($companyId > 0) {
+            $tenant = hqCompanyById($pdo, $companyId);
+            $tenantName = trim((string) ($tenant['name'] ?? ''));
+        }
+        if ($tenantName === '' && function_exists('accCompany')) {
+            $tenantName = trim(accCompany($pdo));
+        }
+        if ($tenantName !== '') {
+            $company = $tenantName;
+        }
+    }
     if ($id) {
         $pdo->prepare(
             'UPDATE people SET company_id=?, full_name=?, company=?, email=?, phone=?, locale=?, category=?, safety_roles=? WHERE id=?'

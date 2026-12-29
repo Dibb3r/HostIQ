@@ -196,7 +196,7 @@ return [
     'people.category' => 'Typ',
     'people.category_help' => 'Personenkategorie (Mitarbeiter, Lieferant, Kunde, Berater, Besucher). Beeinflusst Ausweise und abrechenbare Zählungen.',
     'people.company' => 'Firma / Organisation',
-    'people.company_help' => 'Firma oder Organisation (optional), nützlich für Besucher und Lieferanten.',
+    'people.company_help' => 'Bei Mitarbeitern ist das der Firmenname. Bei Besuchern, Lieferanten und anderen die Organisation, falls nötig.',
     'people.email' => 'E-Mail',
     'people.email_help' => 'Erforderlich, wenn Sie App-Zugang zuweisen (Zugangsdaten und Benachrichtigungen).',
     'people.phone' => 'Telefon',

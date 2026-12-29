@@ -159,6 +159,12 @@ if ($editId > 0 && !$edit) {
     $st->execute([$editId]);
     $edit = $st->fetch() ?: null;
 }
+$tenantCompanyName = accCompany($pdo);
+$formCategory = (string) ($edit['category'] ?? 'employee');
+$formCompany = (string) ($edit['company'] ?? '');
+if ($formCategory === 'employee' && $tenantCompanyName !== '') {
+    $formCompany = $tenantCompanyName;
+}
 $editSafety = $edit ? hqParseSafetyRoles((string) ($edit['safety_roles'] ?? '')) : [];
 $editAppAccess = '';
 $editPrivs = [];
@@ -290,7 +296,7 @@ accLayoutStart(__('people.title'), 'admin/people.php');
             <?php if ($edit && (($edit['status'] ?? 'active') === 'blocked')): ?>
                 <p class="note"><?php echo e(__('people.blocked_note')); ?></p>
             <?php endif; ?>
-            <form class="stack" method="post">
+            <form class="stack" method="post" data-tenant-company="<?php echo e($tenantCompanyName); ?>">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="save">
                 <input type="hidden" name="id" value="<?php echo e((string) ($edit['id'] ?? 0)); ?>">
@@ -308,7 +314,7 @@ accLayoutStart(__('people.title'), 'admin/people.php');
                         </select>
                     </label>
                     <label><?php echo e(__('people.company')); ?><?php echo hqFieldHelp(__('people.company_help')); ?>
-                        <input name="company" maxlength="160" value="<?php echo e((string) ($edit['company'] ?? '')); ?>" placeholder="<?php echo e(__('common.optional')); ?>">
+                        <input name="company" maxlength="160" value="<?php echo e($formCompany); ?>" placeholder="<?php echo e(__('common.optional')); ?>" <?php echo $formCategory === 'employee' ? 'readonly' : ''; ?>>
                     </label>
                     <label><?php echo e(__('people.email')); ?><?php echo hqFieldHelp(__('people.email_help')); ?>
                         <input name="email" type="email" maxlength="190" value="<?php echo e((string) ($edit['email'] ?? '')); ?>">
@@ -419,10 +425,32 @@ accLayoutStart(__('people.title'), 'admin/people.php');
     form.querySelectorAll('input[name="app_access"]').forEach(function (el) {
         el.addEventListener('change', syncPrivs);
     });
+    var companyInput = form.querySelector('input[name="company"]');
+    var categorySelect = form.querySelector('select[name="category"]');
+    var tenantCompany = form.getAttribute('data-tenant-company') || '';
+    function syncEmployeeCompany() {
+        if (!companyInput || !categorySelect) return;
+        var isEmployee = categorySelect.value === 'employee';
+        if (isEmployee) {
+            if (tenantCompany !== '') {
+                companyInput.value = tenantCompany;
+            }
+            companyInput.readOnly = true;
+        } else {
+            companyInput.readOnly = false;
+            if (tenantCompany !== '' && companyInput.value === tenantCompany) {
+                companyInput.value = '';
+            }
+        }
+    }
+    if (categorySelect) {
+        categorySelect.addEventListener('change', syncEmployeeCompany);
+    }
     form.addEventListener('submit', function () {
         privInputs.forEach(function (el) { el.disabled = false; });
     });
     syncPrivs();
+    syncEmployeeCompany();
 })();
 </script>
 <?php accLayoutEnd(); ?>
