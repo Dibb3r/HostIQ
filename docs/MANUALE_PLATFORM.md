@@ -21,12 +21,12 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 | Voce | Path | Uso |
 |------|------|-----|
 | Dashboard | `platform/index.php` | Hub KPI + grafici (MRR, past due, preventivi, incassi in euro, pipeline per stato) · problematiche · ultimi pagamenti |
-| Tenant | `platform/tenants.php` | Crea/modifica aziende (filtri live), anagrafica fiscale, partner, Apri ambiente. In elenco il piano è quello di listino (Start/Base/Plus/Scale). |
+| Tenant | `platform/tenants.php` | Crea/modifica aziende (filtri live), anagrafica fiscale, partner, Apri ambiente. In elenco il piano è quello di listino (Start/Base/Plus/Scale). Dopo il salvataggio di un **nuovo** tenant il form si chiude e l’avviso resta sulla lista aziende. |
 | Vendite indirette | `platform/partners.php` | Partner/rivenditori **o Office Rent** (`kind`), margine, login console partner |
 | Utenti | `platform/users.php` | Account platform / partner / tenant con **login**; filtri + raggruppo per azienda |
 | Simula utenti | `platform/impersonate.php` | Simula un login **oppure** Apri ambiente su tenant anche senza utenti |
 | Piani e listino | `platform/plans.php` | €/utente, antenna, badge, tablet, accessori (costo + nota), intervento, minimi |
-| Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti. In Gestisci si vedono noleggio e durata; la stima include la rata. Il banner «offerta iniziale mancante» compare solo se il tenant non ha ancora materiale pagato. |
+| Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti. In elenco la colonna **Cliente** è il nome dell’azienda; il costo sta in **Totale cliente**. In Gestisci si vedono noleggio e durata; la stima include la rata. Il banner «offerta iniziale mancante» compare solo se il tenant non ha ancora materiale pagato. |
 | Antenne Edge | `platform/edge_devices.php` | Token per-sede per reader outdoor → HTTPS cloud (no VPN) |
 | Dashboard | `platform/index.php` | KPI / grafici hub (`includes/stats.php`) |
 | **Posta Core-One** | `platform/mail.php` | **Tua** email notifiche (`support@…`) + SMTP invio (Aruba). Non è la posta del cliente. |
@@ -61,7 +61,7 @@ Le liste lunghe (utenti, tenant, partner, log) hanno **filtri live** in cima (co
 2. **Subito dopo: Pagamenti e rinnovi** → registra l’**acquisto iniziale** (offerta che il cliente riceve via email e deve accettare). HostIQ ti porta lì automaticamente alla creazione.  
 3. **Partner di canale** = «Vendita diretta Core-One» (vuoto) oppure collega un partner.  
 4. Crea o assegna un `company_admin` (Platform → Utenti oppure dopo Aver aperto l’ambiente → Console).  
-5. **Apri ambiente cliente** → barra **teal** in alto (cliente + eventuale canale partner) → onboarding (brand, sede Ufficio/Magazzino/Cantiere, ingresso; posta opzionale). Se sede+ingresso+identità ci sono già, la console del cliente si sblocca da sola.  
+5. **Apri ambiente cliente** → barra **teal** in alto (cliente + eventuale canale partner) → onboarding (brand, sede Ufficio/Magazzino/Cantiere, ingresso; posta opzionale). Se sede+ingresso+identità ci sono già, la console del cliente si sblocca da sola. In **Schermo welcome** vedi solo la playlist di quel cliente.  
 6. Collauda kiosk e, se serve, email emergenza + allerta WhatsApp (template Meta + foto/messaggio per sede).
 
 ### 3b. Contesto UI (barre sticky)
@@ -97,13 +97,13 @@ Dettaglio operativo: `docs/MANUALE_PARTNER.md`.
 
 | Tipo | Significato |
 |------|-------------|
-| `initial` | Prima fornitura antenne + badge + base utenti + intervento installazione (default listino) |
+| `initial` | Prima fornitura antenne + badge + base utenti + intervento installazione (default listino). Un secondo acquisto iniziale è valido per una **nuova sede**: somma antenne e badge e **non** sostituisce il canone già attivo |
 | `addon` | Incrementi utenti / antenne / badge / intervento |
 | `renewal` | Canone mensile (solo utenti) |
 | Richiesta cliente (diretta) | Preventivi → `requested` → **Invia offerta** (`quoted`) → (OK commerciale fuori app) → **Segna pagato** |
 | Richiesta cliente (canale) | Notifica partner + Core-One; **il partner** emette con **Invia offerta** su `partner/quotes.php` (tu puoi intervenire da Billing). Nessun «Accetta» in-app dal cliente |
 | Add-on solo utenti | HW one-shot = 0; in mail/UI compaiono **canone listino / cliente / canale** (`/ mese`) |
-| Preventivo Platform | **Nuovo preventivo** / bozza → **Modifica** / **Invia offerta** / **Segna pagato** / **Elimina**. Al cambio piano si aggiornano utenti inclusi, badge minimi e importo intervento di listino |
+| Preventivo Platform | **Nuovo preventivo** / bozza → **Modifica** / **Invia offerta** / **Segna pagato** / **Elimina**. Il form chiede il **Cliente**. Se il cliente ha più sedi attive, l’**Acquisto iniziale** chiede anche la **Sede**. Al cambio piano si aggiornano utenti inclusi, badge minimi, intervento, tablet e accessori di listino |
 | Totali canale | Listino HW, **customer_total** (one-shot; 0 se noleggio), **channel_total** (HW 100%), **\*_monthly_cents** (SaaS), **hw_lease_***; pagamenti Core-One = channel HW (+ rinnovi con commission) |
 
 Ad ogni cambio stato (`requested` / `quoted` / `paid` / `canceled`) parte una mail:
@@ -116,7 +116,7 @@ In Billing le richieste aperte mostrano anche «via Partner» se il tenant è di
 
 **Intervento** (installazione / configurazione): default nel listino (`platform/plans.php`), modificabile in offerta. È one-shot anche se l’HW è a noleggio. Se il listino è 0, l’importo si definisce in offerta.
 
-**PDF**: all’emissione l’offerta viene archiviata come documento commerciale (logo HostIQ, intestazione Core-One o partner, cliente, tabella articoli, riga totali, IVA e riepilogo canone/noleggio) e si scarica da Billing / Preventivi / Offerte canale. Lo **storico preventivi** resta in app anche se il movimento viene eliminato. L’apertura di un PDF vecchio lo rigenera nel nuovo layout.
+**PDF**: all’emissione l’offerta viene archiviata come documento commerciale (logo HostIQ, intestazione Core-One o partner, cliente, eventuale **sede**, tabella articoli con tablet e accessori se presenti, riga totali, IVA e riepilogo canone/noleggio) e si scarica da Billing / Preventivi / Offerte canale. Lo **storico preventivi** resta in app anche se il movimento viene eliminato. L’apertura di un PDF vecchio lo rigenera nel nuovo layout.
 
 ---
 

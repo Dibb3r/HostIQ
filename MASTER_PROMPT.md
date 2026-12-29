@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 29/12/2026 — Listino: costo tablet e accessori con nota
+> **Ultimo aggiornamento:** 29/12/2026 — Manuali e registro: kiosk, welcome per tenant, billing cliente/sede, anagrafiche
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -109,12 +109,13 @@ Canale **diretto** (Core-One) e **indiretto** (partner rivende; Core-One fattura
 
 ### 4.1 Funzioni base (già in tree)
 
-Totem soft-nav, walk-in/invito, badge RFID, emergenza, media welcome, identità Pantone/hex. Ponti opzionali verso DB sale/formazione esterni: soft-fail se assenti (`SD_DB`, `FORMAZIONE_DB`).
+Totem soft-nav, walk-in/invito, badge RFID, emergenza, media welcome **per tenant** (`kiosk_media.company_id`), identità Pantone/hex. Ponti opzionali verso DB sale/formazione esterni: soft-fail se assenti (`SD_DB`, `FORMAZIONE_DB`).
 
 ### 4.2 Console HostIQ (`admin/console.php`)
 
 Pannello admin: utenti, ruolo `company_admin|reception`, privilegi CSV:
 `meetings`, `badges`, `company`, `gates`, `media`, `emergency`.
+Il login si crea da **Anagrafiche → Permessi app**. Identità aziendale non ha più il form «Utente reception». Per un dipendente, Azienda/ente = nome azienda.
 
 ### 4.3 Autenticazione aziendale + Sale
 
@@ -146,6 +147,9 @@ Seed demo: `tools/seed_demo_company.php` → **Demo SpA**.
 | Caso | Comportamento |
 |------|----------------|
 | Invito / QR | Check-in ospite (+ ack privacy) |
+| Registrati senza invito | Nome/logo azienda; referente con email/telefono oscurati; «Dove si trova» solo luoghi configurati di tutta l’azienda; Cantiere solo se ci sono zone |
+| Conferma ingresso | «Attendi qui, il referente sta arrivando.» |
+| Lingua totem | Bandiere IT/EN/FR/DE/ES/ZH; dopo il check-in torna italiano. QR/badge usano `people.locale` |
 | RFID consulente / fornitore / cliente | Ingresso permanente (referente interno obbligatorio) |
 | RFID dipendente | Bloccato: timbratura aziendale; referente H&S opzionale |
 | RFID ospite (pool) | Temporaneo riutilizzabile: n° + RFID + ingressi di **una** sede; titolare/referente al check-in visita |
@@ -166,10 +170,12 @@ Presenti nella sede/cantiere del gate (+ SW facciale se configurato). Se la racc
 ### 4.7 Billing + preventivi HW
 
 Piani, initial/addon/renewal in `platform/billing.php`.  
+Lista ordini: colonna **Cliente** = nome azienda; costo in **Totale cliente**.  
+Nuovo preventivo: chiede il **Cliente**; se il cliente ha più sedi attive, l’acquisto iniziale chiede la **Sede** (`company_orders.branch_id`). Un secondo iniziale per una nuova sede somma antenne e badge e non sostituisce il canone.  
 Cliente: `admin/quotes.php` → `requested` / `quoted` / `paid`.  
-Intervento installazione/configurazione: default `billing_plans.install_cents`, modificabile in offerta; one-shot anche con noleggio HW.  
-PDF offerta commerciale (logo, intestazione, cliente, tabella, totali e IVA) archiviato in `uploads/quotes/` e servito da `quote_pdf.php`. Storico `company_order_events`.  
-Creazione tenant: **utenti fatturati / max utenti** da `included_users` del piano (non default legacy 100/10).
+Intervento installazione/configurazione: default `billing_plans.install_cents`, modificabile in offerta; one-shot anche con noleggio HW. Tablet e accessori (costo + nota) dal listino.  
+PDF offerta commerciale (logo, intestazione, cliente, sede se presente, tabella, totali e IVA) archiviato in `uploads/quotes/` e servito da `quote_pdf.php`. Storico `company_order_events`.  
+Creazione tenant: **utenti fatturati / max utenti** da `included_users` del piano (non default legacy 100/10). Dopo il salvataggio di un nuovo tenant il form si chiude e l’avviso resta sulla lista.
 
 ### 4.8 Partner / vendite indirette
 
@@ -199,7 +205,7 @@ Creazione tenant: **utenti fatturati / max utenti** da `included_users` del pian
 | Helper | `hqSiteLexicon*` in `includes/rooms.php` |
 | UI | `admin/branches.php`, onboarding step sede |
 | Runtime | Mail host «Ospite in cantiere»; kiosk `body.is-site-cantiere`; presenti lessico |
-| Media | Stesso `kiosk_media` tenant; hint in `admin/welcome.php` |
+| Media | `kiosk_media` filtrato per `company_id` del tenant; hint in `admin/welcome.php`. Il media building Office Rent resta su `partner_id` |
 | Fuori scope ora | DPI, playlist welcome per-sede, SMS (dopo WhatsApp) |
 
 RFID / riunioni-fornitori / `accNotifyHost` / emergenza **già coprono** il caso RSPP.
@@ -270,7 +276,8 @@ Core-One
 **v0.6.8** — Listino ufficiale: Start/Base/Plus/Scale; antenna outdoor IP65 kit €549; badge €1,20; €/ut. aggressivo; architettura antenna→HTTPS cloud (no VPN default).  
 **v0.6.9** — Antenne Edge: token per-device/sede (`edge_devices`, `api/emergency.php`); agent `edge/`; stats hub Platform/Partner in prod.  
 **v0.6.10** — Compliance IT/UE: informativa privacy, accettazione ToS/DPA tenant, rate limit pubblici, IDOR emergency branch, password temp casuali, font OFL self-host, DSAR export admin, IVA esclusa in UI.  
-**v0.6.11** — Multilingua: app IT/EN/FR/DE/ES; kiosk anche 中文; bandiere sul totem; lingua predefinita in anagrafica applicata al QR/badge.
+**v0.6.11** — Multilingua: app IT/EN/FR/DE/ES; kiosk anche 中文; bandiere sul totem; lingua predefinita in anagrafica applicata al QR/badge.  
+**v0.6.12** — Totem: registrazione chiara, luoghi di tutta l’azienda, conferma «attendi il referente». Welcome isolato per tenant. Billing: cliente e sede sull’acquisto iniziale. Login reception solo da Anagrafiche.
 
 ### Completato
 
@@ -284,10 +291,10 @@ Core-One
 | WhatsApp emergenza | Meta Cloud API; messaggio/foto/mode per sede; board + auto |
 | Sale | Prenotazioni + Graph/Teams e Google Calendar/Meet soft-fail |
 | Billing + preventivi HW | Listino + quotes; tablet e accessori; intervento; PDF offerta (logo, anagrafiche, tabella, totali, IVA) + storico; mail cliente+Core-One(+partner); UI billing tab |
-| Anagrafiche | Accesso app + privilegi + ruoli H&S (RLS/RSPP/…) |
+| Anagrafiche | Accesso app + privilegi + ruoli H&S (RLS/RSPP/…); dipendente → ente = nome azienda |
 | Zone | Voce unica Ufficio / Magazzino / Cantiere; area visita `cantiere` |
 | Badge RFID | Stock acquistati; form ospite/anagrafica/referente; unicità `(company_id, numero/RFID)`; 1 persona→1 badge; QR `badge.php` + TCPDF vendored |
-| Identità aziendale | Nome/logo/Pantone (ex «Identità cliente»); Schermo welcome OK |
+| Identità aziendale | Nome/logo/Pantone (ex «Identità cliente»); Schermo welcome = playlist del solo tenant |
 | Privacy / audit / export | Ack, retention, anonymize, audit_log, CSV |
 | Onboarding | Wizard + auto-complete se prerequisiti ok; posta opzionale |
 | Partner | Canale indiretto + offerte + Apri ambiente + markup/noleggio (collaudo OK) |
@@ -437,6 +444,7 @@ Vedi **§1b**. Bugfix automatici; feature serie da concordare.
 13. Feature serie: **concordare** prima di commit/prod (§1b) — Eventi v1 e Office Rent v1 già in prodotto 17/12  
 14. **Sale:** prenotazione e inviti da HostIQ (picker interni + esterni). Sync ingresso da Outlook/Google Calendar non in questa fase. Tasto Teams o Meet in base al provider posta.  
 15. **Lingue:** app = IT/EN/FR/DE/ES; kiosk = le stesse + 中文. Welcome totem torna in italiano per il visitatore successivo. QR/badge applicano `people.locale`.
+16. **Welcome:** un cliente vede solo i propri media. **Acquisto iniziale:** ripetibile per una nuova sede; con più sedi la Platform chiede quale. **Login reception:** da Anagrafiche, non da Identità aziendale.
 
 ---
 
@@ -459,10 +467,21 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 29/12/2026 | Manuali e MASTER allineati: kiosk 23/12, multilingua, welcome per tenant, billing cliente/sede, login da Anagrafiche, ente dipendente |
+| 29/12/2026 | Anagrafiche: se Dipendente, Azienda/ente si compila col nome dell’azienda |
+| 29/12/2026 | Identità aziendale: tolto il form Utente reception; il login si crea da Anagrafiche |
+| 29/12/2026 | Schermo welcome: playlist isolata per tenant; un cliente non vede i media degli altri |
+| 29/12/2026 | Preventivo Platform: chiede il cliente e, con più sedi, la sede dell’acquisto iniziale; un secondo iniziale somma HW senza sostituire il canone |
+| 29/12/2026 | Billing: colonna Cliente = nome azienda; il costo è in Totale cliente |
+| 29/12/2026 | Nuovo tenant: dopo il salvataggio il form si chiude e l’avviso resta sulla lista |
+| 29/12/2026 | Totem: bandiere più larghe e CTA fuori dal tocco lingua sul tablet |
 | 29/12/2026 | Listino: costo tablet e costo accessori con nota; il preventivo e il PDF li riprendono dal piano |
 | 29/12/2026 | Git pull web: `.git` scrivibile da www-data, chiave in `/var/www/git-ssh`, alias GitHub nel container, placeholder uploads ripristinati |
 | 29/12/2026 | Git pull: git nel container e codice di uscita PHP corretto, così il branch si legge |
 | 29/12/2026 | Multilingua locale: kiosk bandiere IT/EN/FR/DE/ES/ZH, lingua predefinita anagrafica + auto QR, app senza cinese. Feature seria: niente commit/prod senza OK |
+| 23/12/2026 | Totem conferma ingresso: «Attendi qui, il referente sta arrivando.» |
+| 23/12/2026 | Totem: «Dove si trova» elenca zone e sale di tutta l’azienda, anche se il varco è su un’altra sede |
+| 23/12/2026 | Totem Registrati: nome/logo azienda, referente con contatti oscurati, solo luoghi configurati |
 | 22/12/2026 | PDF preventivo: offerta commerciale con logo HostIQ, intestazione, cliente, tabella articoli, totali e IVA |
 | 22/12/2026 | Billing: «Nuovo preventivo»; al cambio piano si compilano utenti, badge minimi e intervento di listino |
 | 22/12/2026 | Catalogo: Piano base legacy → Base; elenco tenant mostra il piano di listino; banner offerta iniziale solo senza materiale pagato |

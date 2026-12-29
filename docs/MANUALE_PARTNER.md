@@ -68,7 +68,8 @@ L’affittuario invita ospiti dal proprio ambiente; non gestisce lo stock spazi 
 
 La console partner / Platform usano il **tema HostIQ** (verde prodotto); i colori Pantone del cliente valgono solo **dentro** l’ambiente di quel tenant.
 
-Dentro l’ambiente cliente usi le stesse schermate del responsabile azienda. Guida: `docs/MANUALE_COMPANY_ADMIN.md`.
+Dentro l’ambiente cliente usi le stesse schermate del responsabile azienda. Guida: `docs/MANUALE_COMPANY_ADMIN.md`.  
+**Schermo welcome** mostra solo la playlist di quel cliente. Il login reception del cliente si crea da **Anagrafiche → Permessi app**. Sul totem il visitatore sceglie la lingua con le bandiere; in anagrafica la lingua predefinita vale per QR e badge.
 
 Per clienti **cantiere / RSPP**: in Sedi imposta **Tipo = Cantiere** (stessi flussi RFID/notify/emergenza, testi e tema totem diversi). Dettaglio in `MANUALE_COMPANY_ADMIN.md` §5b.  
 Allerte WhatsApp e **punto di raccolta sono per sede** (messaggio + foto + modalità Con tasto/Automatico): vedi §5c e §6 del manuale company admin.
@@ -98,7 +99,7 @@ Tutti **bozze** fino a revisione avvocato.
 
 | Voce | Formula |
 |------|---------|
-| Listino Core-One | Prezzi piano (antenna outdoor kit, badge, utente/mese; catalogo Start/Base/Plus/Scale) |
+| Listino Core-One | Prezzi piano (antenna outdoor kit, badge, tablet, accessori con nota, utente/mese; catalogo Start/Base/Plus/Scale) |
 | Fattura **Core-One → te (HW)** | `100% listino` (recupero materiale RFID) |
 | Fattura **Core-One → te (canone SaaS)** | `listino_canone × margine_Core-One%` (es. 50%) |
 | Offerta **tu → cliente** | `listino × (1 + tuo_markup%)` (markup entro il tetto Platform) |
@@ -118,7 +119,7 @@ Tutti **bozze** fino a revisione avvocato.
    Flash «Segnato pagato»: se le mail falliscono vedi solo un conteggio; il dettaglio è in Platform → Log email.
 
 Su canale l’offerta ufficiale la emetti **tu**, non Core-One (Platform può comunque intervenire in supporto).  
-L’intervento di installazione/configurazione parte dal listino e lo puoi correggere in offerta (one-shot, anche con noleggio HW). Dopo **Invia offerta** il PDF è scaricabile dalla riga; lo storico resta in Offerte canale. Il PDF riporta i prezzi cliente (markup incluso). Sul noleggio la rata è separata dal canone SaaS.
+L’intervento di installazione/configurazione parte dal listino e lo puoi correggere in offerta (one-shot, anche con noleggio HW). Tablet e accessori (costo + nota) partono dal piano e finiscono nel preventivo e nel PDF. Dopo **Invia offerta** il PDF è scaricabile dalla riga; lo storico resta in Offerte canale. Il PDF riporta i prezzi cliente (markup incluso) e, se indicata, la sede. Sul noleggio la rata è separata dal canone SaaS.
 
 Core-One può **collegare/scollegare** clienti al tuo canale da Platform → Vendite indirette → Modifica partner (o da Aziende → Partner di canale).
 

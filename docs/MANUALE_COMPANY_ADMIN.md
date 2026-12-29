@@ -38,18 +38,24 @@ Non appena identità + sede + ingresso sono ok, la **console si sblocca da sola*
 | **Sedi** | Linguette **Sedi / Ingressi / Zone / Badge / Antenne Edge**. Sequenza sede → ingresso → badge. In Antenne Edge la sezione Collocazione indica azienda, sede e posizione di montaggio | Admin vede tutte le linguette. Reception vede solo **Ingressi** con `gates` e **Badge** con `badges` |
 | **Sale riunioni** (config catalogo) | Sale per sede / calendario sala | Admin, oppure `meetings` |
 | **Autenticazione aziendale** | Posta + WhatsApp | **Solo admin** (non basta `meetings`) |
-| **Identità aziendale** | Nome, logo, Pantone/hex + privacy | Admin, oppure `company` |
+| **Identità aziendale** | Nome, logo, Pantone/hex + privacy. Non crea utenti | Admin, oppure `company` |
 | **Preventivi hardware** | Richiesta utenti / antenne / badge | Solo admin |
-| **Schermo welcome** | Media kiosk | Admin, oppure `media` |
+| **Schermo welcome** | Playlist media **solo di questa azienda** | Admin, oppure `media` |
+
+In basso nella barra laterale c’è **Lingua**: Italiano, English, Français, Deutsch, Español. Il cinese non compare nell’app: vale solo sul totem.
 
 ### 3.1 Anagrafica ≠ utente di login
 
 | Concetto | Dove | Cosa è |
 |----------|------|--------|
-| **Anagrafica** | Anagrafiche | Persona in sede (dipendente, fornitore, …): badge, presenti, ruoli H&S |
+| **Anagrafica** | Anagrafiche | Persona in sede (dipendente, fornitore, …): badge, presenti, ruoli H&S, lingua predefinita |
 | **Accesso app** | Stesso form, sezione *Permessi app* | Crea/aggiorna l’account in `users` (Receptionist o Amministratore) |
 | **Utenti** | Console → Utenti e privilegi | Solo chi ha un **login** |
 | **Simula utenti** (Platform) | `platform/impersonate.php` | Solo account login attivi |
+
+Il login reception si crea da **Anagrafiche → Permessi app**, non da Identità aziendale.  
+Se la tipologia è **Dipendente**, **Azienda / ente** si compila da solo con il nome dell’azienda. Per visitatori, fornitori e altri l’ente si scrive a mano, se serve.  
+La **lingua predefinita** dell’anagrafica è quella che il totem usa quando la persona inquadra il QR o il badge.
 
 «Addetto evacuazione» (e gli altri ruoli sicurezza) **non** creano il login.  
 Senza accesso app l’elenco Anagrafiche mostra **Senza login**: quella persona non compare in Console né in Simula utenti.
@@ -107,7 +113,11 @@ Senza template Meta approvato l’invio business-initiated non parte.
 ## 5. Kiosk e badge
 
 - Il totem mostra nome azienda e sede del **varco** (token ingresso), anche se un admin è già loggato su un altro tenant.
-- Walk-in / invito QR: check-in ospite con **ack informativa privacy** obbligatorio.  
+- Sullo schermo idle ci sono le **bandiere** Italiano, English, Français, Deutsch, Español e 中文. Dopo il check-in il totem torna in italiano per il visitatore successivo.
+- **Registrati** senza invito: il totem mostra nome e logo dell’azienda e chiede di compilare i campi. In **Chi lo riceve** digiti il referente: email e telefono compaiono **oscurati**. In **Dove si trova** vedi solo i luoghi configurati dell’azienda (zone e sale di **tutte** le sedi, anche se il varco è su un’altra sede). **Cantiere** compare solo se esiste almeno una zona cantiere.
+- Dopo l’ingresso la conferma dice **«Attendi qui, il referente sta arrivando.»**
+- Walk-in / invito QR: check-in ospite con **ack informativa privacy** obbligatorio.
+- **Schermo welcome**: ogni azienda vede e modifica solo la propria playlist. Un video o una foto di un altro cliente non compare.  
 - RFID **consulente/fornitore/cliente**: ingresso permanente (**referente interno obbligatorio**, scelto da menù dipendenti; email/telefono dal referente).  
 - RFID **dipendente**: bloccato al totem ospiti (timbratura aziendale); selezioni il dipendente dall’anagrafica; **referente interno opzionale** (H&S / sicurezza).  
 - RFID **ospite (pool)**: badge temporanei da lasciare in reception. In **Nuovo** scegli tipo Ospite, **numero**, **codice RFID** e gli ingressi di **una sola sede**. Al check-in walk-in/invito il visitatore si identifica e il totem dice **Prendi il badge n° X**. In visita entra ed esce solo dall’ingresso del check-in.  
@@ -180,7 +190,7 @@ Voce menu **Eventi** (`admin/events.php`) — admin o privilegio `meetings`.
 4. **Report** in dettaglio evento (attesi / in / out) + **Export CSV**. Capienza: avviso soft (non blocca il check-in).  
 5. **Emergenza** = sempre quella della **sede** dell’evento (nessuna procedura separata).
 
-Lo schermo welcome resta quello aziendale (Schermo welcome); in idle compare anche il **titolo evento** se live.
+Lo schermo welcome resta quello **di questa azienda** (Schermo welcome); in idle compare anche il **titolo evento** se live.
 
 ---
 
@@ -251,7 +261,7 @@ Non sono contratti firmati finché non validati legalmente.
 - La pagina **Entra** (`/login.php`) è sempre brand **HostIQ** (non il nome/logo del tuo tenant).  
 - Non condividere token kiosk in chiaro fuori dalla sede.  
 - Reception con privilegi minimi: spunta solo i moduli necessari; verifica con Simula utenti.  
-- Per dare un login: Anagrafiche → Permessi app ≠ «Nessun accesso» + email valida.  
+- Per dare un login: Anagrafiche → Permessi app ≠ «Nessun accesso» + email valida. Identità aziendale non crea l’utente reception.  
 - Password: rispetta cambio obbligatorio al primo accesso.  
 - Dopo variazioni posta o ingressi, fai una prova check-in.  
  
