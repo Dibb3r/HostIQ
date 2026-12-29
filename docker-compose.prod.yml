@@ -18,6 +18,7 @@ services:
     volumes:
       - .:/var/www/html
       - hostiq_uploads:/var/www/html/uploads
+      - /var/www/git-ssh:/var/www/git-ssh:ro
     depends_on:
       db:
         condition: service_healthy

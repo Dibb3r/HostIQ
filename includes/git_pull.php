@@ -323,8 +323,7 @@ function gitPullBuildInvocation(string $repo, array $gitArgs, bool $forRemote): 
     }
 
     if ($forRemote && $ssh['key'] !== '' && !$usedSudo) {
-        $env['GIT_SSH_COMMAND'] = 'ssh -i ' . escapeshellarg($ssh['key'])
-            . ' -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes';
+        $env['GIT_SSH_COMMAND'] = gitPullSshCommand($ssh['key']);
     } elseif ($forRemote && $ssh['key'] === '') {
         $hints[] = 'Nessuna chiave SSH risolta. Imposta git_ssh_key=/var/www/git-ssh/github in config.local.php.';
     }
@@ -507,8 +506,15 @@ function gitPullRun(string $repo, array $gitArgs, int $timeoutSec = 60, bool $fo
  */
 function gitPullSshCommand(string $keyPath): string
 {
-    return 'ssh -i ' . $keyPath
-        . ' -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new';
+    $cmd = 'ssh';
+    $config = '/var/www/git-ssh/config';
+    if (is_readable($config)) {
+        $cmd .= ' -F ' . escapeshellarg($config);
+    }
+    return $cmd
+        . ' -i ' . escapeshellarg($keyPath)
+        . ' -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new'
+        . ' -o UserKnownHostsFile=/tmp/hostiq-github-known-hosts';
 }
 
 /**
