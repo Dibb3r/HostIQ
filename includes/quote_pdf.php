@@ -261,6 +261,14 @@ function hqQuotePdfOfferData(PDO $pdo, array $order): array
     if (($fiscal['billing_email'] ?? '') !== '') {
         $customerLines[] = $fiscal['billing_email'];
     }
+    $branchName = trim((string) ($order['branch_name'] ?? ''));
+    if ($branchName === '' && (int) ($order['branch_id'] ?? 0) > 0 && function_exists('hqBranchById')) {
+        $branchRow = hqBranchById($pdo, (int) $order['branch_id']);
+        $branchName = trim((string) ($branchRow['name'] ?? ''));
+    }
+    if ($branchName !== '') {
+        $customerLines[] = 'Sede: ' . $branchName;
+    }
 
     $amounts = function_exists('hqBillingResolveOrderAmounts')
         ? hqBillingResolveOrderAmounts($pdo, $order)

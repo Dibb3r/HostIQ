@@ -29,6 +29,9 @@ function hqBillingEnsureSchema(PDO $pdo): void
           antenna_cents INT UNSIGNED NOT NULL DEFAULT 0,
           badge_cents INT UNSIGNED NOT NULL DEFAULT 0,
           install_cents INT UNSIGNED NOT NULL DEFAULT 0,
+          tablet_cents INT UNSIGNED NOT NULL DEFAULT 0,
+          accessories_cents INT UNSIGNED NOT NULL DEFAULT 0,
+          accessories_note VARCHAR(500) NOT NULL DEFAULT '',
           badge_extra_min INT UNSIGNED NOT NULL DEFAULT 20,
           active TINYINT(1) NOT NULL DEFAULT 1,
           sort_order INT NOT NULL DEFAULT 0,
@@ -154,6 +157,12 @@ function hqBillingEnsureSchema(PDO $pdo): void
             'install_note' => "ALTER TABLE company_orders ADD COLUMN install_note VARCHAR(255) NOT NULL DEFAULT '' AFTER note",
             'pdf_file' => "ALTER TABLE company_orders ADD COLUMN pdf_file VARCHAR(190) NOT NULL DEFAULT '' AFTER install_note",
             'pdf_rev' => "ALTER TABLE company_orders ADD COLUMN pdf_rev INT UNSIGNED NOT NULL DEFAULT 0 AFTER pdf_file",
+            'branch_id' => "ALTER TABLE company_orders ADD COLUMN branch_id INT UNSIGNED NULL AFTER company_id",
+            'tablets_qty' => "ALTER TABLE company_orders ADD COLUMN tablets_qty INT UNSIGNED NOT NULL DEFAULT 0 AFTER badges_qty",
+            'tablet_unit_cents' => "ALTER TABLE company_orders ADD COLUMN tablet_unit_cents INT UNSIGNED NOT NULL DEFAULT 0 AFTER badge_unit_cents",
+            'tablets_amount_cents' => "ALTER TABLE company_orders ADD COLUMN tablets_amount_cents INT NOT NULL DEFAULT 0 AFTER badges_amount_cents",
+            'accessories_amount_cents' => "ALTER TABLE company_orders ADD COLUMN accessories_amount_cents INT NOT NULL DEFAULT 0 AFTER tablets_amount_cents",
+            'accessories_note' => "ALTER TABLE company_orders ADD COLUMN accessories_note VARCHAR(500) NOT NULL DEFAULT '' AFTER install_note",
         ] as $col => $sql
     ) {
         try {
@@ -173,6 +182,22 @@ function hqBillingEnsureSchema(PDO $pdo): void
         }
     } catch (Throwable $e) {
         // ignore
+    }
+    foreach (
+        [
+            'tablet_cents' => "ALTER TABLE billing_plans ADD COLUMN tablet_cents INT UNSIGNED NOT NULL DEFAULT 0 AFTER install_cents",
+            'accessories_cents' => "ALTER TABLE billing_plans ADD COLUMN accessories_cents INT UNSIGNED NOT NULL DEFAULT 0 AFTER tablet_cents",
+            'accessories_note' => "ALTER TABLE billing_plans ADD COLUMN accessories_note VARCHAR(500) NOT NULL DEFAULT '' AFTER accessories_cents",
+        ] as $col => $sql
+    ) {
+        try {
+            $exists = $pdo->query("SHOW COLUMNS FROM billing_plans LIKE " . $pdo->quote($col))->fetch();
+            if (!$exists) {
+                $pdo->exec($sql);
+            }
+        } catch (Throwable $e) {
+            // ignore
+        }
     }
     try {
         $pdo->exec(
@@ -1189,6 +1214,12 @@ function hqBillingPlaceOrder(
         return ['ok' => false, 'error' => 'Nessun piano listino configurato.'];
     }
 
+    $branch = hqBillingResolveOrderBranch($pdo, $companyId, $kind, $in);
+    if (empty($branch['ok'])) {
+        return ['ok' => false, 'error' => (string) ($branch['error'] ?? 'Sede non valida.')];
+    }
+    $branchId = (int) ($branch['branch_id'] ?? 0);
+
     // Addon = delta (utenti/antenne/badge). Il minimo badge del listino vale
     // sull’acquisto iniziale, non sulle richieste incrementali / preventivi.
     if ($kind === 'addon') {
@@ -1293,13 +1324,14 @@ function hqBillingPlaceOrder(
     ]);
     $orderId = (int) $pdo->lastInsertId();
     hqBillingPersistInstall($pdo, $orderId, $quote);
+    hqBillingPersistOrderBranch($pdo, $orderId, $branchId);
     hqBillingLogOrderEvent($pdo, $orderId, $companyId, 'created', '', $status, hqBillingOrderDetailBits($quote));
     if (in_array($status, ['quoted', 'paid'], true) && function_exists('hqQuotePdfStore')) {
         hqQuotePdfStore($pdo, $orderId);
     }
 
     if ($status === 'paid') {
-        hqBillingApplyOrderToCompany($pdo, $companyId, $kind, $quote, (int) $plan['id']);
+        hqBillingApplyOrderToCompany($pdo, $companyId, $kind, $quote, (int) $plan['id'], $orderId);
     }
 
     $paymentId = 0;
@@ -1378,6 +1410,14 @@ function hqBillingUpdateOrder(
     if (!in_array($kind, ['initial', 'addon', 'renewal'], true)) {
         $kind = (string) ($order['kind'] ?? 'initial');
     }
+    if (!array_key_exists('branch_id', $in)) {
+        $in['branch_id'] = (int) ($order['branch_id'] ?? 0);
+    }
+    $branch = hqBillingResolveOrderBranch($pdo, $companyId, $kind, $in);
+    if (empty($branch['ok'])) {
+        return ['ok' => false, 'error' => (string) ($branch['error'] ?? 'Sede non valida.')];
+    }
+    $branchId = (int) ($branch['branch_id'] ?? 0);
     if ($kind === 'addon') {
         $in['employees_declared'] = (int) ($company['employees_declared'] ?? 0);
     }
@@ -1472,13 +1512,14 @@ function hqBillingUpdateOrder(
         $orderId,
     ]);
     hqBillingPersistInstall($pdo, $orderId, $quote);
+    hqBillingPersistOrderBranch($pdo, $orderId, $branchId);
     hqBillingLogOrderEvent($pdo, $orderId, $companyId, 'updated', $fromStatus, $status, hqBillingOrderDetailBits($quote));
     if (in_array($status, ['quoted', 'paid', 'pending'], true) && function_exists('hqQuotePdfStore')) {
         hqQuotePdfStore($pdo, $orderId);
     }
 
     if ($status === 'paid') {
-        hqBillingApplyOrderToCompany($pdo, $companyId, $kind, $quote, (int) $plan['id']);
+        hqBillingApplyOrderToCompany($pdo, $companyId, $kind, $quote, (int) $plan['id'], $orderId);
     }
 
     // Allinea pagamento collegato (importo canale se partner)
@@ -1569,10 +1610,11 @@ function hqBillingOrderById(PDO $pdo, int $orderId): ?array
         return null;
     }
     $st = $pdo->prepare(
-        'SELECT o.*, c.name AS company_name, p.name AS plan_name
+        'SELECT o.*, c.name AS company_name, p.name AS plan_name, b.name AS branch_name
          FROM company_orders o
          INNER JOIN companies c ON c.id = o.company_id
          LEFT JOIN billing_plans p ON p.id = o.plan_id
+         LEFT JOIN branches b ON b.id = o.branch_id
          WHERE o.id = ?'
     );
     $st->execute([$orderId]);
@@ -2348,7 +2390,8 @@ function hqBillingMarkOrderPaid(PDO $pdo, int $orderId): array
         (int) $order['company_id'],
         (string) $order['kind'],
         $quote,
-        (int) ($order['plan_id'] ?? 0)
+        (int) ($order['plan_id'] ?? 0),
+        $orderId
     );
     $paidAt = function_exists('accNow') ? accNow() : date('Y-m-d H:i:s');
     $pdo->prepare(
@@ -2514,7 +2557,7 @@ function hqBillingOpenRequests(PDO $pdo, int $companyId = 0): array
 /**
  * @param array<string,mixed> $quote
  */
-function hqBillingApplyOrderToCompany(PDO $pdo, int $companyId, string $kind, array $quote, int $planId): void
+function hqBillingApplyOrderToCompany(PDO $pdo, int $companyId, string $kind, array $quote, int $planId, int $orderId = 0): void
 {
     $company = hqCompanyById($pdo, $companyId);
     if (!$company) {
@@ -2531,6 +2574,30 @@ function hqBillingApplyOrderToCompany(PDO $pdo, int $companyId, string $kind, ar
     }
 
     if ($kind === 'initial') {
+        $otherInitial = 0;
+        if ($orderId > 0) {
+            $stPrev = $pdo->prepare(
+                "SELECT COUNT(*) FROM company_orders
+                 WHERE company_id = ? AND id <> ? AND kind = 'initial' AND status = 'paid'"
+            );
+            $stPrev->execute([$companyId, $orderId]);
+            $otherInitial = (int) $stPrev->fetchColumn();
+        }
+        // Nuova sede: somma antenne e badge, senza sostituire il canone già attivo.
+        if ($otherInitial > 0) {
+            $pdo->prepare(
+                'UPDATE companies SET
+                    antennas_qty = antennas_qty + ?,
+                    badges_qty = badges_qty + ?,
+                    billing_status = \'ok\'
+                 WHERE id = ?'
+            )->execute([
+                (int) $quote['antennas'],
+                (int) $quote['badges'],
+                $companyId,
+            ]);
+            return;
+        }
         $pdo->prepare(
             'UPDATE companies SET plan_id=?, plan=?, billed_users=?, antennas_qty=?, badges_qty=?,
                 employees_declared=?, max_users=?, billing_status=\'ok\' WHERE id=?'
@@ -2585,10 +2652,11 @@ function hqBillingOrders(PDO $pdo, int $companyId = 0): array
     hqBillingEnsureSchema($pdo);
     if ($companyId > 0) {
         $st = $pdo->prepare(
-            'SELECT o.*, c.name AS company_name, p.name AS plan_name
+            'SELECT o.*, c.name AS company_name, p.name AS plan_name, b.name AS branch_name
              FROM company_orders o
              INNER JOIN companies c ON c.id = o.company_id
              LEFT JOIN billing_plans p ON p.id = o.plan_id
+             LEFT JOIN branches b ON b.id = o.branch_id
              WHERE o.company_id = ?
              ORDER BY o.created_at DESC LIMIT 100'
         );
@@ -2596,10 +2664,11 @@ function hqBillingOrders(PDO $pdo, int $companyId = 0): array
         return $st->fetchAll() ?: [];
     }
     return $pdo->query(
-        'SELECT o.*, c.name AS company_name, p.name AS plan_name
+        'SELECT o.*, c.name AS company_name, p.name AS plan_name, b.name AS branch_name
          FROM company_orders o
          INNER JOIN companies c ON c.id = o.company_id
          LEFT JOIN billing_plans p ON p.id = o.plan_id
+         LEFT JOIN branches b ON b.id = o.branch_id
          ORDER BY o.created_at DESC LIMIT 100'
     )->fetchAll() ?: [];
 }
@@ -2720,7 +2789,52 @@ function hqBillingOrderDetailBits(array $row): string
         }
         $bits[] = $label;
     }
+    $branchName = trim((string) ($row['branch_name'] ?? ''));
+    if ($branchName !== '') {
+        $bits[] = 'sede ' . $branchName;
+    }
     return $bits ? implode(' · ', $bits) : '—';
+}
+
+/**
+ * Sede dell'ordine. Con più sedi attive, l'acquisto iniziale da platform la richiede.
+ *
+ * @param array<string,mixed> $in
+ * @return array{ok:bool,branch_id?:int,error?:string}
+ */
+function hqBillingResolveOrderBranch(PDO $pdo, int $companyId, string $kind, array $in): array
+{
+    $branches = function_exists('hqLocalBranches') ? hqLocalBranches($pdo, true, $companyId) : [];
+    $branchId = (int) ($in['branch_id'] ?? 0);
+    $source = (string) ($in['source'] ?? 'platform');
+    if ($branchId > 0) {
+        foreach ($branches as $branch) {
+            if ((int) ($branch['id'] ?? 0) === $branchId) {
+                return ['ok' => true, 'branch_id' => $branchId];
+            }
+        }
+        return ['ok' => false, 'error' => 'La sede selezionata non appartiene a questo cliente.'];
+    }
+    if (count($branches) === 1) {
+        return ['ok' => true, 'branch_id' => (int) $branches[0]['id']];
+    }
+    if ($kind === 'initial' && $source === 'platform' && count($branches) > 1) {
+        return ['ok' => false, 'error' => 'Seleziona la sede per cui stai facendo l’acquisto iniziale.'];
+    }
+    return ['ok' => true, 'branch_id' => 0];
+}
+
+function hqBillingPersistOrderBranch(PDO $pdo, int $orderId, int $branchId): void
+{
+    if ($orderId <= 0) {
+        return;
+    }
+    try {
+        $pdo->prepare('UPDATE company_orders SET branch_id = ? WHERE id = ?')
+            ->execute([$branchId > 0 ? $branchId : null, $orderId]);
+    } catch (Throwable $e) {
+        // colonna non ancora migrata
+    }
 }
 
 /** @param array<string,mixed> $quote */

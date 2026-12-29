@@ -106,6 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'badges_qty' => (int) ($_POST['badges_qty'] ?? 0),
                     'install_qty' => !empty($_POST['install']) ? 1 : 0,
                     'install_note' => trim((string) ($_POST['install_note'] ?? '')),
+                    'branch_id' => (int) ($_POST['branch_id'] ?? 0),
                 ];
                 if (array_key_exists('install_unit_eur', $_POST) && trim((string) $_POST['install_unit_eur']) !== '') {
                     $in['install_unit_cents'] = hqBillingParseEurToCents((string) $_POST['install_unit_eur']);
@@ -226,6 +227,7 @@ if ($editOrderId > 0 && $billingDraft === []) {
             'plan_id' => (int) $editOrder['plan_id'],
             'hw_payment_mode' => (string) ($editOrder['hw_payment_mode'] ?? 'upfront'),
             'hw_lease_months' => (int) ($editOrder['hw_lease_months'] ?? 24),
+            'branch_id' => (int) ($editOrder['branch_id'] ?? 0),
             'order_id' => $editOrderId,
         ];
     }
@@ -262,6 +264,11 @@ $formLeaseMonths = (int) ($billingDraft['hw_lease_months'] ?? 24);
 if (!in_array($formLeaseMonths, [12, 24, 36], true)) {
     $formLeaseMonths = 24;
 }
+$companyBranches = $companyId > 0 && function_exists('hqLocalBranches')
+    ? hqLocalBranches($pdo, true, $companyId)
+    : [];
+$needBranchChoice = count($companyBranches) > 1;
+$formBranchId = (int) ($billingDraft['branch_id'] ?? 0);
 if ($formKind === 'initial') {
     $minBadges = $plan ? hqBillingMinBadges($plan, $formEmployees) : $minBadges;
 }
@@ -305,6 +312,10 @@ $hqBillingQtyBits = static function (array $row): string {
     }
     if ((int) ($row['install_qty'] ?? 0) > 0) {
         $bits[] = 'intervento';
+    }
+    $branchName = trim((string) ($row['branch_name'] ?? ''));
+    if ($branchName !== '') {
+        $bits[] = 'sede ' . $branchName;
     }
     return $bits ? implode(' · ', $bits) : '—';
 };
@@ -668,12 +679,13 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             <div>
                 <h2 id="billing-form-title"><?php echo $isEditingOrder ? 'Modifica preventivo' : 'Nuovo preventivo'; ?></h2>
                 <p class="hq-muted">
+                    Cliente: <?php echo e((string) ($company['name'] ?? '')); ?>.
                     <?php if ($isEditingOrder): ?>
                         Aggiorna quantità, piano o stato; poi salva. L’offerta parte solo con «Invia offerta».
                     <?php elseif (!$hasInitialPaid): ?>
                         Acquisto iniziale → offerta email al cliente.
                     <?php else: ?>
-                        Totale one-shot (antenne + badge); canone mensile separato.
+                        Un nuovo acquisto iniziale vale per una sede. Totale one-shot (antenne + badge); canone mensile separato.
                     <?php endif; ?>
                 </p>
             </div>
@@ -688,13 +700,36 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                   data-badge-extra="<?php echo (int) $plan['badge_extra_min']; ?>">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="<?php echo $isEditingOrder ? 'update_order' : 'order'; ?>">
-                <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
                 <?php if ($isEditingOrder): ?>
+                    <input type="hidden" name="company_id" value="<?php echo (int) $companyId; ?>">
                     <input type="hidden" name="order_id" value="<?php echo (int) $editOrderId; ?>">
                     <input type="hidden" name="return_tab" value="orders">
                 <?php endif; ?>
                 <p class="banner is-err" id="billing-form-error" hidden role="alert"></p>
                 <div class="hq-form-grid hq-form-grid-3">
+                    <label>Cliente<?php echo hqFieldHelp('Azienda per cui stai facendo il preventivo. Cambiandola si riapre il form con i dati di quel cliente.'); ?>
+                        <?php if ($isEditingOrder): ?>
+                            <input type="text" value="<?php echo e((string) ($company['name'] ?? '')); ?>" readonly>
+                        <?php else: ?>
+                            <select name="company_id" id="billing-client" required>
+                                <?php foreach ($companies as $c): ?>
+                                    <option value="<?php echo (int) $c['id']; ?>" <?php echo (int) $c['id'] === $companyId ? 'selected' : ''; ?>>
+                                        <?php echo e((string) $c['name']); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        <?php endif; ?>
+                    </label>
+                    <label class="billing-field-branch"<?php echo ($needBranchChoice && $formKind === 'initial') ? '' : ' hidden'; ?>>Sede<?php echo hqFieldHelp('Sede per cui vale questo acquisto iniziale. Obbligatoria se il cliente ha più sedi.'); ?>
+                        <select name="branch_id" id="billing-branch" data-needed="<?php echo $needBranchChoice ? '1' : '0'; ?>"<?php echo ($needBranchChoice && $formKind === 'initial') ? '' : ' disabled'; ?>>
+                            <option value="">Seleziona la sede</option>
+                            <?php foreach ($companyBranches as $branch): ?>
+                                <option value="<?php echo (int) $branch['id']; ?>" <?php echo (int) $branch['id'] === $formBranchId ? 'selected' : ''; ?>>
+                                    <?php echo e((string) $branch['name']); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
                     <label>Tipo<?php echo hqFieldHelp('initial = avvio; addon = extras; renewal = rinnovo mensile utenti.'); ?>
                         <select name="kind" id="billing-kind">
                             <option value="initial" <?php echo $formKind === 'initial' ? 'selected' : ''; ?>>Acquisto iniziale</option>
@@ -866,15 +901,24 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         errEl.hidden = false;
         errEl.textContent = msg;
     }
-    function validateInitial() {
+    function validateInitial(strict) {
         var u = units();
         var kind = kindEl.value;
+        var branchEl = document.getElementById('billing-branch');
         if (kind !== 'initial') {
             badEl.setCustomValidity('');
             antEl.setCustomValidity('');
+            if (branchEl) branchEl.setCustomValidity('');
             showError('');
             return true;
         }
+        if (strict && branchEl && branchEl.getAttribute('data-needed') === '1' && !branchEl.disabled && !branchEl.value) {
+            var branchMsg = 'Seleziona la sede per cui stai facendo l’acquisto iniziale.';
+            branchEl.setCustomValidity(branchMsg);
+            showError(branchMsg);
+            return false;
+        }
+        if (branchEl) branchEl.setCustomValidity('');
         var emp = Math.max(0, Number(empEl.value || 0));
         var ant = Math.max(0, Number(antEl.value || 0));
         var bad = Math.max(0, Number(badEl.value || 0));
@@ -908,6 +952,14 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         minEl.textContent = String(minBad);
 
         setVisible('.billing-field-employees', kind === 'initial');
+        var branchWrap = document.querySelector('.billing-field-branch');
+        var branchEl = document.getElementById('billing-branch');
+        var branchOn = kind === 'initial' && branchEl && branchEl.getAttribute('data-needed') === '1';
+        if (branchWrap) branchWrap.hidden = !branchOn;
+        if (branchEl) {
+            branchEl.disabled = !branchOn;
+            branchEl.required = false;
+        }
         setVisible('.billing-field-antennas', kind !== 'renewal');
         setVisible('.billing-field-badges', kind !== 'renewal');
         setVisible('.billing-field-users', true);
@@ -970,9 +1022,12 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         summary.textContent = msg;
     }
     form.addEventListener('submit', function (ev) {
-        if (!validateInitial()) {
+        if (!validateInitial(true)) {
             ev.preventDefault();
-            if (badEl.validationMessage) {
+            var branchEl = document.getElementById('billing-branch');
+            if (branchEl && branchEl.validationMessage) {
+                branchEl.reportValidity();
+            } else if (badEl.validationMessage) {
                 badEl.reportValidity();
             } else if (antEl.validationMessage) {
                 antEl.reportValidity();
@@ -992,6 +1047,16 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         }
         recalc();
     });
+    var clientEl = document.getElementById('billing-client');
+    if (clientEl) {
+        clientEl.addEventListener('change', function () {
+            var url = new URL(window.location.href);
+            url.searchParams.set('company_id', clientEl.value);
+            url.searchParams.set('new', '1');
+            url.searchParams.delete('edit');
+            window.location.href = url.toString();
+        });
+    }
     ['change', 'input'].forEach(function (ev) {
         form.addEventListener(ev, function (e) {
             if (e && e.target === planEl) return;
