@@ -704,16 +704,16 @@ html[lang="zh-CN"] {
 }
 .kiosk-lang {
     position: fixed;
-    top: max(12px, env(safe-area-inset-top));
-    right: max(12px, env(safe-area-inset-right));
+    top: max(14px, env(safe-area-inset-top));
+    right: max(14px, env(safe-area-inset-right));
     z-index: 60;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 16px;
 }
 .kiosk-lang-btn {
-    width: 44px;
-    height: 44px;
+    width: 52px;
+    height: 52px;
     border-radius: 50%;
     overflow: hidden;
     display: block;
@@ -721,10 +721,12 @@ html[lang="zh-CN"] {
     box-shadow: 0 8px 20px rgba(15, 23, 42, 0.28);
     background: #fff;
     line-height: 0;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
 }
 .kiosk-lang-btn.is-on {
     outline: 3px solid var(--brand-green);
-    outline-offset: 2px;
+    outline-offset: 1px;
 }
 .kiosk-lang-flag {
     width: 100%;
@@ -732,7 +734,15 @@ html[lang="zh-CN"] {
     display: block;
 }
 .kiosk:not(.is-welcome) .kiosk-top {
-    padding-right: 72px;
+    padding-right: 84px;
+}
+/* Corsia destra riservata alle bandiere: i CTA non finiscono sotto il tocco lingua. */
+.kiosk.is-welcome .welcome-cta-row,
+.kiosk.is-stage .welcome-cta-row {
+    padding-right: max(104px, calc(14px + 52px + 24px + env(safe-area-inset-right, 0px)));
+}
+.kiosk.is-stage .welcome-cta-row > .welcome-cta {
+    max-width: calc((100% - 24px) / 2);
 }
 .hq-lang-form { margin: 8px 0 10px; }
 .hq-lang-select {
@@ -1713,6 +1723,9 @@ html[lang="zh-CN"] {
     min-height: 44px;
 }
 @media (max-width: 720px) {
+    .kiosk.is-stage .welcome-cta-row > .welcome-cta {
+        max-width: min(86vw, 420px);
+    }
     .stage-choice {
         width: min(86vw, 420px);
     }
