@@ -477,7 +477,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                     <table class="hq-table hq-billing-table">
                         <thead>
                         <tr>
-                            <th>Tipo</th><th>Dettaglio</th><th>Cliente</th><th>Canale</th><th>Mensile</th><th>Stato</th><th>Origine</th><th>Quando</th><th></th>
+                            <th>Tipo</th><th>Dettaglio</th><th>Cliente</th><th>Totale cliente</th><th>Canale</th><th>Mensile</th><th>Stato</th><th>Origine</th><th>Quando</th><th></th>
                         </tr>
                         </thead>
                         <tbody>
@@ -516,6 +516,7 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                             <tr>
                                 <td><?php echo e(hqBillingOrderLabel($oKind)); ?></td>
                                 <td class="hq-muted"><?php echo e($hqBillingQtyBits($o)); ?></td>
+                                <td><?php echo e((string) (($o['company_name'] ?? '') !== '' ? $o['company_name'] : ($company['name'] ?? ''))); ?></td>
                                 <td><?php echo e($custLabel); ?></td>
                                 <td><?php echo e(hqBillingFormatEur($chanTot)); ?></td>
                                 <td><?php echo e(hqBillingFormatEur((int) $o['monthly_cents'])); ?></td>
