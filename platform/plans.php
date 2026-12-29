@@ -51,7 +51,8 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
             <h2>Listino</h2>
             <p>
                 Canone mensile = <strong>solo utenti</strong> × prezzo/utente (in offerta: display mensile, fattura annuale).
-                HW = <strong>antenne outdoor IP65</strong> (punto di raccolta) + <strong>badge UHF</strong>.
+                HW = <strong>antenne outdoor IP65</strong> (punto di raccolta) + <strong>badge UHF</strong> + <strong>tablet</strong>.
+                Gli <strong>accessori</strong> hanno un costo e una nota per cablaggi e il resto da acquistare.
                 L’<strong>intervento</strong> di installazione/configurazione è un default di listino, modificabile in offerta.
                 I piani catalogo <code>start</code>/<code>base</code>/<code>plus</code>/<code>scale</code> vengono creati se mancanti; le modifiche e le cancellazioni da questa pagina restano stabili.
             </p>
@@ -70,6 +71,8 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
                 <th>€/utente mese</th>
                 <th>Antenna</th>
                 <th>Badge</th>
+                <th>Tablet</th>
+                <th>Accessori</th>
                 <th>Intervento</th>
                 <th>Extra min</th>
                 <th>Stato</th>
@@ -87,6 +90,13 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
                     <td><?php echo e(hqBillingFormatEur((int) $p['user_month_cents'])); ?></td>
                     <td><?php echo e(hqBillingFormatEur((int) $p['antenna_cents'])); ?></td>
                     <td><?php echo e(hqBillingFormatEur((int) $p['badge_cents'])); ?></td>
+                    <td><?php echo e(hqBillingFormatEur((int) ($p['tablet_cents'] ?? 0))); ?></td>
+                    <td>
+                        <?php echo e(hqBillingFormatEur((int) ($p['accessories_cents'] ?? 0))); ?>
+                        <?php if (trim((string) ($p['accessories_note'] ?? '')) !== ''): ?>
+                            <div class="hq-muted"><?php echo e((string) $p['accessories_note']); ?></div>
+                        <?php endif; ?>
+                    </td>
                     <td><?php echo e(hqBillingFormatEur((int) ($p['install_cents'] ?? 0))); ?></td>
                     <td>+<?php echo (int) $p['badge_extra_min']; ?></td>
                     <td><?php echo !empty($p['active']) ? 'attivo' : 'off'; ?></td>
@@ -151,6 +161,19 @@ accLayoutStart('Piani e listino', 'platform/plans.php');
                         <input name="badge_eur" required inputmode="decimal"
                                value="<?php echo e(number_format(((int) ($edit['badge_cents'] ?? 120)) / 100, 2, ',', '')); ?>"
                                placeholder="1,20">
+                    </label>
+                    <label>Costo tablet (EUR)<?php echo hqFieldHelp('Tablet del totem / ingresso. In acquisto iniziale il preventivo propone 1 pezzo, modificabile.'); ?>
+                        <input name="tablet_eur" inputmode="decimal"
+                               value="<?php echo isset($edit['tablet_cents']) ? e(number_format(((int) $edit['tablet_cents']) / 100, 2, ',', '')) : ''; ?>"
+                               placeholder="Opzionale">
+                    </label>
+                    <label>Costo accessori (EUR)<?php echo hqFieldHelp('Importo di listino per gli accessori della fornitura. In offerta si può modificare.'); ?>
+                        <input name="accessories_eur" inputmode="decimal"
+                               value="<?php echo isset($edit['accessories_cents']) ? e(number_format(((int) $edit['accessories_cents']) / 100, 2, ',', '')) : ''; ?>"
+                               placeholder="Opzionale">
+                    </label>
+                    <label>Nota accessori<?php echo hqFieldHelp('Cosa comprende il costo accessori: cablaggi, canaline, staffe e il resto da acquistare.'); ?>
+                        <textarea name="accessories_note" rows="2" maxlength="500" placeholder="Opzionale"><?php echo e((string) ($edit['accessories_note'] ?? '')); ?></textarea>
                     </label>
                     <label>Intervento installazione (EUR)<?php echo hqFieldHelp('Default di listino per installazione e configurazione. In offerta si può modificare. Vuoto = da definire.'); ?>
                         <input name="install_eur" inputmode="decimal"

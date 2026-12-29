@@ -340,6 +340,8 @@ function hqQuotePdfOfferData(PDO $pdo, array $order): array
             'in_lease' => $leaseHw,
         ];
     }
+    $tablets = (int) ($order['tablets_qty'] ?? 0);
+    $accessoriesAmt = (int) ($order['accessories_amount_cents'] ?? 0);
     if ($badges > 0) {
         $unit = $customerUnit((int) ($order['badge_unit_cents'] ?? 0));
         $line = $badges * $unit;
@@ -354,6 +356,46 @@ function hqQuotePdfOfferData(PDO $pdo, array $order): array
             'unit_cents' => $unit,
             'amount_cents' => $leaseHw ? 0 : $line,
             'amount_label' => $leaseHw ? 'in noleggio' : hqQuotePdfNum($line),
+            'monthly' => false,
+            'in_lease' => $leaseHw,
+        ];
+    }
+    if ($tablets > 0) {
+        $unit = $customerUnit((int) ($order['tablet_unit_cents'] ?? 0));
+        $line = $tablets * $unit;
+        if (!$leaseHw) {
+            $oneshotLines += $line;
+        }
+        $rows[] = [
+            'code' => 'HW-TAB',
+            'desc' => 'Tablet per totem / ingresso',
+            'qty' => (string) $tablets,
+            'um' => 'pz',
+            'unit_cents' => $unit,
+            'amount_cents' => $leaseHw ? 0 : $line,
+            'amount_label' => $leaseHw ? 'in noleggio' : hqQuotePdfNum($line),
+            'monthly' => false,
+            'in_lease' => $leaseHw,
+        ];
+    }
+    if ($accessoriesAmt > 0) {
+        $acc = $customerUnit($accessoriesAmt);
+        $desc = 'Accessori';
+        $accNote = trim((string) ($order['accessories_note'] ?? ''));
+        if ($accNote !== '') {
+            $desc .= ' — ' . $accNote;
+        }
+        if (!$leaseHw) {
+            $oneshotLines += $acc;
+        }
+        $rows[] = [
+            'code' => 'HW-ACC',
+            'desc' => $desc,
+            'qty' => '1',
+            'um' => 'corpo',
+            'unit_cents' => $acc,
+            'amount_cents' => $leaseHw ? 0 : $acc,
+            'amount_label' => $leaseHw ? 'in noleggio' : hqQuotePdfNum($acc),
             'monthly' => false,
             'in_lease' => $leaseHw,
         ];
@@ -397,7 +439,7 @@ function hqQuotePdfOfferData(PDO $pdo, array $order): array
     $monthly = (int) ($amounts['customer_monthly_cents'] ?? $order['customer_monthly_cents'] ?? $order['monthly_cents'] ?? 0);
     $leaseNote = '';
     if ($leaseHw) {
-        $leaseNote = 'Hardware in noleggio: antenne e badge restano in elenco al prezzo unitario; il corrispettivo è la rata di '
+        $leaseNote = 'Hardware in noleggio: antenne, badge, tablet e accessori restano in elenco al prezzo unitario; il corrispettivo è la rata di '
             . hqQuotePdfFmt($leaseMonthly) . ' per ' . $leaseMonths . ' mesi. L’intervento, se presente, resta una tantum.';
         // customer_monthly include la rata: il canone SaaS resta la differenza.
         $monthly = max(0, $monthly - $leaseMonthly);
@@ -443,7 +485,7 @@ function hqQuotePdfOfferData(PDO $pdo, array $order): array
         'lease_note' => $leaseNote,
         'lease_monthly' => $leaseHw ? max(0, $leaseMonthly) : 0,
         'lease_months' => $leaseHw ? $leaseMonths : 0,
-        'has_hw' => $antennas > 0 || $badges > 0,
+        'has_hw' => $antennas > 0 || $badges > 0 || $tablets > 0 || $accessoriesAmt > 0,
         'note' => trim((string) ($order['note'] ?? '')),
         'channel_note' => $channelNote,
         'period' => trim((string) ($order['period_label'] ?? '')),

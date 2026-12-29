@@ -25,7 +25,7 @@ Area: `platform/*` su cloud (`https://hostiq.core-one.eu`) o lab locale (`http:/
 | Vendite indirette | `platform/partners.php` | Partner/rivenditori **o Office Rent** (`kind`), margine, login console partner |
 | Utenti | `platform/users.php` | Account platform / partner / tenant con **login**; filtri + raggruppo per azienda |
 | Simula utenti | `platform/impersonate.php` | Simula un login **oppure** Apri ambiente su tenant anche senza utenti |
-| Piani e listino | `platform/plans.php` | €/utente, antenna, badge, minimi |
+| Piani e listino | `platform/plans.php` | €/utente, antenna, badge, tablet, accessori (costo + nota), intervento, minimi |
 | Pagamenti e rinnovi | `platform/billing.php` | Ordini initial/addon/renewal + richieste preventivo clienti. In Gestisci si vedono noleggio e durata; la stima include la rata. Il banner «offerta iniziale mancante» compare solo se il tenant non ha ancora materiale pagato. |
 | Antenne Edge | `platform/edge_devices.php` | Token per-sede per reader outdoor → HTTPS cloud (no VPN) |
 | Dashboard | `platform/index.php` | KPI / grafici hub (`includes/stats.php`) |

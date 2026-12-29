@@ -539,6 +539,15 @@ function hqBillingPlanSave(PDO $pdo, array $in, int $id = 0): array
     if (isset($in['install_cents'])) {
         $installCents = max(0, (int) $in['install_cents']);
     }
+    $tabletCents = max(0, (int) round((float) str_replace(',', '.', (string) ($in['tablet_eur'] ?? '0')) * 100));
+    if (isset($in['tablet_cents'])) {
+        $tabletCents = max(0, (int) $in['tablet_cents']);
+    }
+    $accessoriesCents = max(0, (int) round((float) str_replace(',', '.', (string) ($in['accessories_eur'] ?? '0')) * 100));
+    if (isset($in['accessories_cents'])) {
+        $accessoriesCents = max(0, (int) $in['accessories_cents']);
+    }
+    $accessoriesNote = mb_substr(trim((string) ($in['accessories_note'] ?? '')), 0, 500);
     $extraMin = max(0, (int) ($in['badge_extra_min'] ?? 20));
     $active = !empty($in['active']) ? 1 : 0;
     $sort = (int) ($in['sort_order'] ?? 0);
@@ -563,19 +572,23 @@ function hqBillingPlanSave(PDO $pdo, array $in, int $id = 0): array
         }
         $pdo->prepare(
             'UPDATE billing_plans SET code=?, name=?, included_users=?, user_month_cents=?, antenna_cents=?,
-                badge_cents=?, install_cents=?, badge_extra_min=?, active=?, sort_order=?, notes=? WHERE id=?'
+                badge_cents=?, install_cents=?, tablet_cents=?, accessories_cents=?, accessories_note=?,
+                badge_extra_min=?, active=?, sort_order=?, notes=? WHERE id=?'
         )->execute([
-            $code, $name, $included, $userCents, $antennaCents, $badgeCents, $installCents, $extraMin, $active, $sort, $notes, $id,
+            $code, $name, $included, $userCents, $antennaCents, $badgeCents, $installCents,
+            $tabletCents, $accessoriesCents, $accessoriesNote, $extraMin, $active, $sort, $notes, $id,
         ]);
         return ['ok' => true, 'id' => $id];
     }
 
     $pdo->prepare(
         'INSERT INTO billing_plans
-         (code, name, included_users, user_month_cents, antenna_cents, badge_cents, install_cents, badge_extra_min, active, sort_order, notes)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?)'
+         (code, name, included_users, user_month_cents, antenna_cents, badge_cents, install_cents,
+          tablet_cents, accessories_cents, accessories_note, badge_extra_min, active, sort_order, notes)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)'
     )->execute([
-        $code, $name, $included, $userCents, $antennaCents, $badgeCents, $installCents, $extraMin, $active, $sort, $notes,
+        $code, $name, $included, $userCents, $antennaCents, $badgeCents, $installCents,
+        $tabletCents, $accessoriesCents, $accessoriesNote, $extraMin, $active, $sort, $notes,
     ]);
     return ['ok' => true, 'id' => (int) $pdo->lastInsertId()];
 }
@@ -663,6 +676,8 @@ function hqBillingOrderListHwCents(array $order): int
         (int) ($order['antennas_qty'] ?? 0) * (int) ($order['antenna_unit_cents'] ?? 0)
         + (int) ($order['badges_qty'] ?? 0) * (int) ($order['badge_unit_cents'] ?? 0)
         + (int) ($order['install_amount_cents'] ?? 0)
+        + (int) ($order['tablets_amount_cents'] ?? 0)
+        + (int) ($order['accessories_amount_cents'] ?? 0)
     );
     if ($fromQty > 0) {
         return $fromQty;
@@ -794,6 +809,8 @@ function hqBillingQuoteListEstimateLabel(array $quote): string
             + (int) ($quote['badges'] ?? $quote['badges_qty'] ?? 0)
             * (int) ($quote['badge_unit_cents'] ?? 0)
             + (int) ($quote['install_amount_cents'] ?? 0)
+            + (int) ($quote['tablets_amount_cents'] ?? 0)
+            + (int) ($quote['accessories_amount_cents'] ?? 0)
         );
     }
     $monthly = (int) ($quote['list_monthly_cents'] ?? 0);
@@ -1081,6 +1098,12 @@ function hqBillingQuote(PDO $pdo, array $plan, string $kind, array $in): array
     $installQty = (int) $install['install_qty'];
     $installUnit = (int) $install['install_unit_cents'];
     $installAmt = (int) $install['install_amount_cents'];
+    $kit = hqBillingResolveKit($plan, $in, $kind);
+    $tablets = (int) $kit['tablets_qty'];
+    $tabletUnit = (int) $kit['tablet_unit_cents'];
+    $tabletAmt = (int) $kit['tablets_amount_cents'];
+    $accessoriesAmt = (int) $kit['accessories_amount_cents'];
+    $accessoriesNote = (string) $kit['accessories_note'];
 
     if ($kind === 'initial') {
         if ($users <= 0) {
@@ -1116,10 +1139,15 @@ function hqBillingQuote(PDO $pdo, array $plan, string $kind, array $in): array
             'install_unit_cents' => $installUnit,
             'install_amount_cents' => $installAmt,
             'install_note' => (string) $install['install_note'],
+            'tablets_qty' => $tablets,
+            'tablet_unit_cents' => $tabletUnit,
+            'tablets_amount_cents' => $tabletAmt,
+            'accessories_amount_cents' => $accessoriesAmt,
+            'accessories_note' => $accessoriesNote,
             'antennas_amount_cents' => $antAmt,
             'badges_amount_cents' => $badAmt,
             'users_amount_cents' => 0,
-            'total_cents' => $antAmt + $badAmt + $installAmt,
+            'total_cents' => $antAmt + $badAmt + $installAmt + $tabletAmt + $accessoriesAmt,
             'monthly_cents' => $monthly,
         ];
     }
@@ -1145,6 +1173,11 @@ function hqBillingQuote(PDO $pdo, array $plan, string $kind, array $in): array
             'install_unit_cents' => $installUnit,
             'install_amount_cents' => 0,
             'install_note' => '',
+            'tablets_qty' => 0,
+            'tablet_unit_cents' => $tabletUnit,
+            'tablets_amount_cents' => 0,
+            'accessories_amount_cents' => 0,
+            'accessories_note' => '',
             'antennas_amount_cents' => 0,
             'badges_amount_cents' => 0,
             'users_amount_cents' => $usersAmt,
@@ -1154,8 +1187,8 @@ function hqBillingQuote(PDO $pdo, array $plan, string $kind, array $in): array
     }
 
     // addon: incrementi
-    if ($users === 0 && $antennas === 0 && $badges === 0 && $installQty < 1) {
-        return ['ok' => false, 'error' => 'Indica almeno un incremento (utenti, antenne, badge o intervento).'];
+    if ($users === 0 && $antennas === 0 && $badges === 0 && $installQty < 1 && $tablets === 0 && $accessoriesAmt <= 0) {
+        return ['ok' => false, 'error' => 'Indica almeno un incremento (utenti, antenne, badge, tablet, accessori o intervento).'];
     }
     $antAmt = $antennas * $antennaUnit;
     $badAmt = $badges * $badgeUnit;
@@ -1178,10 +1211,15 @@ function hqBillingQuote(PDO $pdo, array $plan, string $kind, array $in): array
         'install_unit_cents' => $installUnit,
         'install_amount_cents' => $installAmt,
         'install_note' => (string) $install['install_note'],
+        'tablets_qty' => $tablets,
+        'tablet_unit_cents' => $tabletUnit,
+        'tablets_amount_cents' => $tabletAmt,
+        'accessories_amount_cents' => $accessoriesAmt,
+        'accessories_note' => $accessoriesNote,
         'antennas_amount_cents' => $antAmt,
         'badges_amount_cents' => $badAmt,
         'users_amount_cents' => 0,
-        'total_cents' => $antAmt + $badAmt + $installAmt,
+        'total_cents' => $antAmt + $badAmt + $installAmt + $tabletAmt + $accessoriesAmt,
         'monthly_delta_cents' => $monthlyDelta,
         'monthly_cents' => $monthlyDelta,
     ];
@@ -1324,6 +1362,7 @@ function hqBillingPlaceOrder(
     ]);
     $orderId = (int) $pdo->lastInsertId();
     hqBillingPersistInstall($pdo, $orderId, $quote);
+    hqBillingPersistKit($pdo, $orderId, $quote);
     hqBillingPersistOrderBranch($pdo, $orderId, $branchId);
     hqBillingLogOrderEvent($pdo, $orderId, $companyId, 'created', '', $status, hqBillingOrderDetailBits($quote));
     if (in_array($status, ['quoted', 'paid'], true) && function_exists('hqQuotePdfStore')) {
@@ -1512,6 +1551,7 @@ function hqBillingUpdateOrder(
         $orderId,
     ]);
     hqBillingPersistInstall($pdo, $orderId, $quote);
+    hqBillingPersistKit($pdo, $orderId, $quote);
     hqBillingPersistOrderBranch($pdo, $orderId, $branchId);
     hqBillingLogOrderEvent($pdo, $orderId, $companyId, 'updated', $fromStatus, $status, hqBillingOrderDetailBits($quote));
     if (in_array($status, ['quoted', 'paid', 'pending'], true) && function_exists('hqQuotePdfStore')) {
@@ -2077,8 +2117,20 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
     $installUnit = (int) $install['install_unit_cents'];
     $installAmt = (int) $install['install_amount_cents'];
 
-    if ($antennas < 1 && $badges < 1 && $users < 1 && $installQty < 1) {
-        return ['ok' => false, 'error' => 'Serve almeno 1 utente, 1 antenna, 1 badge o un intervento.'];
+    $kitIn = $in;
+    if (!array_key_exists('tablets_qty', $kitIn) && !array_key_exists('accessories_amount_cents', $kitIn)
+        && !array_key_exists('accessories_eur', $kitIn)) {
+        $kitIn['tablets_qty'] = (int) ($order['tablets_qty'] ?? 0);
+        $kitIn['tablet_unit_cents'] = (int) ($order['tablet_unit_cents'] ?? 0);
+        $kitIn['accessories_amount_cents'] = (int) ($order['accessories_amount_cents'] ?? 0);
+        $kitIn['accessories_note'] = (string) ($order['accessories_note'] ?? '');
+    }
+    $kit = hqBillingResolveKit($plan, $kitIn, (string) ($order['kind'] ?? 'addon'));
+    $tabletAmt = (int) $kit['tablets_amount_cents'];
+    $accessoriesAmt = (int) $kit['accessories_amount_cents'];
+
+    if ($antennas < 1 && $badges < 1 && $users < 1 && $installQty < 1 && (int) $kit['tablets_qty'] < 1 && $accessoriesAmt <= 0) {
+        return ['ok' => false, 'error' => 'Serve almeno 1 utente, 1 antenna, 1 badge, un tablet, accessori o un intervento.'];
     }
 
     $antennaUnit = array_key_exists('antenna_unit_cents', $in)
@@ -2091,7 +2143,7 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
 
     $antAmt = $antennas * $antennaUnit;
     $badAmt = $badges * $badgeUnit;
-    $listTotal = $antAmt + $badAmt + $installAmt;
+    $listTotal = $antAmt + $badAmt + $installAmt + $tabletAmt + $accessoriesAmt;
     $listMonthly = $users * $userUnit;
     $note = array_key_exists('note', $in)
         ? mb_substr(trim((string) $in['note']), 0, 255)
@@ -2163,6 +2215,7 @@ function hqBillingIssueQuote(PDO $pdo, int $orderId, array $in = []): array
         $note,
         $orderId,
     ]);
+    hqBillingPersistKit($pdo, $orderId, $kit);
     hqBillingLogOrderEvent(
         $pdo,
         $orderId,
@@ -2789,6 +2842,13 @@ function hqBillingOrderDetailBits(array $row): string
         }
         $bits[] = $label;
     }
+    $tablets = (int) ($row['tablets'] ?? $row['tablets_qty'] ?? 0);
+    if ($tablets > 0) {
+        $bits[] = $tablets . ' tablet';
+    }
+    if ((int) ($row['accessories_amount_cents'] ?? 0) > 0) {
+        $bits[] = 'accessori ' . hqBillingFormatEur((int) $row['accessories_amount_cents']);
+    }
     $branchName = trim((string) ($row['branch_name'] ?? ''));
     if ($branchName !== '') {
         $bits[] = 'sede ' . $branchName;
@@ -2834,6 +2894,99 @@ function hqBillingPersistOrderBranch(PDO $pdo, int $orderId, int $branchId): voi
             ->execute([$branchId > 0 ? $branchId : null, $orderId]);
     } catch (Throwable $e) {
         // colonna non ancora migrata
+    }
+}
+
+/**
+ * Tablet e accessori di listino. In acquisto iniziale, se il form non li indica,
+ * si prendono dal piano (1 tablet). In add-on restano a zero finché non richiesti.
+ *
+ * @param array<string,mixed> $plan
+ * @param array<string,mixed> $in
+ * @return array{tablets_qty:int,tablet_unit_cents:int,tablets_amount_cents:int,accessories_amount_cents:int,accessories_note:string}
+ */
+function hqBillingResolveKit(array $plan, array $in, string $kind = ''): array
+{
+    $planTablet = max(0, (int) ($plan['tablet_cents'] ?? 0));
+    $planAcc = max(0, (int) ($plan['accessories_cents'] ?? 0));
+    $planNote = mb_substr(trim((string) ($plan['accessories_note'] ?? '')), 0, 500);
+    if ($kind === 'renewal') {
+        return [
+            'tablets_qty' => 0,
+            'tablet_unit_cents' => $planTablet,
+            'tablets_amount_cents' => 0,
+            'accessories_amount_cents' => 0,
+            'accessories_note' => '',
+        ];
+    }
+
+    if (array_key_exists('tablets_qty', $in)) {
+        $tablets = max(0, (int) $in['tablets_qty']);
+    } elseif ($kind === 'initial') {
+        $tablets = 1;
+    } else {
+        $tablets = 0;
+    }
+
+    $tabletUnit = $planTablet;
+    if (array_key_exists('tablet_unit_cents', $in)) {
+        $tabletUnit = max(0, (int) $in['tablet_unit_cents']);
+    }
+
+    if (array_key_exists('accessories_amount_cents', $in)) {
+        $accessoriesAmt = max(0, (int) $in['accessories_amount_cents']);
+    } elseif (isset($in['accessories_eur']) && trim((string) $in['accessories_eur']) !== '') {
+        $accessoriesAmt = function_exists('hqBillingParseEurToCents')
+            ? hqBillingParseEurToCents((string) $in['accessories_eur'])
+            : max(0, (int) round((float) str_replace(',', '.', (string) $in['accessories_eur']) * 100));
+    } elseif ($kind === 'initial') {
+        $accessoriesAmt = $planAcc;
+    } else {
+        $accessoriesAmt = 0;
+    }
+
+    if (array_key_exists('accessories_note', $in)) {
+        $note = mb_substr(trim((string) $in['accessories_note']), 0, 500);
+    } elseif ($kind === 'initial' || $accessoriesAmt > 0) {
+        $note = $planNote;
+    } else {
+        $note = '';
+    }
+    if ($accessoriesAmt <= 0 && $note === '' && $kind !== 'initial') {
+        $note = '';
+    }
+
+    return [
+        'tablets_qty' => $tablets,
+        'tablet_unit_cents' => $tabletUnit,
+        'tablets_amount_cents' => $tablets * $tabletUnit,
+        'accessories_amount_cents' => $accessoriesAmt,
+        'accessories_note' => $note,
+    ];
+}
+
+/** @param array<string,mixed> $quote */
+function hqBillingPersistKit(PDO $pdo, int $orderId, array $quote): void
+{
+    if ($orderId <= 0) {
+        return;
+    }
+    try {
+        $pdo->prepare(
+            'UPDATE company_orders
+             SET tablets_qty = ?, tablet_unit_cents = ?, tablets_amount_cents = ?,
+                 accessories_amount_cents = ?, accessories_note = ?
+             WHERE id = ?'
+        )->execute([
+            (int) ($quote['tablets_qty'] ?? 0),
+            (int) ($quote['tablet_unit_cents'] ?? 0),
+            (int) ($quote['tablets_amount_cents'] ?? 0),
+            (int) ($quote['accessories_amount_cents'] ?? 0),
+            mb_substr(trim((string) ($quote['accessories_note'] ?? '')), 0, 500),
+            $orderId,
+        ]);
+    } catch (Throwable $e) {
+        // colonne non ancora migrate
     }
 }
 

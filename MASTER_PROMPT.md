@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 29/12/2026 — Git pull: permessi .git, chiave SSH e volume uploads
+> **Ultimo aggiornamento:** 29/12/2026 — Listino: costo tablet e accessori con nota
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -283,7 +283,7 @@ Core-One
 | Mail tenant | Microsoft / Google / SMTP (`admin/auth_mail.php`) |
 | WhatsApp emergenza | Meta Cloud API; messaggio/foto/mode per sede; board + auto |
 | Sale | Prenotazioni + Graph/Teams e Google Calendar/Meet soft-fail |
-| Billing + preventivi HW | Listino + quotes; intervento; PDF offerta (logo, anagrafiche, tabella, totali, IVA) + storico; mail cliente+Core-One(+partner); UI billing tab |
+| Billing + preventivi HW | Listino + quotes; tablet e accessori; intervento; PDF offerta (logo, anagrafiche, tabella, totali, IVA) + storico; mail cliente+Core-One(+partner); UI billing tab |
 | Anagrafiche | Accesso app + privilegi + ruoli H&S (RLS/RSPP/…) |
 | Zone | Voce unica Ufficio / Magazzino / Cantiere; area visita `cantiere` |
 | Badge RFID | Stock acquistati; form ospite/anagrafica/referente; unicità `(company_id, numero/RFID)`; 1 persona→1 badge; QR `badge.php` + TCPDF vendored |
@@ -459,6 +459,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 29/12/2026 | Listino: costo tablet e costo accessori con nota; il preventivo e il PDF li riprendono dal piano |
 | 29/12/2026 | Git pull web: `.git` scrivibile da www-data, chiave in `/var/www/git-ssh`, alias GitHub nel container, placeholder uploads ripristinati |
 | 29/12/2026 | Git pull: git nel container e codice di uscita PHP corretto, così il branch si legge |
 | 29/12/2026 | Multilingua locale: kiosk bandiere IT/EN/FR/DE/ES/ZH, lingua predefinita anagrafica + auto QR, app senza cinese. Feature seria: niente commit/prod senza OK |

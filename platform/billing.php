@@ -104,10 +104,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                     'users_qty' => (int) ($_POST['users_qty'] ?? 0),
                     'antennas_qty' => (int) ($_POST['antennas_qty'] ?? 0),
                     'badges_qty' => (int) ($_POST['badges_qty'] ?? 0),
+                    'tablets_qty' => (int) ($_POST['tablets_qty'] ?? 0),
+                    'accessories_note' => trim((string) ($_POST['accessories_note'] ?? '')),
                     'install_qty' => !empty($_POST['install']) ? 1 : 0,
                     'install_note' => trim((string) ($_POST['install_note'] ?? '')),
                     'branch_id' => (int) ($_POST['branch_id'] ?? 0),
                 ];
+                if (array_key_exists('accessories_eur', $_POST)) {
+                    $in['accessories_amount_cents'] = trim((string) $_POST['accessories_eur']) === ''
+                        ? 0
+                        : hqBillingParseEurToCents((string) $_POST['accessories_eur']);
+                }
                 if (array_key_exists('install_unit_eur', $_POST) && trim((string) $_POST['install_unit_eur']) !== '') {
                     $in['install_unit_cents'] = hqBillingParseEurToCents((string) $_POST['install_unit_eur']);
                 }
@@ -218,6 +225,9 @@ if ($editOrderId > 0 && $billingDraft === []) {
             'users_qty' => (int) $editOrder['users_qty'],
             'antennas_qty' => (int) $editOrder['antennas_qty'],
             'badges_qty' => (int) $editOrder['badges_qty'],
+            'tablets_qty' => (int) ($editOrder['tablets_qty'] ?? 0),
+            'accessories_amount_cents' => (int) ($editOrder['accessories_amount_cents'] ?? 0),
+            'accessories_note' => (string) ($editOrder['accessories_note'] ?? ''),
             'install_qty' => (int) ($editOrder['install_qty'] ?? 0),
             'install_unit_cents' => (int) ($editOrder['install_unit_cents'] ?? 0),
             'install_note' => (string) ($editOrder['install_note'] ?? ''),
@@ -245,6 +255,15 @@ $formEmployees = (int) ($billingDraft['employees_declared'] ?? $employeesDefault
 $formUsers = (int) ($billingDraft['users_qty'] ?? $usersDefault);
 $formAntennas = (int) ($billingDraft['antennas_qty'] ?? 1);
 $formBadges = (int) ($billingDraft['badges_qty'] ?? $minBadges);
+$formTablets = array_key_exists('tablets_qty', $billingDraft)
+    ? (int) $billingDraft['tablets_qty']
+    : ($formKind === 'initial' ? 1 : 0);
+$formAccessories = array_key_exists('accessories_amount_cents', $billingDraft)
+    ? (int) $billingDraft['accessories_amount_cents']
+    : (int) ($plan['accessories_cents'] ?? 0);
+$formAccessoriesNote = array_key_exists('accessories_note', $billingDraft)
+    ? (string) $billingDraft['accessories_note']
+    : (string) ($plan['accessories_note'] ?? '');
 $formInstall = array_key_exists('install_qty', $billingDraft)
     ? ((int) $billingDraft['install_qty'] > 0)
     : ($formKind === 'initial');
@@ -309,6 +328,12 @@ $hqBillingQtyBits = static function (array $row): string {
     }
     if ((int) ($row['badges_qty'] ?? 0) > 0) {
         $bits[] = (int) $row['badges_qty'] . ' badge';
+    }
+    if ((int) ($row['tablets_qty'] ?? 0) > 0) {
+        $bits[] = (int) $row['tablets_qty'] . ' tablet';
+    }
+    if ((int) ($row['accessories_amount_cents'] ?? 0) > 0) {
+        $bits[] = 'accessori';
     }
     if ((int) ($row['install_qty'] ?? 0) > 0) {
         $bits[] = 'intervento';
@@ -397,6 +422,8 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             <?php echo e(hqBillingFormatEur((int) $plan['user_month_cents'])); ?>/ut. ·
             ant. <?php echo e(hqBillingFormatEur((int) $plan['antenna_cents'])); ?> ·
             badge <?php echo e(hqBillingFormatEur((int) $plan['badge_cents'])); ?>
+            · tablet <?php echo e(hqBillingFormatEur((int) ($plan['tablet_cents'] ?? 0))); ?>
+            · accessori <?php echo e(hqBillingFormatEur((int) ($plan['accessories_cents'] ?? 0))); ?>
             · intervento <?php echo e(hqBillingFormatEur((int) ($plan['install_cents'] ?? 0))); ?>
             · <a href="<?php echo e(accAppUrl('platform/plans.php?edit=' . (int) $plan['id'])); ?>">modifica</a>
         </p>
@@ -697,6 +724,9 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                   data-antenna-cents="<?php echo (int) $plan['antenna_cents']; ?>"
                   data-badge-cents="<?php echo (int) $plan['badge_cents']; ?>"
                   data-install-cents="<?php echo (int) ($plan['install_cents'] ?? 0); ?>"
+                  data-tablet-cents="<?php echo (int) ($plan['tablet_cents'] ?? 0); ?>"
+                  data-accessories-cents="<?php echo (int) ($plan['accessories_cents'] ?? 0); ?>"
+                  data-accessories-note="<?php echo e((string) ($plan['accessories_note'] ?? '')); ?>"
                   data-badge-extra="<?php echo (int) $plan['badge_extra_min']; ?>">
                 <input type="hidden" name="csrf" value="<?php echo e(accCsrf()); ?>">
                 <input type="hidden" name="action" value="<?php echo $isEditingOrder ? 'update_order' : 'order'; ?>">
@@ -746,6 +776,9 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                                     data-antenna-cents="<?php echo (int) $p['antenna_cents']; ?>"
                                     data-badge-cents="<?php echo (int) $p['badge_cents']; ?>"
                                     data-install-cents="<?php echo (int) ($p['install_cents'] ?? 0); ?>"
+                                    data-tablet-cents="<?php echo (int) ($p['tablet_cents'] ?? 0); ?>"
+                                    data-accessories-cents="<?php echo (int) ($p['accessories_cents'] ?? 0); ?>"
+                                    data-accessories-note="<?php echo e((string) ($p['accessories_note'] ?? '')); ?>"
                                     data-badge-extra="<?php echo (int) $p['badge_extra_min']; ?>"
                                     data-included="<?php echo (int) $p['included_users']; ?>">
                                     <?php echo e((string) $p['name']); ?>
@@ -777,6 +810,18 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                     <label class="billing-field-badges">Badge<?php echo hqFieldHelp('In iniziale: minimo = dipendenti + extra piano.'); ?>
                         <input name="badges_qty" id="billing-badges" type="number" min="0" value="<?php echo (int) $formBadges; ?>">
                         <span class="hint">Min. <span id="billing-min-badges"><?php echo (int) $minBadges; ?></span></span>
+                    </label>
+                    <label class="billing-field-tablets">Tablet<?php echo hqFieldHelp('Quantità tablet. Il prezzo unitario arriva dal listino del piano.'); ?>
+                        <input name="tablets_qty" id="billing-tablets" type="number" min="0" value="<?php echo (int) $formTablets; ?>">
+                    </label>
+                    <label class="billing-field-accessories">Costo accessori (EUR)<?php echo hqFieldHelp('Default di listino, modificabile su questo preventivo.'); ?>
+                        <input name="accessories_eur" id="billing-accessories-eur" inputmode="decimal"
+                               value="<?php echo $formAccessories > 0 ? e(hqBillingEurInputValue($formAccessories)) : ''; ?>"
+                               placeholder="Opzionale">
+                    </label>
+                    <label class="billing-field-accessories">Nota accessori<?php echo hqFieldHelp('Cablaggi e resto da acquistare. Arriva dalla nota del piano.'); ?>
+                        <input name="accessories_note" id="billing-accessories-note" maxlength="500"
+                               value="<?php echo e($formAccessoriesNote); ?>" placeholder="Opzionale">
                     </label>
                     <label class="billing-field-install">Intervento<?php echo hqFieldHelp('Installazione e configurazione: one-shot, anche se l’HW è a noleggio.'); ?>
                         <select name="install" id="billing-install">
@@ -813,6 +858,8 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
                 <div class="hq-billing-totals-strip" id="billing-totals">
                     <span>Antenne <strong id="sum-antennas">0,00 EUR</strong></span>
                     <span>Badge <strong id="sum-badges">0,00 EUR</strong></span>
+                    <span>Tablet <strong id="sum-tablets">0,00 EUR</strong></span>
+                    <span>Accessori <strong id="sum-accessories">0,00 EUR</strong></span>
                     <span>Intervento <strong id="sum-install">0,00 EUR</strong></span>
                     <span>Utenti/mese <strong id="sum-users">0,00 EUR</strong></span>
                     <span class="is-total">Totale <strong id="sum-total">0,00 EUR</strong></span>
@@ -854,6 +901,9 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             antenna: Number(opt.getAttribute('data-antenna-cents') || form.getAttribute('data-antenna-cents') || 0),
             badge: Number(opt.getAttribute('data-badge-cents') || form.getAttribute('data-badge-cents') || 0),
             install: Number(opt.getAttribute('data-install-cents') || form.getAttribute('data-install-cents') || 0),
+            tablet: Number(opt.getAttribute('data-tablet-cents') || form.getAttribute('data-tablet-cents') || 0),
+            accessories: Number(opt.getAttribute('data-accessories-cents') || form.getAttribute('data-accessories-cents') || 0),
+            accessoriesNote: opt.getAttribute('data-accessories-note') || form.getAttribute('data-accessories-note') || '',
             extra: Number(opt.getAttribute('data-badge-extra') || form.getAttribute('data-badge-extra') || 20),
             included: Number(opt.getAttribute('data-included') || 100)
         };
@@ -882,6 +932,21 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         }
         if (kind !== 'renewal' && installEurEl) {
             installEurEl.value = u.install > 0 ? eurInput(u.install) : '';
+        }
+        var tabletsEl = document.getElementById('billing-tablets');
+        var accEurEl = document.getElementById('billing-accessories-eur');
+        var accNoteEl = document.getElementById('billing-accessories-note');
+        if (kind === 'initial' && tabletsEl) {
+            tabletsEl.value = '1';
+        }
+        if (kind === 'addon' && tabletsEl) {
+            tabletsEl.value = '0';
+        }
+        if (kind !== 'renewal' && accEurEl) {
+            accEurEl.value = (kind === 'initial' && u.accessories > 0) ? eurInput(u.accessories) : '';
+        }
+        if (kind !== 'renewal' && accNoteEl) {
+            accNoteEl.value = kind === 'initial' ? u.accessoriesNote : '';
         }
         minEl.textContent = String(minBad);
     }
@@ -965,6 +1030,8 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         setVisible('.billing-field-users', true);
         setVisible('.billing-field-hw-pay', kind !== 'renewal');
         setVisible('.billing-field-install', kind !== 'renewal');
+        setVisible('.billing-field-tablets', kind !== 'renewal');
+        setVisible('.billing-field-accessories', kind !== 'renewal');
         var hwModeEl = document.getElementById('billing-hw-mode');
         var hwMonthsEl = document.getElementById('billing-hw-months');
         var hwMode = hwModeEl ? hwModeEl.value : 'upfront';
@@ -979,14 +1046,23 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             var rawInst = installEurEl ? String(installEurEl.value || '').replace(',', '.') : '';
             installAmt = rawInst !== '' ? Math.round(Math.max(0, Number(rawInst) || 0) * 100) : u.install;
         }
+        var tabletsEl = document.getElementById('billing-tablets');
+        var accEurEl = document.getElementById('billing-accessories-eur');
+        var tablets = kind === 'renewal' ? 0 : Math.max(0, Number(tabletsEl && tabletsEl.value || 0));
+        var tabletAmt = tablets * u.tablet;
+        var accAmt = 0;
+        if (kind !== 'renewal' && accEurEl) {
+            var rawAcc = String(accEurEl.value || '').replace(',', '.');
+            accAmt = rawAcc !== '' ? Math.round(Math.max(0, Number(rawAcc) || 0) * 100) : 0;
+        }
         var antAmt = 0, badAmt = 0, userAmt = 0, total = 0, hwTotal = 0, msg = '';
         if (kind === 'initial') {
             antAmt = ant * u.antenna;
             badAmt = bad * u.badge;
             userAmt = users * u.user;
-            hwTotal = antAmt + badAmt;
+            hwTotal = antAmt + badAmt + tabletAmt + accAmt;
             total = hwTotal + installAmt;
-            msg = 'Totale iniziale (antenne + badge + intervento): ' + euros(total)
+            msg = 'Totale iniziale (antenne + badge + tablet + accessori + intervento): ' + euros(total)
                 + '. Canone mensile previsto: ' + euros(userAmt) + ' (' + users + ' utenti).';
             validateInitial();
         } else if (kind === 'renewal') {
@@ -998,9 +1074,9 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
             antAmt = ant * u.antenna;
             badAmt = bad * u.badge;
             userAmt = users * u.user;
-            hwTotal = antAmt + badAmt;
+            hwTotal = antAmt + badAmt + tabletAmt + accAmt;
             total = hwTotal + installAmt;
-            msg = 'Add-on da pagare ora (antenne + badge + intervento): ' + euros(total) + '.';
+            msg = 'Add-on da pagare ora (antenne + badge + tablet + accessori + intervento): ' + euros(total) + '.';
             if (users > 0) {
                 msg += ' Nuovi utenti: canone mensile +' + euros(userAmt) + ' (nessun addebito one-shot).';
             }
@@ -1016,6 +1092,10 @@ accLayoutStart('Pagamenti e rinnovi', 'platform/billing.php');
         }
         document.getElementById('sum-antennas').textContent = euros(antAmt);
         document.getElementById('sum-badges').textContent = euros(badAmt);
+        var sumTablets = document.getElementById('sum-tablets');
+        if (sumTablets) sumTablets.textContent = euros(tabletAmt);
+        var sumAcc = document.getElementById('sum-accessories');
+        if (sumAcc) sumAcc.textContent = euros(accAmt);
         var sumInstall = document.getElementById('sum-install');
         if (sumInstall) sumInstall.textContent = euros(installAmt);
         document.getElementById('sum-users').textContent = euros(userAmt);

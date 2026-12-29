@@ -66,6 +66,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
                 'users_qty' => (int) ($_POST['users_qty'] ?? 0),
                 'antennas_qty' => (int) ($_POST['antennas_qty'] ?? 0),
                 'badges_qty' => (int) ($_POST['badges_qty'] ?? 0),
+                'tablets_qty' => (int) ($_POST['tablets_qty'] ?? 0),
+                'accessories_note' => trim((string) ($_POST['accessories_note'] ?? '')),
                 'install_qty' => !empty($_POST['install']) ? 1 : 0,
                 'install_note' => trim((string) ($_POST['install_note'] ?? '')),
                 'hw_payment_mode' => (string) ($_POST['hw_payment_mode'] ?? 'upfront'),
@@ -75,6 +77,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && accVerifyCsrf($_POST['csrf'] ?? nul
             ];
             if (array_key_exists('install_unit_eur', $_POST) && trim((string) $_POST['install_unit_eur']) !== '') {
                 $in['install_unit_cents'] = hqBillingParseEurToCents((string) $_POST['install_unit_eur']);
+            }
+            if (array_key_exists('accessories_eur', $_POST)) {
+                $in['accessories_amount_cents'] = trim((string) $_POST['accessories_eur']) === ''
+                    ? 0
+                    : hqBillingParseEurToCents((string) $_POST['accessories_eur']);
             }
             if ($oid > 0) {
                 $result = hqBillingPartnerUpdateOffer($pdo, $partnerId, $oid, $in, $status);
@@ -189,6 +196,15 @@ $formKind = (string) ($editOrder['kind'] ?? 'addon');
 $formUsers = (int) ($editOrder['users_qty'] ?? 0);
 $formAntennas = (int) ($editOrder['antennas_qty'] ?? ($formKind === 'initial' ? 1 : 0));
 $formBadges = (int) ($editOrder['badges_qty'] ?? 0);
+$formTablets = $editOrder
+    ? (int) ($editOrder['tablets_qty'] ?? 0)
+    : ($formKind === 'initial' ? 1 : 0);
+$formAccessories = $editOrder
+    ? (int) ($editOrder['accessories_amount_cents'] ?? 0)
+    : ($formKind === 'initial' ? (int) ($plan['accessories_cents'] ?? 0) : 0);
+$formAccessoriesNote = $editOrder
+    ? (string) ($editOrder['accessories_note'] ?? '')
+    : ($formKind === 'initial' ? (string) ($plan['accessories_note'] ?? '') : '');
 $formInstall = $editOrder
     ? ((int) ($editOrder['install_qty'] ?? 0) > 0)
     : ($formKind === 'initial');
@@ -386,6 +402,17 @@ accLayoutStart('Offerte canale', 'partner/quotes.php');
                     </label>
                     <label>Badge
                         <input name="badges_qty" id="po-bad" type="number" min="0" value="<?php echo (int) $formBadges; ?>">
+                    </label>
+                    <label>Tablet
+                        <input name="tablets_qty" type="number" min="0" value="<?php echo (int) $formTablets; ?>">
+                    </label>
+                    <label>Costo accessori (EUR)
+                        <input name="accessories_eur" inputmode="decimal"
+                               value="<?php echo $formAccessories > 0 ? e(hqBillingEurInputValue($formAccessories)) : ''; ?>"
+                               placeholder="Opzionale">
+                    </label>
+                    <label>Nota accessori
+                        <input name="accessories_note" maxlength="500" value="<?php echo e($formAccessoriesNote); ?>" placeholder="Opzionale">
                     </label>
                     <label class="po-field-install">Intervento
                         <select name="install" id="po-install">
