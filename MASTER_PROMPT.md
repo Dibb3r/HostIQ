@@ -2,7 +2,7 @@
 
 > **Come usare:** all’inizio di ogni nuova chat su HostIQ scrivi *«leggi MASTER_PROMPT.md»*.  
 > **Aggiornamento:** aggiornare **§5 Stato**, **§5b Roadmap** e **§12 Registro** a fine sessione significativa.  
-> **Ultimo aggiornamento:** 29/12/2026 — Manuali e registro: kiosk, welcome per tenant, billing cliente/sede, anagrafiche
+> **Ultimo aggiornamento:** 02/01/2027 — Totem: Powered by Core-One Srl in basso a destra
 
 **Prodotto:** HostIQ — totem / registro ospiti white-label (Core-One); **ufficio, magazzino, cantiere**; **eventi** + **office rent**  
 **Licenziante:** Core-One  
@@ -467,6 +467,7 @@ Nota: da creare `C:\Users\giuse\Obsidian\Personale\Progetti\HostIQ.md` quando ri
 
 | Data | Nota |
 |------|------|
+| 02/01/2027 | Totem: in basso a destra compare Powered by Core-One Srl, sopra il pulsante emergenza |
 | 29/12/2026 | Manuali e MASTER allineati: kiosk 23/12, multilingua, welcome per tenant, billing cliente/sede, login da Anagrafiche, ente dipendente |
 | 29/12/2026 | Anagrafiche: se Dipendente, Azienda/ente si compila col nome dell’azienda |
 | 29/12/2026 | Identità aziendale: tolto il form Utente reception; il login si crea da Anagrafiche |

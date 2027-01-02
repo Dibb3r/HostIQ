@@ -550,6 +550,7 @@ function accKioskEnd(array $gate, bool $showEmergency = true): void
 <p class="kiosk-legal-foot">
     <a href="<?php echo e(accAppUrl('legal/privacy.php')); ?>" target="_blank" rel="noopener"><?php echo e(__('kiosk.privacy')); ?></a>
 </p>
+<p class="kiosk-powered">Powered by Core-One Srl</p>
 <?php if ($showEmergency): ?>
 <button
     type="button"

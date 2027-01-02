@@ -2799,6 +2799,36 @@ body.is-platform .side {
     opacity: 0.7;
 }
 .kiosk-legal-foot a { color: inherit; }
+.kiosk-powered {
+    position: fixed;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+    z-index: 21;
+    margin: 0;
+    max-width: 11.5rem;
+    font-size: 0.68rem;
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+    text-align: right;
+    pointer-events: none;
+    color: rgba(28, 25, 23, 0.62);
+}
+.kiosk:has(.emergency-fab) .kiosk-powered {
+    right: max(18px, env(safe-area-inset-right));
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+/* I form lunghi scorrono sopra la fascia del credito e del pulsante emergenza. */
+.kiosk.is-stage .welcome-center:has(.stage-panel) {
+    height: calc(100% - 118px);
+    max-height: calc(100% - 118px);
+    padding-bottom: 18px;
+}
+.kiosk.is-welcome .kiosk-powered,
+.kiosk.is-stage .kiosk-powered,
+.kiosk.is-emergency .kiosk-powered {
+    color: rgba(255, 255, 255, 0.82);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
 
 /* Pagine legal/ (bozze pubbliche) */
 .legal-page {

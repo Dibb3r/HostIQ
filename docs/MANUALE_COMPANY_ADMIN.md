@@ -113,6 +113,7 @@ Senza template Meta approvato l’invio business-initiated non parte.
 ## 5. Kiosk e badge
 
 - Il totem mostra nome azienda e sede del **varco** (token ingresso), anche se un admin è già loggato su un altro tenant.
+- In basso a destra, sopra il pulsante emergenza, compare **Powered by Core-One Srl**.
 - Sullo schermo idle ci sono le **bandiere** Italiano, English, Français, Deutsch, Español e 中文. Dopo il check-in il totem torna in italiano per il visitatore successivo.
 - **Registrati** senza invito: il totem mostra nome e logo dell’azienda e chiede di compilare i campi. In **Chi lo riceve** digiti il referente: email e telefono compaiono **oscurati**. In **Dove si trova** vedi solo i luoghi configurati dell’azienda (zone e sale di **tutte** le sedi, anche se il varco è su un’altra sede). **Cantiere** compare solo se esiste almeno una zona cantiere.
 - Dopo l’ingresso la conferma dice **«Attendi qui, il referente sta arrivando.»**
